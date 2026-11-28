@@ -684,8 +684,11 @@ public class RaceTimingActivity extends BaseActivity {
         java.util.Set<String> pendingBibs = new java.util.HashSet<>();
         for (RaceStore.Pending p : pendingEntries) if (p.hasRacer() && !p.hasTime()) pendingBibs.add(p.bib);
 
-        // grid tiles: No Bib + every racer in a FIXED slot; finished/DNS/DNF/DSQ
-        // racers keep their spot but render blank, so bib positions never move.
+        // grid tiles: No Bib + every racer in a FIXED slot; finished/DNF/DSQ
+        // racers keep their spot but render blank, so bib positions never move
+        // under the operator's finger while riders come in. DNS is the
+        // exception: those riders never raced, and they leave the grid
+        // altogether (below) so the roll call doesn't riddle it with holes.
         java.util.Set<String> doneBibs = new java.util.HashSet<>(finishedBibs);
         doneBibs.addAll(rollCallDnsBibs); // no-shows drop off the active grid
         List<RaceStore.Racer> allRacers = store.startListEntries();
@@ -701,9 +704,16 @@ public class RaceTimingActivity extends BaseActivity {
             allRacers = only;
         }
 
+        // DNS — the roll call's no-shows and anyone declared DNS — drop out of
+        // the tile list, so the rest close up in bib order. One who is read
+        // after all and brought back comes back into his place.
         List<Object> tiles = new ArrayList<>();
         tiles.add(NO_BIB);
-        tiles.addAll(allRacers);
+        for (RaceStore.Racer r : allRacers) {
+            boolean dns = "DNS".equals(r.status)
+                    || (r.bib != null && !r.bib.isEmpty() && rollCallDnsBibs.contains(bibKey(r.bib, "")));
+            if (!dns) tiles.add(r);
+        }
         totalPages = Math.max(1, (int) Math.ceil(tiles.size() / (double) pageSize()));
         if (page >= totalPages) page = totalPages - 1;
         if (page < 0) page = 0;
