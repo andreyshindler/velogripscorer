@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- VeloGrip Next: the Reader screen. Connection, chip-timing windows, sounds
+     and chip options on one screen (replaces Hardware setup + Chip timing). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -18,17 +20,98 @@
             android:orientation="vertical"
             android:padding="16dp">
 
-            <!-- Chip timing system (read-only, chosen in Hardware Setup) -->
-            <LinearLayout style="@style/ChipRow">
+            <!-- Status: re-checked live while this screen is open -->
+            <TextView
+                android:id="@+id/readerStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_home_card"
+                android:padding="16dp"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+                <TextView
+                    android:id="@+id/scanReader"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginHorizontal="4dp"
+                    android:background="@drawable/bg_segment"
+                    android:gravity="center"
+                    android:paddingVertical="12dp"
+                    android:text="@string/rd_scan"
+                    android:textColor="@color/text_primary"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+                <TextView
+                    android:id="@+id/navTest"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginHorizontal="4dp"
+                    android:background="@drawable/bg_segment"
+                    android:gravity="center"
+                    android:paddingVertical="12dp"
+                    android:text="@string/rd_test"
+                    android:textColor="@color/text_primary"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:layout_marginBottom="2dp"
+                android:letterSpacing="0.06"
+                android:text="@string/rd_connection"
+                android:textAllCaps="true"
+                android:textColor="@color/text_muted"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+            <LinearLayout
+                style="@style/ChipRow"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_home_row"
+                android:paddingHorizontal="14dp">
+                <TextView style="@style/ChipLabel" android:text="@string/rd_chip_timing_on" />
+                <Switch android:id="@+id/swChipTiming" style="@style/RacerSwitch" />
+            </LinearLayout>
+            <TextView
+                android:id="@+id/chipTimingOffNote"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/rd_off"
+                android:textColor="@color/text_muted"
+                android:textSize="12sp" />
+            <LinearLayout
+                android:id="@+id/readerConfig"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+            <LinearLayout
+                android:id="@+id/chipSystemBox"
+                style="@style/ChipRow"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_home_row"
+                android:paddingHorizontal="14dp">
                 <TextView style="@style/ChipLabel" android:text="@string/chip_timing_system" />
                 <TextView
                     android:id="@+id/systemValue"
-                    style="@style/ChipValueBox"
-                    android:textStyle="normal" />
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/text_muted"
+                    android:textSize="16sp" />
             </LinearLayout>
-
-            <!-- RFID reader IP -->
-            <LinearLayout style="@style/ChipRow">
+            <LinearLayout
+                style="@style/ChipRow"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_home_row"
+                android:paddingHorizontal="14dp">
                 <TextView style="@style/ChipLabel" android:text="@string/rfid_readers" />
                 <EditText
                     android:id="@+id/readerHost"
@@ -36,48 +119,22 @@
                     android:hint="@string/hint_reader_host"
                     android:inputType="text" />
             </LinearLayout>
-
-            <!-- Live reader status, right under the IP it reflects: the answer to
-                 "is the reader plugged in?" without leaving the screen. -->
             <TextView
-                android:id="@+id/readerStatus"
-                android:layout_width="match_parent"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:background="?android:attr/selectableItemBackground"
-                android:paddingVertical="6dp"
-                android:textSize="15sp"
+                android:layout_marginTop="18dp"
+                android:layout_marginBottom="2dp"
+                android:letterSpacing="0.06"
+                android:text="@string/rd_timing"
+                android:textAllCaps="true"
+                android:textColor="@color/text_muted"
+                android:textSize="12sp"
                 android:textStyle="bold" />
-
-            <Button
-                android:id="@+id/scanReader"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:backgroundTint="@color/velogrip_green"
-                android:text="@string/scan_reader"
-                android:textColor="#FFFFFF"
-                android:textStyle="bold" />
-
-            <LinearLayout style="@style/ChipRow">
-                <TextView style="@style/ChipLabel" android:text="@string/chip_id_bib" />
-                <Switch android:id="@+id/swChipIdBib" style="@style/RacerSwitch" />
-            </LinearLayout>
-
-            <LinearLayout style="@style/ChipRow">
-                <TextView style="@style/ChipLabel" android:text="@string/chips_per_racer" />
-                <EditText
-                    android:id="@+id/chipsPerRacer"
-                    style="@style/ChipValueBox"
-                    android:inputType="number" />
-            </LinearLayout>
-
-            <LinearLayout style="@style/ChipRow">
-                <TextView style="@style/ChipLabel" android:text="@string/use_partial_chip" />
-                <Switch android:id="@+id/swPartialChip" style="@style/RacerSwitch" />
-            </LinearLayout>
-
-            <LinearLayout style="@style/ChipRow">
+            <LinearLayout
+                style="@style/ChipRow"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_home_row"
+                android:paddingHorizontal="14dp">
                 <TextView style="@style/ChipLabel" android:text="@string/no_detect_after_start" />
                 <EditText
                     android:id="@+id/suppress"
@@ -85,8 +142,11 @@
                     android:inputType="datetime"
                     android:digits="0123456789:" />
             </LinearLayout>
-
-            <LinearLayout style="@style/ChipRow">
+            <LinearLayout
+                style="@style/ChipRow"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_home_row"
+                android:paddingHorizontal="14dp">
                 <TextView style="@style/ChipLabel" android:text="@string/no_redetect_after_lap" />
                 <EditText
                     android:id="@+id/lapGap"
@@ -94,189 +154,156 @@
                     android:inputType="datetime"
                     android:digits="0123456789:" />
             </LinearLayout>
-
-            <!-- Both timers above sync with the website in BOTH directions: a
-                 download brings the organizer's values down, and an edit here is
-                 uploaded and survives the next sync until it has landed. They
-                 were read-only while only the download existed. -->
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="6dp"
+                android:layout_marginTop="4dp"
                 android:text="@string/timing_from_web"
                 android:textColor="@color/text_muted"
                 android:textSize="12sp" />
-
-            <LinearLayout style="@style/ChipRow">
+            <LinearLayout
+                style="@style/ChipRow"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_home_row"
+                android:paddingHorizontal="14dp">
                 <TextView style="@style/ChipLabel" android:text="@string/rollcall_window" />
-                <Switch
-                    android:id="@+id/rollCallOn"
-                    style="@style/RacerSwitch"
-                    android:layout_marginEnd="8dp" />
+                <Switch android:id="@+id/rollCallOn" style="@style/RacerSwitch" />
                 <EditText
                     android:id="@+id/rollCall"
                     style="@style/ChipValueBox"
                     android:inputType="datetime"
                     android:digits="0123456789:" />
             </LinearLayout>
-
             <TextView
                 android:id="@+id/rollCallHint"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="6dp"
+                android:layout_marginTop="4dp"
                 android:text="@string/rollcall_suppress_note"
                 android:textColor="@color/text_muted"
+                android:textSize="12sp" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:layout_marginBottom="2dp"
+                android:letterSpacing="0.06"
+                android:text="@string/rd_sounds"
+                android:textAllCaps="true"
+                android:textColor="@color/text_muted"
                 android:textSize="12sp"
-                android:visibility="gone" />
-
-            <LinearLayout style="@style/ChipRow">
-                <TextView style="@style/ChipLabel" android:text="@string/chip_start_time" />
-                <Switch android:id="@+id/swChipStartTime" style="@style/RacerSwitch" />
-            </LinearLayout>
-
-            <LinearLayout style="@style/ChipRow">
-                <TextView style="@style/ChipLabel" android:text="@string/chip_checkin" />
-                <Switch android:id="@+id/swChipCheckin" style="@style/RacerSwitch" />
-            </LinearLayout>
-
-            <LinearLayout style="@style/ChipRow">
-                <TextView style="@style/ChipLabel" android:text="@string/beep_unknown_chip" />
-                <Switch android:id="@+id/swBeepUnknown" style="@style/RacerSwitch" />
-            </LinearLayout>
-
-            <LinearLayout style="@style/ChipRow">
+                android:textStyle="bold" />
+            <LinearLayout
+                style="@style/ChipRow"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_home_row"
+                android:paddingHorizontal="14dp">
                 <TextView style="@style/ChipLabel" android:text="@string/long_start_beep" />
                 <Switch android:id="@+id/swStartBeepLong" style="@style/RacerSwitch" />
             </LinearLayout>
-
             <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:paddingTop="12dp"
-                android:paddingBottom="12dp">
-                <TextView style="@style/ChipLabel"
-                    android:layout_width="wrap_content" android:layout_weight="0"
-                    android:text="@string/beep_volume" />
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-                    <SeekBar
-                        android:id="@+id/beepVolume"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:max="100" />
-                    <TextView
-                        android:id="@+id/beepVolumeLabel"
-                        android:layout_width="52dp"
-                        android:layout_height="wrap_content"
-                        android:gravity="end"
-                        android:textColor="@color/text_primary"
-                        android:textSize="15sp" />
-                </LinearLayout>
+                style="@style/ChipRow"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_home_row"
+                android:paddingHorizontal="14dp">
+                <TextView style="@style/ChipLabel" android:text="@string/beep_unknown_chip" />
+                <Switch android:id="@+id/swBeepUnknown" style="@style/RacerSwitch" />
             </LinearLayout>
-
-            <LinearLayout style="@style/ChipRow">
+            <LinearLayout
+                style="@style/ChipRow"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_home_row"
+                android:paddingHorizontal="14dp">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/beep_volume"
+                    android:textColor="@color/text_primary"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
+                <SeekBar
+                    android:id="@+id/beepVolume"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:max="100" />
+                <TextView
+                    android:id="@+id/beepVolumeLabel"
+                    android:layout_width="48dp"
+                    android:layout_height="wrap_content"
+                    android:gravity="end"
+                    android:textColor="@color/text_muted"
+                    android:textSize="16sp" />
+            </LinearLayout>
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:layout_marginBottom="2dp"
+                android:letterSpacing="0.06"
+                android:text="@string/rd_chips"
+                android:textAllCaps="true"
+                android:textColor="@color/text_muted"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+            <LinearLayout
+                style="@style/ChipRow"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_home_row"
+                android:paddingHorizontal="14dp">
+                <TextView style="@style/ChipLabel" android:text="@string/chip_id_bib" />
+                <Switch android:id="@+id/swChipIdBib" style="@style/RacerSwitch" />
+            </LinearLayout>
+            <LinearLayout
+                style="@style/ChipRow"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_home_row"
+                android:paddingHorizontal="14dp">
+                <TextView style="@style/ChipLabel" android:text="@string/chips_per_racer" />
+                <EditText
+                    android:id="@+id/chipsPerRacer"
+                    style="@style/ChipValueBox"
+                    android:inputType="number" />
+            </LinearLayout>
+            <LinearLayout
+                style="@style/ChipRow"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_home_row"
+                android:paddingHorizontal="14dp">
                 <TextView style="@style/ChipLabel" android:text="@string/antenna_power" />
                 <EditText
                     android:id="@+id/antennaPower"
                     style="@style/ChipValueBox"
                     android:inputType="number" />
             </LinearLayout>
-
-            <LinearLayout style="@style/ChipRow">
-                <TextView style="@style/ChipLabel" android:text="@string/show_chip_popup" />
-                <Switch android:id="@+id/swShowPopup" style="@style/RacerSwitch" />
-            </LinearLayout>
-
             <LinearLayout
                 android:id="@+id/rowProgramChips"
                 style="@style/ChipRow"
-                android:background="?android:attr/selectableItemBackground">
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_home_row"
+                android:paddingHorizontal="14dp">
                 <TextView style="@style/ChipLabel" android:text="@string/program_chips" />
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:background="@drawable/bg_chevron"
-                    android:paddingHorizontal="10dp"
-                    android:paddingVertical="4dp"
                     android:text="❯"
-                    android:textColor="@color/velogrip_green"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
+                    android:textColor="@color/text_muted"
+                    android:textSize="16sp" />
+            </LinearLayout>
             </LinearLayout>
         </LinearLayout>
     </ScrollView>
 
     <TextView
+        android:id="@+id/readerNext"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/menu_section_bg"
-        android:paddingHorizontal="12dp"
-        android:paddingVertical="8dp"
-        android:text="@string/chip_timing_hint"
-        android:textColor="@color/text_secondary"
-        android:textSize="15sp" />
-
-    <!-- Bottom bar: Settings · Test connection -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@color/nav_bar_bg"
-        android:orientation="horizontal"
-        android:paddingVertical="8dp">
-
-        <LinearLayout
-            android:id="@+id/navSettings"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:background="?android:attr/selectableItemBackground"
-            android:gravity="center_horizontal"
-            android:orientation="vertical"
-            android:padding="6dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="⚙️"
-                android:textSize="20sp" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/settings_title"
-                android:textColor="#FFFFFF"
-                android:textSize="13sp" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/navTest"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:background="?android:attr/selectableItemBackground"
-            android:gravity="center_horizontal"
-            android:orientation="vertical"
-            android:padding="6dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="📶"
-                android:textSize="20sp" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:text="@string/test_connection"
-                android:textColor="#FFFFFF"
-                android:textSize="13sp" />
-        </LinearLayout>
-    </LinearLayout>
+        android:layout_margin="16dp"
+        android:background="@drawable/bg_home_action"
+        android:gravity="center"
+        android:paddingVertical="14dp"
+        android:text="@string/rd_next"
+        android:textColor="#111111"
+        android:textSize="18sp"
+        android:textStyle="bold" />
 </LinearLayout>

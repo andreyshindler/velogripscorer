@@ -44,8 +44,9 @@ public class RaceSetupActivity extends BaseActivity {
 
         WizardNav.attach(this, WizardNav.RACE_SETUP);
         findViewById(R.id.backButton).setOnClickListener(v -> finish());
+        // Next: the Reader screen (chip timing on/off is chosen there now).
         findViewById(R.id.setupNext).setOnClickListener(v ->
-                startActivity(new Intent(this, HardwareSetupActivity.class)));
+                startActivity(new Intent(this, ChipTimingActivity.class)));
 
         // Name
         TextView name = findViewById(R.id.raceName);

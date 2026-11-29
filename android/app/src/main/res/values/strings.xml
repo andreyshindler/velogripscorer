@@ -700,4 +700,15 @@
     <string name="rs_times_to">Times to</string>
     <string name="rs_next_reader">Next: reader</string>
     <string name="rs_no_waves">This start list has no waves</string>
+    <!-- VeloGrip Next reader -->
+    <string name="reader_title">Reader</string>
+    <string name="rd_scan">🔎 Scan</string>
+    <string name="rd_test">📶 Test</string>
+    <string name="rd_connection">Connection</string>
+    <string name="rd_chip_timing_on">Use the chip reader</string>
+    <string name="rd_timing">Chip timing</string>
+    <string name="rd_sounds">Sounds</string>
+    <string name="rd_chips">Chips</string>
+    <string name="rd_next">Next: start the race</string>
+    <string name="rd_off">Chip timing is off: riders are timed by tapping their bibs.</string>
 </resources>

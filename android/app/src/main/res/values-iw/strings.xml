@@ -700,4 +700,15 @@
     <string name="rs_times_to">דיוק זמנים</string>
     <string name="rs_next_reader">הבא: קורא</string>
     <string name="rs_no_waves">ברשימת הזינוק אין מקצים</string>
+    <!-- VeloGrip Next reader -->
+    <string name="reader_title">קורא</string>
+    <string name="rd_scan">🔎 סריקה</string>
+    <string name="rd_test">📶 בדיקה</string>
+    <string name="rd_connection">חיבור</string>
+    <string name="rd_chip_timing_on">שימוש בקורא צ\'יפים</string>
+    <string name="rd_timing">תזמון צ\'יפים</string>
+    <string name="rd_sounds">צלילים</string>
+    <string name="rd_chips">צ\'יפים</string>
+    <string name="rd_next">הבא: זינוק</string>
+    <string name="rd_off">תזמון הצ\'יפים כבוי: רוכבים נמדדים בלחיצה על המספר שלהם.</string>
 </resources>

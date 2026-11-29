@@ -19,7 +19,14 @@ import android.widget.Toast;
 import java.util.Locale;
 
 /**
- * Chip Timing — the reader configuration reached from Hardware Setup. Sets the
+ * Reader (VeloGrip Next) — everything about the chip reader on one screen:
+ * chip timing on/off and the protocol (formerly Hardware setup), then, as
+ * before, the reader address, scan, live status and test, the chip-detection
+ * windows, sounds and chip options. Options that were shown but never
+ * implemented (partial chip ID, chip start time, check-in, detect popup) are
+ * gone.
+ *
+ * Originally: Chip Timing — the reader configuration reached from Hardware Setup. Sets the
  * reader IP, scans for readers, and holds the chip-detection settings. The two
  * mm:ss timers drive the on-device results (start suppression and minimum lap
  * gap); "Test connection" opens a socket to the reader to confirm it answers.
@@ -49,11 +56,22 @@ public class ChipTimingActivity extends BaseActivity {
 
         WizardNav.attach(this, WizardNav.CHIP_TIMING);
         findViewById(R.id.backButton).setOnClickListener(v -> finish());
-        findViewById(R.id.nextButton).setVisibility(View.VISIBLE);
-        findViewById(R.id.nextButton).setOnClickListener(v -> {
+        // Next goes straight to the race start: the start list is one tap away
+        // from the console and the home screen, not a step on the way.
+        findViewById(R.id.readerNext).setOnClickListener(v -> {
             save();
-            startActivity(new Intent(this, StartListActivity.class));
+            startActivity(new Intent(this, RaceStartActivity.class));
         });
+
+        // Chip timing on/off (was Hardware setup): off = riders are timed by
+        // tapping bibs only, and the reader settings below don't apply.
+        Switch chipOn = findViewById(R.id.swChipTiming);
+        chipOn.setChecked(prefs.chipTiming());
+        applyChipTiming(prefs.chipTiming());
+        chipOn.setOnCheckedChangeListener((b, on) -> { prefs.setChipTiming(on); applyChipTiming(on); });
+
+        // The reader's protocol (was Hardware setup's "chip timing system").
+        findViewById(R.id.chipSystemBox).setOnClickListener(v -> pickProtocol());
 
         systemValue = findViewById(R.id.systemValue);
         readerHost = findViewById(R.id.readerHost);
@@ -125,32 +143,17 @@ public class ChipTimingActivity extends BaseActivity {
             }
         });
 
-        Button scan = findViewById(R.id.scanReader);
+        View scan = findViewById(R.id.scanReader);
         scan.setOnClickListener(v -> {
             save(); // persist the typed IP/port before scanning
             startActivity(new Intent(this, ScanReaderActivity.class));
         });
 
-        int[] unsupported = {R.id.swPartialChip, R.id.swChipStartTime,
-                R.id.swChipCheckin, R.id.swShowPopup};
-        for (int id : unsupported) {
-            Switch sw = findViewById(id);
-            sw.setOnCheckedChangeListener((b, on) -> {
-                if (on) {
-                    b.setChecked(false);
-                    Toast.makeText(this, R.string.chip_option_unsupported, Toast.LENGTH_LONG).show();
-                }
-            });
-        }
         findViewById(R.id.rowProgramChips).setOnClickListener(v -> {
             save();
             startActivity(new Intent(this, ProgramChipsActivity.class));
         });
 
-        findViewById(R.id.navSettings).setOnClickListener(v -> {
-            save();
-            startActivity(new Intent(this, SettingsActivity.class));
-        });
         findViewById(R.id.navTest).setOnClickListener(v -> testConnection());
     }
 
@@ -315,6 +318,36 @@ public class ChipTimingActivity extends BaseActivity {
             tg.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 150);
             new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(tg::release, 300);
         } catch (RuntimeException ignored) { }
+    }
+
+    private void applyChipTiming(boolean on) {
+        View config = findViewById(R.id.readerConfig);
+        config.setAlpha(on ? 1f : 0.4f);
+        findViewById(R.id.chipTimingOffNote).setVisibility(on ? View.GONE : View.VISIBLE);
+    }
+
+    private void pickProtocol() {
+        if (!prefs.chipTiming()) return;
+        final String[] keys = {Prefs.PROTOCOL_ASCII, Prefs.PROTOCOL_LLRP,
+                Prefs.PROTOCOL_UHF, Prefs.PROTOCOL_DEMO};
+        final String[] labels = {
+                getString(R.string.proto_ascii), getString(R.string.proto_llrp),
+                getString(R.string.proto_uhf), getString(R.string.proto_demo)};
+        int current = 1; // RFID-LLRP default
+        for (int i = 0; i < keys.length; i++) if (keys[i].equals(prefs.protocol())) current = i;
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.chip_timing_system)
+                .setSingleChoiceItems(labels, current, (dialog, which) -> {
+                    prefs.setProtocol(keys[which]);
+                    if (Prefs.PROTOCOL_LLRP.equals(keys[which]) && prefs.readerPort() == 6000) {
+                        prefs.saveReaderHostPort(prefs.readerHost(), 5084);
+                    }
+                    systemValue.setText(labels[which]);
+                    dialog.dismiss();
+                    checkReader();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     private String protocolLabel(String protocol) {

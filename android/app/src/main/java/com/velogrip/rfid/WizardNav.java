@@ -40,7 +40,7 @@ public final class WizardNav {
             R.string.racer_setup_title,
             R.string.results_options_title,
             R.string.hardware_setup_title,
-            R.string.chip_timing_title,
+            R.string.reader_title,
             R.string.start_list_title,
             R.string.race_start_title,
     };
