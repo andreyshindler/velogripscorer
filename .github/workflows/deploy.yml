@@ -36,10 +36,24 @@ jobs:
         env:
           # Override in repo settings (Variables) if the clone lives elsewhere.
           DEPLOY_DIR: ${{ vars.DEPLOY_DIR }}
+          # The path production is served at (nginx proxies it). Override in
+          # repo Variables only if production really moves.
+          EXPECTED_BASE_PATH: ${{ vars.EXPECTED_BASE_PATH || '/veloscorer' }}
         run: |
           set -euo pipefail
           cd "${DEPLOY_DIR:-$HOME/projects/velogripscorer}"
           echo "Deploying to main in $(pwd)"
+
+          # Production's .env must serve at the public path. A wrong BASE_PATH
+          # (e.g. staging's /veloscorer-staging copied in) left the site on
+          # "Cannot GET /veloscorer/" while the health check below still went
+          # green, because it reads the prefix from that same .env. Fail loud
+          # instead, before touching anything, so Telegram says what is wrong.
+          BASE_NOW="$(sed -n 's/^BASE_PATH=//p' .env 2>/dev/null | tail -1 | tr -d '"'"'"' \r' || true)"
+          if [ "${BASE_NOW%/}" != "${EXPECTED_BASE_PATH%/}" ]; then
+            echo "::error::.env has BASE_PATH='${BASE_NOW}' but production is served at '${EXPECTED_BASE_PATH}'. Fix: sed -i '/^BASE_PATH=/d' .env && echo 'BASE_PATH=${EXPECTED_BASE_PATH}' >> .env"
+            exit 1
+          fi
           git fetch origin main
           git reset --hard origin/main
           docker compose up -d --build
