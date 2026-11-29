@@ -667,4 +667,12 @@
     <string name="dns_keep_lap">A real lap — leave it</string>
     <string name="dns_declare_dns">Not racing — mark DNS for good</string>
     <string name="dns_late_done">#%1$s started late at %2$s</string>
+    <!-- rider beep sound choice -->
+    <string name="beep_sound">Beep sound:</string>
+    <string name="beep_sound_high">High</string>
+    <string name="beep_sound_double">Double beep</string>
+    <string name="beep_sound_classic">Classic beep</string>
+    <string name="beep_sound_triple">Triple alert</string>
+    <string name="beep_sound_pip">Short pip</string>
+    <string name="beep_sound_ack">Chirp</string>
 </resources>

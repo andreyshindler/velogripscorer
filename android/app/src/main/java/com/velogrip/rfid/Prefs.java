@@ -154,6 +154,9 @@ public final class Prefs {
 
     /** Beep loudness 0-100, applied to the ToneGenerator (default 100). */
     public int beepVolume() { return sp.getInt("beepVolume", 100); }
+    /** Which rider-beep sound (a LoudBeep.KEYS entry; "" = the default). */
+    public String beepSound() { return sp.getString("beepSound", ""); }
+    public void setBeepSound(String key) { sp.edit().putString("beepSound", key).apply(); }
     public void setBeepVolume(int v) { sp.edit().putInt("beepVolume", Math.max(0, Math.min(100, v))).apply(); }
 
     /** Appearance: "system" (follow the phone), "light", or "dark". Defaults to dark. */
