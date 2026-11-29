@@ -49,7 +49,7 @@ public class StartListActivity extends BaseActivity {
         View next = findViewById(R.id.nextButton);
         next.setVisibility(noForward ? View.GONE : View.VISIBLE);
         if (!noForward) next.setOnClickListener(v ->
-                startActivity(new Intent(this, RaceStartActivity.class)));
+                startActivity(new Intent(this, RaceTimingActivity.class))); // the console holds the start
 
         box = findViewById(R.id.racersBox);
         countView = findViewById(R.id.racerCount);

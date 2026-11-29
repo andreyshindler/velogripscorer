@@ -2380,10 +2380,9 @@ public class RaceTimingActivity extends BaseActivity {
             prefs.setCourseClosedAt(0);            // fresh race: the course is open
             shownCrossing = null;                  // the next crossing is new again
             // keep the reader (and its WiFi) connected through the restart;
-            // clearing the gun re-arms the per-racer beeps
-            Intent i = new Intent(this, RaceStartActivity.class);
-            i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            startActivity(i);
+            // clearing the gun re-arms the per-racer beeps. The console itself
+            // shows Start race again once no gun is set.
+            scheduleRender();
         };
 
         content.addView(controlRow(R.drawable.ic_ctrl_save, 0xFF4F9E27, 0xFF1C3320,

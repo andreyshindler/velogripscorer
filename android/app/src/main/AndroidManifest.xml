@@ -56,12 +56,6 @@
         </activity>
 
         <activity
-            android:name=".RaceActivity"
-            android:label="@string/race_title"
-            android:parentActivityName=".MainActivity"
-            android:exported="false" />
-
-        <activity
             android:name=".CheckpointActivity"
             android:parentActivityName=".MainActivity"
             android:theme="@style/AppTheme.NoActionBar"
@@ -81,48 +75,6 @@
 
         <activity
             android:name=".RaceSetupActivity"
-            android:parentActivityName=".MainActivity"
-            android:theme="@style/AppTheme.NoActionBar"
-            android:exported="false" />
-
-        <activity
-            android:name=".LapSetupActivity"
-            android:parentActivityName=".MainActivity"
-            android:theme="@style/AppTheme.NoActionBar"
-            android:exported="false" />
-
-        <activity
-            android:name=".DistanceSetupActivity"
-            android:parentActivityName=".MainActivity"
-            android:theme="@style/AppTheme.NoActionBar"
-            android:exported="false" />
-
-        <activity
-            android:name=".SelectLapCountActivity"
-            android:parentActivityName=".MainActivity"
-            android:theme="@style/AppTheme.NoActionBar"
-            android:exported="false" />
-
-        <activity
-            android:name=".RacerSetupActivity"
-            android:parentActivityName=".MainActivity"
-            android:theme="@style/AppTheme.NoActionBar"
-            android:exported="false" />
-
-        <activity
-            android:name=".CategorySetupActivity"
-            android:parentActivityName=".MainActivity"
-            android:theme="@style/AppTheme.NoActionBar"
-            android:exported="false" />
-
-        <activity
-            android:name=".ResultsOptionsActivity"
-            android:parentActivityName=".MainActivity"
-            android:theme="@style/AppTheme.NoActionBar"
-            android:exported="false" />
-
-        <activity
-            android:name=".HardwareSetupActivity"
             android:parentActivityName=".MainActivity"
             android:theme="@style/AppTheme.NoActionBar"
             android:exported="false" />
@@ -152,12 +104,6 @@
             android:exported="false" />
 
         <activity
-            android:name=".RaceStartActivity"
-            android:parentActivityName=".MainActivity"
-            android:theme="@style/AppTheme.NoActionBar"
-            android:exported="false" />
-
-        <activity
             android:name=".RaceTimingActivity"
             android:parentActivityName=".MainActivity"
             android:theme="@style/AppTheme.NoActionBar"
@@ -182,12 +128,6 @@
             android:exported="false" />
 
         <activity
-            android:name=".SegmentResultsActivity"
-            android:parentActivityName=".MainActivity"
-            android:theme="@style/AppTheme.NoActionBar"
-            android:exported="false" />
-
-        <activity
             android:name=".PostResultsActivity"
             android:parentActivityName=".MainActivity"
             android:theme="@style/AppTheme.NoActionBar"
@@ -198,12 +138,6 @@
             android:label="@string/download_title"
             android:parentActivityName=".MainActivity"
             android:theme="@style/AppTheme.NoActionBar"
-            android:exported="false" />
-
-        <activity
-            android:name=".RaceArchiveActivity"
-            android:label="@string/archive_title"
-            android:parentActivityName=".MainActivity"
             android:exported="false" />
 
         <activity
