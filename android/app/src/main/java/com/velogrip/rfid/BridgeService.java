@@ -630,6 +630,7 @@ public class BridgeService extends Service {
      *  opt-out in Settings. */
     private void beep() {
         if (!prefs.beepOnRead()) return;
+        if (LoudBeep.synthesized(prefs)) { LoudBeep.beep(this, prefs); return; } // app-made loud sounds
         try {
             int vol = prefs.beepVolume();
             android.media.ToneGenerator t = tone;

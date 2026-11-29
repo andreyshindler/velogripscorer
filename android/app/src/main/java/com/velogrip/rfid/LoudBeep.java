@@ -35,6 +35,84 @@ final class LoudBeep {
         return 0;
     }
     static int tone(Prefs prefs) { return TONES[index(prefs)]; }
+
+    /** Triple alert and chirp are the phone's quietest stock tones (soft sine
+     *  waves), so the app makes those two itself instead: full-scale square
+     *  waves near 3 kHz, where the ear is most sensitive and a square wave
+     *  sounds far louder than a sine at the same level. */
+    static boolean synthesized(Prefs prefs) {
+        String k = KEYS[index(prefs)];
+        return "triple".equals(k) || "ack".equals(k);
+    }
+
+    private static final int RATE = 44100;
+    private static final java.util.Map<String, short[]> PCM = new java.util.HashMap<>();
+
+    /** The samples for a synthesized sound at a 0-100 loudness (cached). */
+    private static synchronized short[] pcm(String key, int volume) {
+        String id = key + "@" + volume;
+        short[] cached = PCM.get(id);
+        if (cached != null) return cached;
+        short amp = (short) Math.round(32767 * Math.max(1, Math.min(100, volume)) / 100.0);
+        java.util.ArrayList<Short> out = new java.util.ArrayList<>();
+        if ("triple".equals(key)) {
+            for (int b = 0; b < 3; b++) {          // three 90 ms bursts at 3.1 kHz
+                square(out, 3100, 3100, 90, amp);
+                silence(out, 55);
+            }
+        } else {                                    // chirp: two rising sweeps
+            square(out, 1800, 4200, 110, amp);
+            silence(out, 40);
+            square(out, 2200, 4600, 90, amp);
+        }
+        short[] s = new short[out.size()];
+        for (int i = 0; i < s.length; i++) s[i] = out.get(i);
+        PCM.put(id, s);
+        return s;
+    }
+
+    /** A square wave sweeping from f0 to f1 Hz over ms, with 3 ms soft edges
+     *  so it doesn't click. */
+    private static void square(java.util.List<Short> out, double f0, double f1, int ms, short amp) {
+        int n = RATE * ms / 1000, edge = RATE * 3 / 1000;
+        double phase = 0;
+        for (int i = 0; i < n; i++) {
+            double f = f0 + (f1 - f0) * i / (double) n;
+            phase += f / RATE;
+            double env = Math.min(1.0, Math.min(i, n - 1 - i) / (double) edge);
+            out.add((short) Math.round(((phase % 1.0) < 0.5 ? amp : -amp) * env));
+        }
+    }
+
+    private static void silence(java.util.List<Short> out, int ms) {
+        for (int i = 0, n = RATE * ms / 1000; i < n; i++) out.add((short) 0);
+    }
+
+    /** Play a synthesized sound on the alarm stream; returns its length in ms. */
+    static int playSynth(Prefs prefs, int volume) {
+        short[] s = pcm(KEYS[index(prefs)], volume);
+        final android.media.AudioTrack track = new android.media.AudioTrack.Builder()
+                .setAudioAttributes(new android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_ALARM)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build())
+                .setAudioFormat(new android.media.AudioFormat.Builder()
+                        .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(RATE)
+                        .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO)
+                        .build())
+                .setTransferMode(android.media.AudioTrack.MODE_STATIC)
+                .setBufferSizeInBytes(s.length * 2)
+                .build();
+        track.write(s, 0, s.length);
+        track.play();
+        int ms = s.length * 1000 / RATE;
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            try { track.stop(); } catch (RuntimeException ignored) { }
+            track.release();
+        }, ms + 200);
+        return ms;
+    }
     static int durationMs(Prefs prefs) { return DURATIONS_MS[index(prefs)]; }
 
     private static int savedVolume = -1;
@@ -67,6 +145,7 @@ final class LoudBeep {
     static void beep(Context ctx, Prefs prefs) {
         if (!prefs.beepOnRead()) return;
         try {
+            if (synthesized(prefs)) { playSynth(prefs, prefs.beepVolume()); return; }
             final ToneGenerator tg = new ToneGenerator(STREAM, Math.max(1, prefs.beepVolume()));
             tg.startTone(tone(prefs), durationMs(prefs));
             new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(tg::release, durationMs(prefs) + 200);
@@ -82,6 +161,13 @@ final class LoudBeep {
         boolean boosted = savedVolume < 0;
         boost(app);
         try {
+            if (synthesized(prefs)) {
+                int ms = playSynth(prefs, volume);
+                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                    if (boosted) restore(app);
+                }, ms + 300);
+                return;
+            }
             final ToneGenerator tg = new ToneGenerator(STREAM, Math.max(1, volume));
             tg.startTone(tone(prefs), durationMs(prefs));
             new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
