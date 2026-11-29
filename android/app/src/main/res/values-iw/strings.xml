@@ -515,6 +515,10 @@
     <string name="notif_channel">מצב הגשר</string>
     <string name="notif_starting">מתחיל…</string>
     <string name="notif_status">הועלו %1$d קריאות · %2$d ממתינות</string>
+    <string name="notif_title">%1$s · תזמון — מחובר לקורא</string>
+    <string name="notif_stop_timing">עצור תזמון</string>
+    <string name="stop_timing_title">לעצור את התזמון ב-%1$s?</string>
+    <string name="stop_timing_message">הקורא ישתחרר כדי שאפליקציה או טאבלט אחרים יוכלו להתחבר אליו. האפליקציה הזו לא תקלוט קריאות של צ׳יפים עד שתפתח שוב את קונסולת המרוץ שלה.</string>
 
     <string name="log_welcome">הגדר את השרת והקורא, ואז הפעל את הגשר.</string>
     <string name="log_started">הגשר הופעל</string>

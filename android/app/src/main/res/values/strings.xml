@@ -515,6 +515,10 @@
     <string name="notif_channel">Bridge status</string>
     <string name="notif_starting">Starting…</string>
     <string name="notif_status">Uploaded %1$d reads · %2$d pending</string>
+    <string name="notif_title">%1$s · timing — connected to the reader</string>
+    <string name="notif_stop_timing">Stop timing</string>
+    <string name="stop_timing_title">Stop timing in %1$s?</string>
+    <string name="stop_timing_message">The reader is let go so another app or tablet can connect. This app records no chip reads until you open its race console again.</string>
 
     <string name="log_welcome">Configure the server and reader, then start the bridge.</string>
     <string name="log_started">Bridge started</string>

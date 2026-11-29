@@ -2458,6 +2458,9 @@ public class RaceTimingActivity extends BaseActivity {
         render();
         handler.post(ticker);
         registerReceiver(bridgeReceiver, new android.content.IntentFilter(BridgeService.ACTION_STATUS));
+        // Timing was stopped from the notification while this race is still on:
+        // back on the console means reading again.
+        if (!BridgeService.active && !prefs.raceFinalized()) startReader();
     }
 
     @Override

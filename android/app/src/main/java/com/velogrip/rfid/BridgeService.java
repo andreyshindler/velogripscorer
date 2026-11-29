@@ -851,11 +851,25 @@ public class BridgeService extends Service {
         }
         Intent open = new Intent(this, MainActivity.class);
         PendingIntent pi = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE);
+        // "Stop timing" frees the reader from the notification shade — with the
+        // classic app and VeloGrip Next side by side, whichever is still timing
+        // in the background holds the reader's only client slot. It asks first
+        // (StopTimingActivity): a stray tap mid-race must not stop the reads.
+        PendingIntent stop = PendingIntent.getActivity(this, 1,
+                new Intent(this, StopTimingActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_HISTORY),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification.Action stopAction = new Notification.Action.Builder(
+                android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_menu_close_clear_cancel),
+                getString(R.string.notif_stop_timing), stop).build();
         return new Notification.Builder(this, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.stat_notify_sync)
-                .setContentTitle(getString(R.string.app_name))
+                // Name the app: two VeloGrip apps can be installed, and the
+                // operator has to tell which one is holding the reader.
+                .setContentTitle(getString(R.string.notif_title, getString(R.string.app_name)))
                 .setContentText(text)
                 .setContentIntent(pi)
+                .addAction(stopAction)
                 .setOngoing(true)
                 .build();
     }
