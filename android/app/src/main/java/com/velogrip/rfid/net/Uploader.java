@@ -179,6 +179,15 @@ public final class Uploader {
         return code >= 200 && code < 300;
     }
 
+    /** Tells the website the operator finished the race, so it leaves the
+     *  public live page and its clock stops. Results stay as uploaded until
+     *  they are posted (finishRace). */
+    public boolean endRace() throws IOException {
+        int code = post("/api/ingest/race-ended", "{}");
+        if (code == 401) throw new IOException("server rejected reader token (401)");
+        return code >= 200 && code < 300;
+    }
+
     /** Marks the race finished so it appears under the web's "Finished races".
      *  Sends the app's lap mode so the web computes single-crossing races the
      *  same way (no phantom laps from double reads). */
