@@ -746,4 +746,5 @@
     <string name="back_confirm_title">Leave the console?</string>
     <string name="back_confirm_body">The race is running. The reader keeps recording in the background, and the home screen brings you back to timing.</string>
     <string name="back_confirm_ok">Go back</string>
+    <string name="reader_busy_hint">The reader takes one connection at a time: close timing in the other VeloGrip app (or on another tablet) and it reconnects by itself.</string>
 </resources>
