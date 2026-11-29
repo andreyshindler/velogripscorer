@@ -231,51 +231,10 @@ public class PostResultsActivity extends BaseActivity {
         postStatus.setVisibility(android.view.View.VISIBLE);
         postStatus.setText(R.string.posting);
         new Thread(() -> {
-            String error = null;
-            int uploaded = 0;
-            int unsentCorrections = 0;
-            try {
-                Uploader uploader = new Uploader(prefs.serverUrl(), prefs.readerToken())
-                .protocol(prefs.protocol());
-                // Re-send every gun time (force) so the web clock matches the app,
-                // even for waves already synced with an out-of-date start.
-                for (RaceStore.Wave wave : store.waves()) {
-                    if (wave.name.isEmpty() || wave.startedAtMs == null) continue;
-                    if (uploader.uploadWaveStart(wave.name, wave.startedAtMs)) store.markWaveSynced(wave.name);
-                }
-                List<RaceStore.Passing> batch;
-                while (!(batch = store.pendingUpload(200)).isEmpty()) {
-                    if (!uploader.upload(batch)) break;
-                    store.markUploaded(batch.get(batch.size() - 1).id);
-                    uploaded += batch.size();
-                }
-                // Times corrected on the device, restated so the website takes
-                // them. Done here as well as in the bridge's upload loop,
-                // because by now the race is over and that service has been
-                // stopped — a correction made on the results screen would
-                // otherwise never leave the phone.
-                //
-                // After the passes and inside its own try: a server that cannot
-                // take corrections must not stop the results being posted. What
-                // it does mean is that the website keeps the times as they were
-                // read, so that is reported rather than passed over.
-                for (String epc : store.correctedEpcs()) {
-                    try {
-                        if (uploader.replaceReads(epc, store.passingsForEpc(epc))) {
-                            store.markUploadedFor(epc);
-                            store.clearCorrected(epc);
-                        }
-                    } catch (Exception e) {
-                        break;
-                    }
-                }
-                unsentCorrections = store.correctedEpcs().size();
-                uploader.uploadStatuses(store.startListEntries()); // DNS/DNF/DSQ declared on the phone
-                if (photoDataUrl != null) uploader.uploadPhoto(photoDataUrl); // publish the race photo
-                uploader.finishRace(prefs.recordLaps()); // list it under the web's Finished races
-            } catch (Exception e) {
-                error = getString(R.string.post_failed, e.getMessage() == null ? "" : e.getMessage());
-            }
+            ResultsPublisher.Outcome o = ResultsPublisher.publish(this, prefs, store, photoDataUrl);
+            String error = o.error;
+            int uploaded = o.uploaded;
+            int unsentCorrections = o.unsentCorrections;
             final String failure = error;
             final int sent = uploaded;
             final int stuck = unsentCorrections;
