@@ -711,4 +711,12 @@
     <string name="rd_chips">צ\'יפים</string>
     <string name="rd_next">הבא: זינוק</string>
     <string name="rd_off">תזמון הצ\'יפים כבוי: רוכבים נמדדים בלחיצה על המספר שלהם.</string>
+    <!-- VeloGrip Next pre-gun console -->
+    <string name="start_race_now">▶ התחל מרוץ</string>
+    <string name="pregun_options">תיקון שעון %1$s · תוצאות חיות %2$s  ›</string>
+    <string name="pregun_options_wave">תוצאות חיות %1$s  ›</string>
+    <string name="pregun_live_toggle">תוצאות חיות: %1$s (לחיצה להחלפה)</string>
+    <string name="pregun_clock_item">תיקון שעון: %1$s</string>
+    <string name="start_race_first">קודם מזנקים את המרוץ</string>
+    <string name="pregun_title">לפני הזינוק</string>
 </resources>

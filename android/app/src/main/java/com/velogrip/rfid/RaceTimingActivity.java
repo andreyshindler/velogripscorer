@@ -190,7 +190,10 @@ public class RaceTimingActivity extends BaseActivity {
         startWaveLabel = findViewById(R.id.startWaveLabel);
         startWaveButton = findViewById(R.id.startWaveButton);
         startWaveButton.setBackground(roundedTile(0xFF4F9E27));
-        startWaveButton.setOnClickListener(v -> startNextWave());
+        // Before the first gun this is the race's start button (mass) or the
+        // first wave's gun; the classic Race start screen is folded in here.
+        startWaveButton.setOnClickListener(v -> { if (multiWave) startNextWave(); else startMassRace(); });
+        findViewById(R.id.preGunOptions).setOnClickListener(v -> preGunOptionsDialog());
         waveFilterScroll = findViewById(R.id.waveFilterScroll);
         waveFilterRow = findViewById(R.id.waveFilterRow);
 
@@ -359,8 +362,86 @@ public class RaceTimingActivity extends BaseActivity {
         if (System.currentTimeMillis() - lastGunAtMs < GUN_LOCKOUT_MS) return;
         RaceStore.Wave next = nextUnstartedWave();
         if (next == null) return;
+        if (!anyGun) freshRace(); // the first gun of the race, as Start race did
         lastGunAtMs = System.currentTimeMillis();
         fireGun(next.name, false);
+    }
+
+    /** True once any gun of this race has fired (refreshed in updateWaveUi). */
+    private boolean anyGun;
+
+    /** A race starting from scratch: no laps-down finalisation, the start-line
+     *  roll call re-opens and the course is open — what the classic Race start
+     *  screen reset when its button was pressed. */
+    private void freshRace() {
+        prefs.setRaceFinalized(false);
+        prefs.setRollCallClosedAt(0);
+        prefs.setCourseClosedAt(0);
+    }
+
+    /** Mass start: one gun for the whole field, shifted by the clock
+     *  adjustment. This button IS the start, so it sounds the horn. */
+    private void startMassRace() {
+        if (anyGun) return;
+        if (System.currentTimeMillis() - lastGunAtMs < GUN_LOCKOUT_MS) return;
+        lastGunAtMs = System.currentTimeMillis();
+        freshRace();
+        long gun = System.currentTimeMillis() + prefs.clockAdjustMs();
+        StartSound.fire(this, prefs, StartSound.RACE_STARTED);
+        store.startWave("", gun, true);
+        for (RaceStore.Wave w : store.waves()) {
+            if (!w.name.isEmpty()) store.startWave(w.name, gun, true);
+        }
+        Toast.makeText(this, R.string.race_started_mass, Toast.LENGTH_LONG).show();
+        scheduleRender();
+    }
+
+    /** The line under the start bar before the first gun: clock adjustment
+     *  (mass only — waves are gunned one by one) and live results. */
+    private void updatePreGunOptions() {
+        TextView opts = findViewById(R.id.preGunOptions);
+        if (anyGun) { opts.setVisibility(View.GONE); return; }
+        String live = getString(prefs.liveResults() ? R.string.on : R.string.off);
+        opts.setText(multiWave ? getString(R.string.pregun_options_wave, live)
+                : getString(R.string.pregun_options, formatAdjust(prefs.clockAdjustMs()), live));
+        opts.setVisibility(View.VISIBLE);
+    }
+
+    private void preGunOptionsDialog() {
+        String live = getString(prefs.liveResults() ? R.string.on : R.string.off);
+        java.util.List<String> items = new java.util.ArrayList<>();
+        items.add(getString(R.string.pregun_live_toggle, live));
+        if (!multiWave) items.add(getString(R.string.pregun_clock_item, formatAdjust(prefs.clockAdjustMs())));
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.pregun_title)
+                .setItems(items.toArray(new String[0]), (d, which) -> {
+                    if (which == 0) {
+                        prefs.setLiveResults(!prefs.liveResults());
+                        updatePreGunOptions();
+                    } else {
+                        pickClockAdjust();
+                    }
+                })
+                .show();
+    }
+
+    private void pickClockAdjust() {
+        final String[] labels = {"0:00:00", "-0:00:05", "-0:00:10", "-0:00:30", "-0:01:00"};
+        final long[] values = {0, -5000, -10000, -30000, -60000};
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.race_clock_adjust)
+                .setItems(labels, (d, which) -> {
+                    prefs.setClockAdjustMs(values[which]);
+                    updatePreGunOptions();
+                })
+                .show();
+    }
+
+    private static String formatAdjust(long ms) {
+        long secs = Math.abs(ms) / 1000;
+        String body = String.format(java.util.Locale.US, "%d:%02d:%02d",
+                secs / 3600, (secs % 3600) / 60, secs % 60);
+        return ms < 0 ? "-" + body : body;
     }
 
     /** A stable colour per wave, so the tile stripes and filter chips agree. */
@@ -378,7 +459,7 @@ public class RaceTimingActivity extends BaseActivity {
     /** True when this racer's wave has had its gun — a racer can't finish
      *  before they have started. */
     private boolean waveStartedFor(RaceStore.Racer r) {
-        if (!multiWave) return true;
+        if (!multiWave) return anyGun; // mass: nobody has started before the gun
         return gunByWave.get(r.wave == null ? "" : r.wave) != null;
     }
 
@@ -392,10 +473,15 @@ public class RaceTimingActivity extends BaseActivity {
             if (!w.name.isEmpty()) named++;
         }
         multiWave = named > 0 && RaceSetupActivity.TYPE_WAVE.equals(prefs.startType());
+        anyGun = false;
+        for (Long g : gunByWave.values()) if (g != null) anyGun = true;
+        updatePreGunOptions();
         if (!multiWave) {
             waveFilter = null;
             waveChipClocks.clear();
-            startWaveButton.setVisibility(View.GONE);
+            // Mass race: the big Start race bar until the gun, then gone.
+            startWaveButton.setVisibility(anyGun ? View.GONE : View.VISIBLE);
+            if (!anyGun) startWaveLabel.setText(R.string.start_race_now);
             waveFilterScroll.setVisibility(View.GONE);
             return;
         }
@@ -508,6 +594,7 @@ public class RaceTimingActivity extends BaseActivity {
 
     /** Timer press: fill the oldest waiting bib, else bank the time. */
     private void onTimer() {
+        if (!anyGun) { Toast.makeText(this, R.string.start_race_first, Toast.LENGTH_SHORT).show(); return; }
         long now = System.currentTimeMillis();
         RaceStore.Pending waiting = oldestRacerPending();
         if (waiting != null) {
@@ -522,6 +609,7 @@ public class RaceTimingActivity extends BaseActivity {
 
     /** No Bib tile: always banks an unassigned time ("Select a bib"). */
     private void recordNoBib() {
+        if (!anyGun) { Toast.makeText(this, R.string.start_race_first, Toast.LENGTH_SHORT).show(); return; }
         store.addPendingTime(System.currentTimeMillis());
         scheduleRender();
     }

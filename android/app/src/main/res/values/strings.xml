@@ -711,4 +711,12 @@
     <string name="rd_chips">Chips</string>
     <string name="rd_next">Next: start the race</string>
     <string name="rd_off">Chip timing is off: riders are timed by tapping their bibs.</string>
+    <!-- VeloGrip Next pre-gun console -->
+    <string name="start_race_now">▶ START RACE</string>
+    <string name="pregun_options">Clock adjust %1$s · Live results %2$s  ›</string>
+    <string name="pregun_options_wave">Live results %1$s  ›</string>
+    <string name="pregun_live_toggle">Live results: %1$s (tap to switch)</string>
+    <string name="pregun_clock_item">Clock adjust: %1$s</string>
+    <string name="start_race_first">Start the race first</string>
+    <string name="pregun_title">Before the start</string>
 </resources>

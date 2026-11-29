@@ -56,11 +56,11 @@ public class ChipTimingActivity extends BaseActivity {
 
         WizardNav.attach(this, WizardNav.CHIP_TIMING);
         findViewById(R.id.backButton).setOnClickListener(v -> finish());
-        // Next goes straight to the race start: the start list is one tap away
-        // from the console and the home screen, not a step on the way.
+        // Next opens the console, which holds Start race until the gun: the
+        // start list is one tap away from there, not a step on the way.
         findViewById(R.id.readerNext).setOnClickListener(v -> {
             save();
-            startActivity(new Intent(this, RaceStartActivity.class));
+            startActivity(new Intent(this, RaceTimingActivity.class)); // starts from the console
         });
 
         // Chip timing on/off (was Hardware setup): off = riders are timed by

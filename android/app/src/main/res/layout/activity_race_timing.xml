@@ -168,6 +168,20 @@
             android:textStyle="bold" />
     </LinearLayout>
 
+    <!-- Before the first gun: clock adjustment and live results, the two
+         choices the classic Race start screen held (tap to change). -->
+    <TextView
+        android:id="@+id/preGunOptions"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="8dp"
+        android:layout_marginBottom="6dp"
+        android:gravity="center"
+        android:paddingVertical="6dp"
+        android:textColor="@color/text_muted"
+        android:textSize="14sp"
+        android:visibility="gone" />
+
     <HorizontalScrollView
         android:id="@+id/waveFilterScroll"
         android:layout_width="match_parent"
