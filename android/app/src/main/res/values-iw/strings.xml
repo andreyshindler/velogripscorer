@@ -673,6 +673,7 @@
     <string name="beep_sound_double">צפצוף כפול</string>
     <string name="beep_sound_classic">צפצוף קלאסי</string>
     <string name="beep_sound_triple">התראה משולשת</string>
+    <string name="beep_sound_single">התראה בודדת</string>
     <string name="beep_sound_pip">ציץ קצר</string>
     <string name="beep_sound_ack">ציוץ</string>
 </resources>

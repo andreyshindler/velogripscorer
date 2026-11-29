@@ -20,14 +20,16 @@ final class LoudBeep {
     /** The rider-beep sounds the operator can pick from (Reader / Chip timing
      *  screen). Keys are stored in Prefs; the first is the default — a high,
      *  sharp tone that carries further outdoors than the soft "prop beep". */
-    static final String[] KEYS = {"high", "double", "classic", "triple", "pip", "ack"};
+    static final String[] KEYS = {"high", "double", "classic", "triple", "single", "pip", "ack"};
     static final int[] LABELS = {R.string.beep_sound_high, R.string.beep_sound_double,
-            R.string.beep_sound_classic, R.string.beep_sound_triple, R.string.beep_sound_pip,
+            R.string.beep_sound_classic, R.string.beep_sound_triple, R.string.beep_sound_single,
+            R.string.beep_sound_pip,
             R.string.beep_sound_ack};
     private static final int[] TONES = {ToneGenerator.TONE_CDMA_HIGH_L, ToneGenerator.TONE_PROP_BEEP2,
             ToneGenerator.TONE_PROP_BEEP, ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD,
+            ToneGenerator.TONE_CDMA_HIGH_L /* single: app-made, see pcm() */,
             ToneGenerator.TONE_CDMA_PIP, ToneGenerator.TONE_PROP_ACK};
-    private static final int[] DURATIONS_MS = {220, 320, 160, 450, 220, 260};
+    private static final int[] DURATIONS_MS = {220, 320, 160, 450, 140, 220, 260};
 
     static int index(Prefs prefs) {
         String k = prefs.beepSound();
@@ -42,7 +44,7 @@ final class LoudBeep {
      *  sounds far louder than a sine at the same level. */
     static boolean synthesized(Prefs prefs) {
         String k = KEYS[index(prefs)];
-        return "triple".equals(k) || "ack".equals(k);
+        return "triple".equals(k) || "single".equals(k) || "ack".equals(k);
     }
 
     private static final int RATE = 44100;
@@ -55,7 +57,9 @@ final class LoudBeep {
         if (cached != null) return cached;
         short amp = (short) Math.round(32767 * Math.max(1, Math.min(100, volume)) / 100.0);
         java.util.ArrayList<Short> out = new java.util.ArrayList<>();
-        if ("triple".equals(key)) {
+        if ("single".equals(key)) {          // one Triple-alert burst, a little longer
+            square(out, 3100, 3100, 140, amp);
+        } else if ("triple".equals(key)) {
             for (int b = 0; b < 3; b++) {          // three 90 ms bursts at 3.1 kHz
                 square(out, 3100, 3100, 90, amp);
                 silence(out, 55);
