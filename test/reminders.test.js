@@ -132,6 +132,10 @@ test('public link falls back to DOMAIN (+ BASE_PATH) when PUBLIC_BASE_URL is uns
   assert.equal(publicRaceUrl(7), 'https://scores.example.test/#/results/7');
   process.env.BASE_PATH = '/veloscorer';
   assert.equal(publicRaceUrl(7), 'https://scores.example.test/veloscorer/#/results/7');
+  // DOMAIN written with its scheme (as on the VPS .env) is not doubled
+  process.env.DOMAIN = 'https://srv1515969.hstgr.cloud/';
+  process.env.BASE_PATH = '/veloscorer-staging';
+  assert.equal(publicRaceUrl(7), 'https://srv1515969.hstgr.cloud/veloscorer-staging/#/results/7');
   for (const [k, v] of [['PUBLIC_BASE_URL', saved.u], ['DOMAIN', saved.d], ['BASE_PATH', saved.b]]) {
     if (v === undefined) delete process.env[k]; else process.env[k] = v;
   }

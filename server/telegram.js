@@ -2165,10 +2165,16 @@ async function sendRaceReminders({ send, now = new Date() } = {}) {
 function publicBaseUrl() {
   const explicit = String(process.env.PUBLIC_BASE_URL || '').trim();
   if (explicit) return explicit.replace(/\/+$/, '');
-  const domain = String(process.env.DOMAIN || '').trim();
+  // DOMAIN is a bare host for Caddy (scores.example.com), but a .env may
+  // hold it with its scheme (https://host/) — taken either way, or the link
+  // came out as https://https://host.
+  const raw = String(process.env.DOMAIN || '').trim();
+  const m = raw.match(/^(https?):\/\//i);
+  const scheme = m ? m[1].toLowerCase() : 'https';
+  const domain = raw.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
   if (!domain) return '';
   const base = String(process.env.BASE_PATH || '').trim().replace(/\/+$/, '');
-  return `https://${domain}${base && !base.startsWith('/') ? '/' : ''}${base}`;
+  return `${scheme}://${domain}${base && !base.startsWith('/') ? '/' : ''}${base}`;
 }
 function publicRaceUrl(id) {
   const base = publicBaseUrl();
