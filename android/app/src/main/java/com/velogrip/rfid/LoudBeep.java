@@ -44,6 +44,20 @@ final class LoudBeep {
         savedVolume = -1;
     }
 
+    /** The rider beep for a crossing marked by hand (a tile tapped, a banked
+     *  time given a bib, a checkpoint tap) — the same beep a chip read gets, so
+     *  the operator hears every recorded rider the same way. */
+    static void beep(Context ctx, Prefs prefs) {
+        if (!prefs.beepOnRead()) return;
+        try {
+            final ToneGenerator tg = new ToneGenerator(STREAM, Math.max(1, prefs.beepVolume()));
+            tg.startTone(TONE, READ_MS);
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(tg::release, READ_MS + 200);
+        } catch (RuntimeException ignored) {
+            // some devices refuse a tone generator while another is busy
+        }
+    }
+
     /** One loud beep at the given 0-100 loudness, at full alarm volume for the
      *  moment it plays (the settings preview, where timing isn't running). */
     static void preview(Context ctx, int volume) {
