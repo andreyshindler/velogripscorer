@@ -160,6 +160,7 @@ public class BridgeService extends Service {
     private void startBridge() {
         if (!running.compareAndSet(false, true)) return;
         startForeground(NOTIFICATION_ID, buildNotification(getString(R.string.notif_starting)));
+        LoudBeep.boost(this); // rider beeps at full volume while timing runs
 
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "velogrip:bridge");
@@ -189,6 +190,7 @@ public class BridgeService extends Service {
         ReaderEthernet.stop(this);
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         if (tone != null) { tone.release(); tone = null; }
+        LoudBeep.restore(this); // the tablet's own alarm volume back
         readerConnected.set(false);
         broadcastStatus(getString(R.string.log_stopped));
         stopForeground(true);
@@ -624,7 +626,8 @@ public class BridgeService extends Service {
         return false;
     }
 
-    /** Short confirmation beep for a detected chip; opt-out in Settings. */
+    /** Loud confirmation beep for a detected chip (alarm stream, see LoudBeep);
+     *  opt-out in Settings. */
     private void beep() {
         if (!prefs.beepOnRead()) return;
         try {
@@ -632,11 +635,11 @@ public class BridgeService extends Service {
             android.media.ToneGenerator t = tone;
             if (t == null || toneVolume != vol) { // rebuild when the volume changed
                 if (t != null) t.release();
-                t = new android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, vol);
+                t = new android.media.ToneGenerator(LoudBeep.STREAM, vol);
                 tone = t;
                 toneVolume = vol;
             }
-            t.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 120);
+            t.startTone(LoudBeep.TONE, LoudBeep.READ_MS);
         } catch (RuntimeException e) {
             tone = null; // some devices throw if the audio resource is busy; skip this beep
         }
