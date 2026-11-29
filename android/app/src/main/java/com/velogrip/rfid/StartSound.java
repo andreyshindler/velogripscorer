@@ -49,7 +49,7 @@ final class StartSound {
         if (!prefs.beepOnRead()) return;
         try {
             final ToneGenerator tg =
-                    new ToneGenerator(AudioManager.STREAM_NOTIFICATION, prefs.beepVolume());
+                    new ToneGenerator(LoudBeep.STREAM, prefs.beepVolume()); // loud, like the rider beep
             Handler h = new Handler(Looper.getMainLooper());
             if (prefs.startBeepLong()) {
                 // TONE_PROP_BEEP has a short fixed length; use a continuous tone

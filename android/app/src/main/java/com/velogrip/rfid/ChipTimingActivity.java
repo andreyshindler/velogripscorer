@@ -309,12 +309,7 @@ public class ChipTimingActivity extends BaseActivity {
     /** Short beep at the given loudness so the operator can hear the setting. */
     private void previewBeep(int volume) {
         prefs.setBeepVolume(volume); // persist so a Back-out keeps the choice
-        try {
-            final android.media.ToneGenerator tg = new android.media.ToneGenerator(
-                    android.media.AudioManager.STREAM_NOTIFICATION, Math.max(1, volume));
-            tg.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 150);
-            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(tg::release, 300);
-        } catch (RuntimeException ignored) { }
+        LoudBeep.preview(this, volume); // the same loud beep a rider gets
     }
 
     private String protocolLabel(String protocol) {
