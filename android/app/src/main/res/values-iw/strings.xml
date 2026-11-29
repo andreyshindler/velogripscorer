@@ -688,4 +688,16 @@
     <string name="home_signed_in">מחובר כ-%1$s</string>
     <string name="home_not_signed_in">לא מחובר</string>
     <string name="home_downloading">מוריד את רשימת הזינוק…</string>
+    <!-- VeloGrip Next race setup -->
+    <string name="rs_race">מרוץ</string>
+    <string name="rs_start">זינוק</string>
+    <string name="rs_mass">המוני</string>
+    <string name="rs_waves">מקצים (%1$d)</string>
+    <string name="rs_laps">הקפות לכל מרחק</string>
+    <string name="rs_options">אפשרויות</string>
+    <string name="rs_record_laps">רישום זמני הקפות</string>
+    <string name="rs_leader_ends">המוביל מסיים את המרוץ (MTB)</string>
+    <string name="rs_times_to">דיוק זמנים</string>
+    <string name="rs_next_reader">הבא: קורא</string>
+    <string name="rs_no_waves">ברשימת הזינוק אין מקצים</string>
 </resources>

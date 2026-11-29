@@ -189,6 +189,9 @@ public final class Prefs {
     public static final String ORDER_NAME = "name";
     public String resultsOrder() { return sp.getString("resultsOrder", ORDER_TIME); }
     public int timingDecimals() { return sp.getInt("timingDecimals", 1); } // 0=1s,1=0.1,2=0.01,3=0.001
+    public void setTimingDecimals(int decimals) {
+        sp.edit().putInt("timingDecimals", Math.max(0, Math.min(3, decimals))).apply();
+    }
     public boolean categoryResults() { return sp.getBoolean("categoryResults", true); }
     public boolean overallByDistance() { return sp.getBoolean("overallByDistance", true); }
     public boolean overallByGender() { return sp.getBoolean("overallByGender", false); }

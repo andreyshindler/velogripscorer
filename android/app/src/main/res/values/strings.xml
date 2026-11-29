@@ -688,4 +688,16 @@
     <string name="home_signed_in">Signed in as %1$s</string>
     <string name="home_not_signed_in">Not signed in</string>
     <string name="home_downloading">Downloading the start list…</string>
+    <!-- VeloGrip Next race setup -->
+    <string name="rs_race">Race</string>
+    <string name="rs_start">Start</string>
+    <string name="rs_mass">Mass</string>
+    <string name="rs_waves">Waves (%1$d)</string>
+    <string name="rs_laps">Laps per distance</string>
+    <string name="rs_options">Options</string>
+    <string name="rs_record_laps">Record lap times</string>
+    <string name="rs_leader_ends">Leader ends race (MTB)</string>
+    <string name="rs_times_to">Times to</string>
+    <string name="rs_next_reader">Next: reader</string>
+    <string name="rs_no_waves">This start list has no waves</string>
 </resources>
