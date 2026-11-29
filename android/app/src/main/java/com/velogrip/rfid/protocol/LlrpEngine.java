@@ -45,6 +45,13 @@ public final class LlrpEngine implements TagParser {
     private static final int MSG_ENABLE_ROSPEC = 24;
     private static final int MSG_RO_ACCESS_REPORT = 61;
     private static final int MSG_KEEPALIVE = 62;
+    private static final int MSG_READER_EVENT_NOTIFICATION = 63;
+    private static final int P_CONNECTION_ATTEMPT_EVENT = 256;
+
+    /** The reader's ConnectionAttemptEvent status for this connection: -1 not
+     *  seen, 0 accepted, 1/2 refused because another client (reader- or
+     *  client-initiated) is already connected, 3 refused for another reason. */
+    public volatile int connectionStatus = -1;
     private static final int MSG_ENABLE_EVENTS_AND_REPORTS = 64;
     private static final int MSG_KEEPALIVE_ACK = 72;
 
@@ -294,6 +301,17 @@ public final class LlrpEngine implements TagParser {
             if (size < total) return;
             if (type == MSG_RO_ACCESS_REPORT) {
                 parseReport(10, (int) total, reads);
+            } else if (type == MSG_READER_EVENT_NOTIFICATION) {
+                // On connect the reader says whether it accepts us; a refusal
+                // is followed by it closing the socket ("Connection reset").
+                for (int p = 10; p + 6 <= (int) total; p++) {
+                    int pt = ((buf[p] & 0x03) << 8) | (buf[p + 1] & 0xFF);
+                    int pl = ((buf[p + 2] & 0xFF) << 8) | (buf[p + 3] & 0xFF);
+                    if (pt == P_CONNECTION_ATTEMPT_EVENT && pl == 6) {
+                        connectionStatus = ((buf[p + 4] & 0xFF) << 8) | (buf[p + 5] & 0xFF);
+                        break;
+                    }
+                }
             } else if (type == MSG_KEEPALIVE) {
                 keepaliveSeen = true;
                 long id = u32At(6);

@@ -224,7 +224,14 @@ public class BridgeService extends Service {
                 // time, and the usual cause is another app or tablet already
                 // connected to it — with two VeloGrip apps installed side by
                 // side, the other one with its timing still open.
-                if (readerBusy(e)) why = why + "\n" + getString(R.string.reader_busy_hint);
+                LlrpEngine last = currentLlrp;
+                int st = last == null ? -1 : last.connectionStatus;
+                if (st == 1 || st == 2) {
+                    // The reader said so itself: another client is connected.
+                    why = getString(R.string.reader_refused_other_client);
+                } else if (readerBusy(e)) {
+                    why = why + "\n" + getString(R.string.reader_busy_hint);
+                }
                 broadcastStatus(getString(R.string.log_reader_error, why));
                 try {
                     Thread.sleep(backoffMs);
@@ -259,12 +266,17 @@ public class BridgeService extends Service {
     /** Silent this long and the connection is written off and rebuilt. */
     private static final long SILENT_DROP_MS = 60_000L;
 
+    /** The LLRP session being read, so a failure can say whether the reader
+     *  turned us away because another client already holds it. */
+    private volatile LlrpEngine currentLlrp;
+
     private void connectAndRead() throws Exception {
         boolean isLlrp = Prefs.PROTOCOL_LLRP.equals(prefs.protocol());
         // Buffered: the reader accumulates reads and we poll for them, so a
         // read taken while the link was down still arrives once it is back.
         final boolean buffered = isLlrp && prefs.readerBuffered();
         LlrpEngine llrp = isLlrp ? new LlrpEngine(buffered, readerClock) : null;
+        currentLlrp = llrp;
         TagParser parser = isLlrp ? llrp
                 : Prefs.PROTOCOL_UHF.equals(prefs.protocol()) ? new UhfFrameParser()
                 : new AsciiLineParser();

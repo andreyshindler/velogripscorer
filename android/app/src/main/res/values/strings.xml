@@ -748,4 +748,5 @@
     <string name="back_confirm_ok">Go back</string>
     <string name="reader_busy_hint">The reader takes one connection at a time: close timing in the other VeloGrip app (or on another tablet) and it reconnects by itself.</string>
     <string name="reader_in_use_by_console">Timing is running: the race console is using the reader.</string>
+    <string name="reader_refused_other_client">the reader refused this tablet because another app or device is already connected to it. Close timing there (the other VeloGrip app, another tablet or a PC program), or restart the reader.</string>
 </resources>

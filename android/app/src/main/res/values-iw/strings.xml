@@ -748,4 +748,5 @@
     <string name="back_confirm_ok">חזרה</string>
     <string name="reader_busy_hint">הקורא מקבל חיבור אחד בלבד: צריך לסגור את המדידה באפליקציית VeloGrip השנייה (או בטאבלט אחר), והוא יתחבר מחדש לבד.</string>
     <string name="reader_in_use_by_console">המדידה פועלת: הקונסולה משתמשת בקורא.</string>
+    <string name="reader_refused_other_client">הקורא דחה את הטאבלט כי אפליקציה או מכשיר אחר כבר מחוברים אליו. צריך לסגור את המדידה שם (באפליקציית VeloGrip השנייה, בטאבלט אחר או בתוכנה במחשב), או להפעיל מחדש את הקורא.</string>
 </resources>
