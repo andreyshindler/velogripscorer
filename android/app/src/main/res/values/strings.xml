@@ -733,4 +733,12 @@
     <!-- VeloGrip Next settings -->
     <string name="settings_advanced">Advanced: server token, reader, reader WiFi  ▾</string>
     <string name="settings_advanced_open">Advanced  ▴</string>
+    <!-- rider beep sound choice -->
+    <string name="beep_sound">Beep sound:</string>
+    <string name="beep_sound_high">High</string>
+    <string name="beep_sound_double">Double beep</string>
+    <string name="beep_sound_classic">Classic beep</string>
+    <string name="beep_sound_triple">Triple alert</string>
+    <string name="beep_sound_pip">Short pip</string>
+    <string name="beep_sound_ack">Chirp</string>
 </resources>

@@ -16,9 +16,26 @@ import android.media.ToneGenerator;
 final class LoudBeep {
 
     static final int STREAM = AudioManager.STREAM_ALARM;
-    /** A high, sharp tone — carries further outdoors than the soft "prop beep". */
-    static final int TONE = ToneGenerator.TONE_CDMA_HIGH_L;
-    static final int READ_MS = 220;
+
+    /** The rider-beep sounds the operator can pick from (Reader / Chip timing
+     *  screen). Keys are stored in Prefs; the first is the default — a high,
+     *  sharp tone that carries further outdoors than the soft "prop beep". */
+    static final String[] KEYS = {"high", "double", "classic", "triple", "pip", "ack"};
+    static final int[] LABELS = {R.string.beep_sound_high, R.string.beep_sound_double,
+            R.string.beep_sound_classic, R.string.beep_sound_triple, R.string.beep_sound_pip,
+            R.string.beep_sound_ack};
+    private static final int[] TONES = {ToneGenerator.TONE_CDMA_HIGH_L, ToneGenerator.TONE_PROP_BEEP2,
+            ToneGenerator.TONE_PROP_BEEP, ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD,
+            ToneGenerator.TONE_CDMA_PIP, ToneGenerator.TONE_PROP_ACK};
+    private static final int[] DURATIONS_MS = {220, 320, 160, 450, 220, 260};
+
+    static int index(Prefs prefs) {
+        String k = prefs.beepSound();
+        for (int i = 0; i < KEYS.length; i++) if (KEYS[i].equals(k)) return i;
+        return 0;
+    }
+    static int tone(Prefs prefs) { return TONES[index(prefs)]; }
+    static int durationMs(Prefs prefs) { return DURATIONS_MS[index(prefs)]; }
 
     private static int savedVolume = -1;
 
@@ -51,8 +68,8 @@ final class LoudBeep {
         if (!prefs.beepOnRead()) return;
         try {
             final ToneGenerator tg = new ToneGenerator(STREAM, Math.max(1, prefs.beepVolume()));
-            tg.startTone(TONE, READ_MS);
-            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(tg::release, READ_MS + 200);
+            tg.startTone(tone(prefs), durationMs(prefs));
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(tg::release, durationMs(prefs) + 200);
         } catch (RuntimeException ignored) {
             // some devices refuse a tone generator while another is busy
         }
@@ -60,17 +77,17 @@ final class LoudBeep {
 
     /** One loud beep at the given 0-100 loudness, at full alarm volume for the
      *  moment it plays (the settings preview, where timing isn't running). */
-    static void preview(Context ctx, int volume) {
+    static void preview(Context ctx, Prefs prefs, int volume) {
         final Context app = ctx.getApplicationContext();
         boolean boosted = savedVolume < 0;
         boost(app);
         try {
             final ToneGenerator tg = new ToneGenerator(STREAM, Math.max(1, volume));
-            tg.startTone(TONE, READ_MS);
+            tg.startTone(tone(prefs), durationMs(prefs));
             new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
                 tg.release();
                 if (boosted) restore(app);
-            }, READ_MS + 200);
+            }, durationMs(prefs) + 200);
         } catch (RuntimeException e) {
             if (boosted) restore(app);
         }

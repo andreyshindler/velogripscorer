@@ -132,6 +132,7 @@ public class ChipTimingActivity extends BaseActivity {
         final android.widget.SeekBar beepVolume = findViewById(R.id.beepVolume);
         final TextView beepVolumeLabel = findViewById(R.id.beepVolumeLabel);
         beepVolume.setProgress(prefs.beepVolume());
+        setupBeepSound();
         beepVolumeLabel.setText(prefs.beepVolume() + "%");
         beepVolume.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(android.widget.SeekBar sb, int p, boolean fromUser) {
@@ -309,10 +310,29 @@ public class ChipTimingActivity extends BaseActivity {
         prefs.setBeepVolume(((android.widget.SeekBar) findViewById(R.id.beepVolume)).getProgress());
     }
 
+    /** Pick the rider-beep sound; each choice plays as it is tapped. */
+    private void setupBeepSound() {
+        final TextView value = findViewById(R.id.beepSoundValue);
+        value.setText(LoudBeep.LABELS[LoudBeep.index(prefs)]);
+        findViewById(R.id.rowBeepSound).setOnClickListener(v -> {
+            String[] labels = new String[LoudBeep.KEYS.length];
+            for (int i = 0; i < labels.length; i++) labels[i] = getString(LoudBeep.LABELS[i]);
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle(R.string.beep_sound)
+                    .setSingleChoiceItems(labels, LoudBeep.index(prefs), (d, which) -> {
+                        prefs.setBeepSound(LoudBeep.KEYS[which]);
+                        value.setText(labels[which]);
+                        LoudBeep.preview(this, prefs, prefs.beepVolume()); // hear it
+                    })
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show();
+        });
+    }
+
     /** Short beep at the given loudness so the operator can hear the setting. */
     private void previewBeep(int volume) {
         prefs.setBeepVolume(volume); // persist so a Back-out keeps the choice
-        LoudBeep.preview(this, volume); // the same loud beep a rider gets
+        LoudBeep.preview(this, prefs, volume); // the same loud beep a rider gets
     }
 
     private void applyChipTiming(boolean on) {

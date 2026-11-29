@@ -639,7 +639,7 @@ public class BridgeService extends Service {
                 tone = t;
                 toneVolume = vol;
             }
-            t.startTone(LoudBeep.TONE, LoudBeep.READ_MS);
+            t.startTone(LoudBeep.tone(prefs), LoudBeep.durationMs(prefs));
         } catch (RuntimeException e) {
             tone = null; // some devices throw if the audio resource is busy; skip this beep
         }

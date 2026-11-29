@@ -733,4 +733,12 @@
     <!-- VeloGrip Next settings -->
     <string name="settings_advanced">מתקדם: טוקן שרת, קורא, WiFi של הקורא  ▾</string>
     <string name="settings_advanced_open">מתקדם  ▴</string>
+    <!-- rider beep sound choice -->
+    <string name="beep_sound">צליל צפצוף:</string>
+    <string name="beep_sound_high">גבוה</string>
+    <string name="beep_sound_double">צפצוף כפול</string>
+    <string name="beep_sound_classic">צפצוף קלאסי</string>
+    <string name="beep_sound_triple">התראה משולשת</string>
+    <string name="beep_sound_pip">ציץ קצר</string>
+    <string name="beep_sound_ack">ציוץ</string>
 </resources>
