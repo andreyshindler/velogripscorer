@@ -667,4 +667,25 @@
     <string name="dns_keep_lap">זו הקפה אמיתית — השאר</string>
     <string name="dns_declare_dns">לא מתחרה — סמן DNS סופית</string>
     <string name="dns_late_done">‏#%1$s יצא באיחור, ב-%2$s</string>
+    <!-- VeloGrip Next home -->
+    <string name="home_next_race">המרוץ הבא · מהחשבון שלך</string>
+    <string name="home_on_tablet">בטאבלט הזה</string>
+    <string name="home_in_progress">מרוץ בעיצומו</string>
+    <string name="home_finished_here">הסתיים בטאבלט הזה</string>
+    <string name="home_setup_race">הגדרה ומדידה של המרוץ</string>
+    <string name="home_back_to_timing">חזרה למדידה</string>
+    <string name="home_view_results">צפייה בתוצאות</string>
+    <string name="home_sign_in_title">התחבר כדי לראות את המרוצים שלך</string>
+    <string name="home_sign_in">התחברות</string>
+    <string name="home_no_upcoming">אין מרוצים קרובים בחשבון</string>
+    <string name="home_pick_race">בחירת מרוץ</string>
+    <string name="home_loading">מחפש את המרוץ הבא שלך…</string>
+    <string name="home_riders_waves">%1$d רוכבים · %2$d מקצים</string>
+    <string name="home_riders">%1$d רוכבים</string>
+    <string name="home_pick_another">בחירת מרוץ אחר</string>
+    <string name="home_from_file">רשימת זינוק מקובץ</string>
+    <string name="home_checkpoint">עמדת ביקורת</string>
+    <string name="home_signed_in">מחובר כ-%1$s</string>
+    <string name="home_not_signed_in">לא מחובר</string>
+    <string name="home_downloading">מוריד את רשימת הזינוק…</string>
 </resources>

@@ -667,4 +667,25 @@
     <string name="dns_keep_lap">A real lap — leave it</string>
     <string name="dns_declare_dns">Not racing — mark DNS for good</string>
     <string name="dns_late_done">#%1$s started late at %2$s</string>
+    <!-- VeloGrip Next home -->
+    <string name="home_next_race">Next race · from your account</string>
+    <string name="home_on_tablet">On this tablet</string>
+    <string name="home_in_progress">Race in progress</string>
+    <string name="home_finished_here">Finished on this tablet</string>
+    <string name="home_setup_race">Set up &amp; time this race</string>
+    <string name="home_back_to_timing">Back to race timing</string>
+    <string name="home_view_results">View results</string>
+    <string name="home_sign_in_title">Sign in to see your races</string>
+    <string name="home_sign_in">Sign in</string>
+    <string name="home_no_upcoming">No upcoming races on your account</string>
+    <string name="home_pick_race">Pick a race</string>
+    <string name="home_loading">Looking for your next race…</string>
+    <string name="home_riders_waves">%1$d riders · %2$d waves</string>
+    <string name="home_riders">%1$d riders</string>
+    <string name="home_pick_another">Pick another race</string>
+    <string name="home_from_file">Start list from a file</string>
+    <string name="home_checkpoint">Checkpoint mode</string>
+    <string name="home_signed_in">Signed in as %1$s</string>
+    <string name="home_not_signed_in">Not signed in</string>
+    <string name="home_downloading">Downloading the start list…</string>
 </resources>

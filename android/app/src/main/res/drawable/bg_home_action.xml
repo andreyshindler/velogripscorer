@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home: the card's main action (orange, like the race clock). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/velogrip_green" />
+    <corners android:radius="12dp" />
+</shape>

@@ -9,8 +9,6 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import com.velogrip.rfid.db.RaceStore;
-import com.velogrip.rfid.net.StartListSync;
 import com.velogrip.rfid.net.Uploader;
 
 import org.json.JSONArray;
@@ -203,54 +201,9 @@ public class DownloadRacesActivity extends BaseActivity {
     }
 
     private void pickRace(JSONObject race, String email) {
-        String title = race.optString("title");
-        // Switching races wipes the previous race's local data, so the old
-        // start list and its passings never bleed into the new race.
-        if (!prefs.contestTitle().isEmpty() && !prefs.contestTitle().equals(title)) {
-            new android.app.AlertDialog.Builder(this)
-                    .setMessage(getString(R.string.switch_race_confirm, title))
-                    .setPositiveButton(android.R.string.ok, (d, w) -> pairAndDownload(race, email, true))
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show();
-        } else {
-            pairAndDownload(race, email, false);
-        }
-    }
-
-    private void pairAndDownload(JSONObject race, String email, boolean clearFirst) {
-        prefs.savePairing(race.optString("app_token"), race.optString("title"), email, race.optInt("id"));
-        // Default the Post Results "Sport" to the league this race belongs to
-        // (its configured sport as a fallback), so league races don't default to
-        // Running. The operator can still change it on the Post Results screen.
-        String league = race.optString("league_names").trim();
-        String sport = race.optString("sport").trim();
-        prefs.setSport(!league.isEmpty() ? league : sport);
-        new Thread(() -> {
-            String message;
-            boolean ok = false;
-            try {
-                RaceStore store = new RaceStore(this);
-                if (clearFirst) {
-                    store.clearRace();
-                    prefs.resetRaceSetup(); // new race starts from the defaults
-                }
-                StartListSync.Result r = StartListSync.download(prefs, store);
-                store.close();
-                message = getString(R.string.sync_done, r.racers, r.waves);
-                ok = true;
-            } catch (Exception e) {
-                message = getString(R.string.sync_failed, e.getMessage());
-            }
-            final String toastText = message;
-            final boolean openRace = ok;
-            runOnUiThread(() -> {
-                Toast.makeText(this, toastText, Toast.LENGTH_LONG).show();
-                // stay on the stack: back from race setup returns here
-                if (openRace) {
-                    startActivity(new android.content.Intent(this, RaceSetupActivity.class));
-                }
-            });
-        }).start();
+        // stay on the stack: back from race setup returns here
+        RaceDownload.pick(this, prefs, race, email,
+                () -> startActivity(new android.content.Intent(this, RaceSetupActivity.class)));
     }
 
     @Override
