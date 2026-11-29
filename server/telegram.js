@@ -2189,7 +2189,7 @@ function pendingLiveLinks(nowMs = Date.now()) {
   const since = new Date(nowMs - LIVE_LINK_WINDOW_MS).toISOString();
   return db.prepare(
     `SELECT c.*, MIN(w.started_at) AS first_gun FROM contests c JOIN waves w ON w.contest_id = c.id
-      WHERE c.kind = 'race' AND c.status = 'active' AND c.live_link_sent_at IS NULL
+      WHERE c.kind = 'race' AND c.status = 'active' AND c.live_link_sent_at IS NULL AND c.timing_ended_at IS NULL
         AND w.started_at IS NOT NULL
       GROUP BY c.id
      HAVING datetime(first_gun) >= datetime(?)

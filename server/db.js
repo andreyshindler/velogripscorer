@@ -404,6 +404,10 @@ for (const stmt of [
   // When the bot sent the operators the race's public link because it went
   // live (first gun fired). Once per race; NULL = not sent.
   `ALTER TABLE contests ADD COLUMN live_link_sent_at TEXT`,
+  // When the timing app finished the race (the operator's Finish). The race
+  // leaves the live page then, though results are only final once posted.
+  // Cleared when the race is reset or a gun is fired again.
+  `ALTER TABLE contests ADD COLUMN timing_ended_at TEXT`,
 ]) {
   try {
     db.exec(stmt);

@@ -1142,8 +1142,8 @@ async function viewContest(id, tab) {
         <div class="muted">
           <span class="pill">🏁 ${esc(sportLabel(c.sport))}</span>
           ${c.location ? `<span class="pill tag">📍 ${esc(c.location)}</span>` : ''}
-          <span class="pill ${c.status === 'finished' ? 'finished' : c.started ? 'live' : 'tag'}">
-            ${c.status === 'finished' ? t('status_finished') : c.started ? '● ' + t('hero_live') : t('not_started_yet')}
+          <span class="pill ${c.status === 'finished' || c.timing_ended_at ? 'finished' : c.started ? 'live' : 'tag'}">
+            ${c.status === 'finished' ? t('status_finished') : c.timing_ended_at ? t('race_ended') : c.started ? '● ' + t('hero_live') : t('not_started_yet')}
           </span>
           ${t('by')} <a href="#/profile/${c.organizer.id}">${esc(c.organizer.name)}</a>
         </div>
@@ -1212,7 +1212,7 @@ async function renderDetails(box, c) {
       <ul class="stat-list">
         <li><span>${t('starts')}</span><strong>${fmtDate(c.start_at)}</strong></li>
         <li><span>${t('ends')}</span><strong>${fmtDate(c.end_at)}</strong></li>
-        <li><span>${t('status')}</span><strong>${c.status === 'finished' ? t('status_finished') : c.started ? t('hero_live') : t('not_started_yet')}</strong></li>
+        <li><span>${t('status')}</span><strong>${c.status === 'finished' ? t('status_finished') : c.timing_ended_at ? t('race_ended') : c.started ? t('hero_live') : t('not_started_yet')}</strong></li>
         ${c.invite_code ? `<li><span>${t('invite_code')}</span><strong><code>${esc(c.invite_code)}</code></strong></li>` : ''}
       </ul>
       ${c.description ? `<p style="white-space:pre-wrap;margin-top:8px">${esc(c.description)}</p>` : ''}
@@ -1239,6 +1239,7 @@ async function renderRaceResults(box, c) {
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
         <h3 style="margin:0">${t('race_results')} ${c.status === 'finished'
           ? `<span class="pill finished">${t('final_results_label')}</span>`
+          : c.timing_ended_at ? `<span class="pill finished">${t('race_ended')}</span>`
           : c.started ? `<span class="live-indicator">● ${t('live')}</span>`
           : `<span class="pill">${t('not_started_yet')}</span>`}</h3>
         <div style="display:flex;gap:8px;align-items:center">
@@ -1338,6 +1339,7 @@ async function renderRaceResults(box, c) {
   state.sse = new EventSource(`${BASE}/api/contests/${c.id}/stream`);
   state.sse.addEventListener('tag_reads', refetch);
   state.sse.addEventListener('wave_start', refetch);
+  state.sse.addEventListener('race_ended', refetch);
 }
 
 // Elapsed helpers for the result editor: ms <-> "h:mm:ss" / "m:ss".
@@ -1470,8 +1472,8 @@ async function viewPublicResults(id, tab) {
   main.innerHTML = `
     <div class="pubresults">
       <h1 style="text-align:center;margin-bottom:2px">${esc(c.title)}</h1>
-      <p style="text-align:center;margin:0 0 ${c.started && c.status !== 'finished' ? '8px' : '12px'};color:var(--muted)">${esc(fmtDate(c.start_at))} — ${c.status === 'finished' ? t('final_results_label') : t('results_word')}</p>
-      ${c.started && c.status !== 'finished'
+      <p style="text-align:center;margin:0 0 ${c.started && c.status !== 'finished' && !c.timing_ended_at ? '8px' : '12px'};color:var(--muted)">${esc(fmtDate(c.start_at))} — ${c.status === 'finished' ? t('final_results_label') : t('results_word')}</p>
+      ${c.started && c.status !== 'finished' && !c.timing_ended_at
         ? `<p style="text-align:center;margin:0 0 10px"><span class="pill live"><span class="live-dot"></span>${t('hero_live')}</span></p>
            ${liveGun ? `<div style="display:flex;justify-content:center;margin:0 0 14px">${raceClockBox(liveGun.ms, liveGun.iso, wavesOfResults(data.results))}</div>` : ''}`
         : ''}
@@ -1522,6 +1524,7 @@ async function viewPublicResults(id, tab) {
   };
   state.sse.addEventListener('tag_reads', refetch);
   state.sse.addEventListener('wave_start', refetch);
+  state.sse.addEventListener('race_ended', refetch);
 
   // Admin: the Full results tab exposes ✎ Edit per racer (same editor as the
   // Results tab). The #pubbody element persists across renders, so delegate once.

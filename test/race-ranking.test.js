@@ -376,6 +376,48 @@ test('race-reset un-starts the waves so the web stops calling the race live', as
   assert.equal(reads(), 0, 'discard clears the uploaded reads');
 });
 
+// The operator tapped Finish but hadn't posted results yet, and the public live
+// page kept the race up with its clock still running.
+test('Finish in the app takes the race off the live page; a new gun puts it back', async () => {
+  const request = require('supertest');
+  process.env.OPEN_REGISTRATION = '1';
+  const { app } = require('../server/index');
+  const reg = await request(app).post('/api/auth/register')
+    .send({ email: `end-${Date.now()}@test.co`, password: 'password123', name: 'END' });
+  const auth = { Authorization: `Bearer ${reg.body.token}` };
+  const c = (await request(app).post('/api/contests').set(auth).send({
+    title: 'Ending race', kind: 'race', sport: 'Running', start_at: iso(-60), end_at: iso(3600),
+  })).body;
+  const rdr = (await request(app).post(`/api/contests/${c.id}/readers`).set(auth)
+    .send({ name: 'Finish', location: 'finish' })).body;
+  const tok = (r) => r.set('X-Reader-Token', rdr.token);
+  const gunAt = new Date(Date.now() - 60_000).toISOString();
+  await tok(request(app).post('/api/ingest/wave-start')).send({ name: 'w1', started_at: gunAt });
+
+  const onLive = async () => (await request(app).get('/api/contests/live')).body.contests.some((x) => x.id === c.id);
+  const ended = async () => (await request(app).get(`/api/contests/${c.id}`).set(auth)).body.timing_ended_at;
+  assert.equal(await onLive(), true, 'gunned race is live');
+
+  const r = await tok(request(app).post('/api/ingest/race-ended')).send({});
+  assert.equal(r.status, 200);
+  assert.equal(await onLive(), false, 'finished on the tablet: off the live page');
+  assert.ok(await ended(), 'the race page knows it ended');
+  assert.equal((await request(app).get(`/api/contests/${c.id}`)).body.status, 'active',
+    'not yet final: results are posted separately');
+
+  // Fired again (a restart): live again.
+  await tok(request(app).post('/api/ingest/wave-start'))
+    .send({ name: 'w1', started_at: new Date().toISOString(), force: true });
+  assert.equal(await onLive(), true, 'a new gun brings it back');
+  assert.equal(await ended(), null);
+
+  // A reset clears it too; checkpoints cannot end a race; bad tokens are refused.
+  await tok(request(app).post('/api/ingest/race-ended')).send({});
+  await tok(request(app).post('/api/ingest/race-reset')).send({ clear_reads: false });
+  assert.equal(await ended(), null, 'reset un-ends the race');
+  assert.equal((await request(app).post('/api/ingest/race-ended').set('X-Reader-Token', 'nope').send({})).status, 401);
+});
+
 // ---------------------------------------------------------------------------
 // Category places are per DISTANCE + category, and the PDF knows about laps.
 // ---------------------------------------------------------------------------

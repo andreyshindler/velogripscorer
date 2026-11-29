@@ -2210,6 +2210,7 @@ public class RaceTimingActivity extends BaseActivity {
      *  and the upload treat partial-lap riders as finished, then show results. */
     private void finalizeAndGoToResults() {
         prefs.setRaceFinalized(true);
+        pushRaceEnded(); // the race leaves the website's live page
         goToResults();
     }
 
@@ -2313,6 +2314,18 @@ public class RaceTimingActivity extends BaseActivity {
     /** Tell the server the race was restarted. Off the UI thread, and a failure
      *  is reported rather than swallowed: if this does not land, the web keeps
      *  showing the race live off gun times the phone has already forgotten. */
+    /** Best effort, off the UI thread: posting results says it again, so a
+     *  failure here only leaves the race on the live page until then. */
+    private void pushRaceEnded() {
+        final Prefs p = prefs;
+        if (p.readerToken().isEmpty()) return; // not linked to a web race
+        new Thread(() -> {
+            try {
+                new com.velogrip.rfid.net.Uploader(p.serverUrl(), p.readerToken()).endRace();
+            } catch (Exception ignored) { }
+        }).start();
+    }
+
     private void pushRaceReset(boolean clearReads) {
         final Prefs p = prefs;
         new Thread(() -> {

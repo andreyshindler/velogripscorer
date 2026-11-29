@@ -276,6 +276,7 @@ router.get('/contests/live', (req, res) => {
   const live = rows
     .filter((c) => {
       if (!c.last_wave_start) return false; // gun never fired: not started
+      if (c.timing_ended_at) return false;  // the operator tapped Finish
       const acts = [c.last_wave_start, c.last_read_at]
         .filter(Boolean)
         .map((s) => Date.parse(s))

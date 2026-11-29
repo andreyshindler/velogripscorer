@@ -285,6 +285,7 @@ router.post('/ingest/race-reset', (req, res) => {
     }
     // A reset race is being run again: don't leave it listed as finished.
     db.prepare(`UPDATE contests SET status = 'active' WHERE id = ? AND status = 'finished'`).run(reader.contest_id);
+    db.prepare('UPDATE contests SET timing_ended_at = NULL WHERE id = ?').run(reader.contest_id);
   });
   tx();
   auditLog(null, 'race.reset', 'contest', reader.contest_id,
@@ -406,6 +407,8 @@ router.post('/ingest/wave-start', (req, res) => {
     // already started on the server; keep the earlier gun time
     return res.json({ ok: true, started_at: wave.started_at, kept_existing: true });
   }
+  // A gun fired (again) means the race is running, even if it was finished.
+  db.prepare('UPDATE contests SET timing_ended_at = NULL WHERE id = ?').run(reader.contest_id);
   auditLog(null, 'wave.start_sync', 'contest', reader.contest_id, `${name} @ ${at} via reader ${reader.id}`);
   sseBroadcast(reader.contest_id, 'wave_start', { wave_id: wave.id, name, started_at: at });
   res.json({ ok: true, started_at: at });
@@ -415,6 +418,20 @@ function readerFromToken(req) {
   const token = req.headers['x-reader-token'] || req.body?.token;
   return token ? db.prepare('SELECT * FROM readers WHERE token = ?').get(String(token)) : null;
 }
+
+// The operator tapped Finish in the timing app: the race is over on the course,
+// so it leaves the public live page and its clock stops — even before results
+// are posted (which is what moves it to Finished races, see /ingest/finish).
+router.post('/ingest/race-ended', (req, res) => {
+  const reader = readerFromToken(req);
+  if (!reader) return res.status(401).json({ error: 'unknown reader token' });
+  if (reader.role === 'checkpoint') return res.status(403).json({ error: 'checkpoint readers cannot end a race' });
+  db.prepare(`UPDATE contests SET timing_ended_at = datetime('now')
+              WHERE id = ? AND timing_ended_at IS NULL`).run(reader.contest_id);
+  auditLog(null, 'race.ended', 'contest', reader.contest_id, `via reader ${reader.id}`);
+  sseBroadcast(reader.contest_id, 'race_ended', {});
+  res.json({ ok: true });
+});
 
 // Mark the race finished from the timing app (reader-token auth) — used when
 // the organizer posts results, so the race appears under "Finished races".
