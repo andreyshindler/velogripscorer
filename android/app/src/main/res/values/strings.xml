@@ -676,4 +676,5 @@
     <string name="beep_sound_single">Single alert</string>
     <string name="beep_sound_pip">Short pip</string>
     <string name="beep_sound_ack">Chirp</string>
+    <string name="reader_busy_hint">The reader takes one connection at a time: close timing in the other VeloGrip app (or on another tablet) and it reconnects by itself.</string>
 </resources>

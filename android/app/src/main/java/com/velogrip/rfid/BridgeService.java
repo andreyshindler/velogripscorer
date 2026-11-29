@@ -212,7 +212,13 @@ public class BridgeService extends Service {
                 return;
             } catch (Exception e) {
                 readerConnected.set(false);
-                broadcastStatus(getString(R.string.log_reader_error, shortMessage(e)));
+                String why = shortMessage(e);
+                // The reader answered and then hung up: it takes one client at a
+                // time, and the usual cause is another app or tablet already
+                // connected to it — with two VeloGrip apps installed side by
+                // side, the other one with its timing still open.
+                if (readerBusy(e)) why = why + "\n" + getString(R.string.reader_busy_hint);
+                broadcastStatus(getString(R.string.log_reader_error, why));
                 try {
                     Thread.sleep(backoffMs);
                 } catch (InterruptedException ie) {
@@ -848,6 +854,12 @@ public class BridgeService extends Service {
                 socket.close();
             } catch (Exception ignored) { }
         }
+    }
+
+    private static boolean readerBusy(Exception e) {
+        String m = String.valueOf(e.getMessage()).toLowerCase(java.util.Locale.ROOT);
+        return m.contains("connection reset") || m.contains("broken pipe")
+                || m.contains("connection refused") || m.contains("econnreset");
     }
 
     private static String shortMessage(Exception e) {
