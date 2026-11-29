@@ -153,6 +153,14 @@
             android:theme="@style/AppTheme.NoActionBar"
             android:exported="false" />
 
+        <!-- "Stop timing" from the notification: a confirm dialog, nothing else. -->
+        <activity
+            android:name=".StopTimingActivity"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:exported="false" />
+
         <service
             android:name=".BridgeService"
             android:foregroundServiceType="dataSync"
