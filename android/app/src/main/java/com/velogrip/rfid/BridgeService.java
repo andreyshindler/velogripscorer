@@ -214,10 +214,18 @@ public class BridgeService extends Service {
         while (running.get()) {
             try {
                 connectAndRead();   // binds to reader WiFi/Ethernet if held, else default network
+                closeSocket();      // the session is over: let the reader know
                 backoffMs = 1000;
             } catch (InterruptedException e) {
+                closeSocket();
                 return;
             } catch (Exception e) {
+                // Close the failed session BEFORE trying again. It used to be
+                // left open, and the next attempt opened a second socket while
+                // the reader still counted the first as its connected client —
+                // so a reader that takes one client refused every retry ("the
+                // reader refused this tablet") until it was restarted.
+                closeSocket();
                 readerConnected.set(false);
                 String why = shortMessage(e);
                 // The reader answered and then hung up: it takes one client at a
@@ -226,9 +234,13 @@ public class BridgeService extends Service {
                 // side, the other one with its timing still open.
                 LlrpEngine last = currentLlrp;
                 int st = last == null ? -1 : last.connectionStatus;
-                if (st == 1 || st == 2) {
+                if (st == 1) {
+                    // The reader is set up to connect OUT to some computer
+                    // (reader-initiated LLRP) and that link holds its slot.
+                    why = getString(R.string.reader_refused_reader_initiated) + " [LLRP 1]";
+                } else if (st == 2) {
                     // The reader said so itself: another client is connected.
-                    why = getString(R.string.reader_refused_other_client);
+                    why = getString(R.string.reader_refused_other_client) + " [LLRP 2]";
                 } else if (readerBusy(e)) {
                     why = why + "\n" + getString(R.string.reader_busy_hint);
                 }
