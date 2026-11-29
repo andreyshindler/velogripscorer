@@ -739,6 +739,7 @@
     <string name="beep_sound_double">Double beep</string>
     <string name="beep_sound_classic">Classic beep</string>
     <string name="beep_sound_triple">Triple alert</string>
+    <string name="beep_sound_single">Single alert</string>
     <string name="beep_sound_pip">Short pip</string>
     <string name="beep_sound_ack">Chirp</string>
     <!-- console back -->
