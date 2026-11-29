@@ -730,4 +730,7 @@
     <string name="rp_more">Photo &amp; sport  ›</string>
     <string name="rp_none">No results yet</string>
     <string name="rp_finishers">%1$d finishers</string>
+    <!-- VeloGrip Next settings -->
+    <string name="settings_advanced">Advanced: server token, reader, reader WiFi  ▾</string>
+    <string name="settings_advanced_open">Advanced  ▴</string>
 </resources>

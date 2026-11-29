@@ -730,4 +730,7 @@
     <string name="rp_more">תמונה וענף  ›</string>
     <string name="rp_none">אין עדיין תוצאות</string>
     <string name="rp_finishers">%1$d מסיימים</string>
+    <!-- VeloGrip Next settings -->
+    <string name="settings_advanced">מתקדם: טוקן שרת, קורא, WiFi של הקורא  ▾</string>
+    <string name="settings_advanced_open">מתקדם  ▴</string>
 </resources>

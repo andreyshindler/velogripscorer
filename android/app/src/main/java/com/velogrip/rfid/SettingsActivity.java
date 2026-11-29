@@ -3,6 +3,7 @@ package com.velogrip.rfid;
 import android.app.Activity;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
@@ -21,6 +22,9 @@ public class SettingsActivity extends BaseActivity {
     private EditText serverUrl, readerToken, readerHost, readerPort;
     private EditText onConnectHex, pollHex, pollInterval, wifiSsid, wifiPass, dedupeWindow;
     private Spinner protocol;
+
+    /** Intent extra: open with the Advanced (server, reader, WiFi) part unfolded. */
+    public static final String EXTRA_ADVANCED = "advanced";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -86,6 +90,21 @@ public class SettingsActivity extends BaseActivity {
                     .setNegativeButton(android.R.string.cancel, null)
                     .show();
         });
+
+        // Server token, reader and reader WiFi are set once per device: folded
+        // away under one row so the screen opens on the account and appearance.
+        TextView advToggle = findViewById(R.id.settingsAdvancedToggle);
+        View advanced = findViewById(R.id.settingsAdvanced);
+        advToggle.setOnClickListener(v -> {
+            boolean open = advanced.getVisibility() != View.VISIBLE;
+            advanced.setVisibility(open ? View.VISIBLE : View.GONE);
+            advToggle.setText(open ? R.string.settings_advanced_open : R.string.settings_advanced);
+        });
+        // Opened for the reader (e.g. the checkpoint's Reader settings): start unfolded.
+        if (getIntent().getBooleanExtra(EXTRA_ADVANCED, false)) {
+            advanced.setVisibility(View.VISIBLE);
+            advToggle.setText(R.string.settings_advanced_open);
+        }
 
         Button save = findViewById(R.id.save);
         save.setOnClickListener(v -> {
