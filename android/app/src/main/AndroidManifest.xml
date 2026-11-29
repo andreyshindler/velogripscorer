@@ -51,9 +51,6 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https"
                     android:host="srv1515969.hstgr.cloud"
-                    android:pathPrefix="/veloscorer/join" />
-                <data android:scheme="https"
-                    android:host="srv1515969.hstgr.cloud"
                     android:pathPrefix="/veloscorer-staging/join" />
             </intent-filter>
         </activity>
