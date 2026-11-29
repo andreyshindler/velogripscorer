@@ -207,6 +207,11 @@ public class ChipTimingActivity extends BaseActivity {
      *  paces itself to that instead of piling up. */
     private void checkReader() {
         if (heardFromService || probing) return;   // a running race owns the answer
+        if (BridgeService.active) {                // timing runs: never take its reader
+            readerStatus.setText(R.string.reader_in_use_by_console);
+            readerStatus.setTextColor(0xFF3F7A16);
+            return;
+        }
         probing = true;
         final ChipProgrammer probe = new ChipProgrammer(this, prefs,
                 (message, connected) -> runOnUiThread(() -> showReader(connected, message)));
@@ -261,6 +266,10 @@ public class ChipTimingActivity extends BaseActivity {
      *  here means a reader actually answered. */
     private void testConnection() {
         save();
+        if (BridgeService.active) {
+            Toast.makeText(this, R.string.reader_in_use_by_console, Toast.LENGTH_LONG).show();
+            return;
+        }
         if (Prefs.PROTOCOL_DEMO.equals(prefs.protocol())) {
             Toast.makeText(this, R.string.test_demo_ok, Toast.LENGTH_LONG).show();
             checkReader();

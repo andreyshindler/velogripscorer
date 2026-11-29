@@ -677,4 +677,5 @@
     <string name="beep_sound_pip">ציץ קצר</string>
     <string name="beep_sound_ack">ציוץ</string>
     <string name="reader_busy_hint">הקורא מקבל חיבור אחד בלבד: צריך לסגור את המדידה באפליקציית VeloGrip השנייה (או בטאבלט אחר), והוא יתחבר מחדש לבד.</string>
+    <string name="reader_in_use_by_console">המדידה פועלת: הקונסולה משתמשת בקורא.</string>
 </resources>

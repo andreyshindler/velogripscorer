@@ -78,6 +78,11 @@ public class BridgeService extends Service {
     private static final int BATCH_SIZE = 200;
 
     private final AtomicBoolean running = new AtomicBoolean(false);
+    /** True while timing owns the reader, readable without a broadcast: screens
+     *  that probe the reader (Chip timing / Reader) must not connect then, or
+     *  they take the reader's single client slot from the race and it answers
+     *  the race with "Connection reset". */
+    static volatile boolean active;
     private final AtomicBoolean readerConnected = new AtomicBoolean(false);
     // Whether the last server sync attempt succeeded — drives the on-screen
     // "offline / N buffered" indicator. Starts true (optimistic).
@@ -159,6 +164,7 @@ public class BridgeService extends Service {
 
     private void startBridge() {
         if (!running.compareAndSet(false, true)) return;
+        active = true;
         startForeground(NOTIFICATION_ID, buildNotification(getString(R.string.notif_starting)));
         LoudBeep.boost(this); // rider beeps at full volume while timing runs
 
@@ -184,6 +190,7 @@ public class BridgeService extends Service {
 
     private void stopBridge() {
         if (!running.compareAndSet(true, false)) return;
+        active = false;
         closeSocket();
         if (readerThread != null) readerThread.interrupt();
         if (uploadThread != null) uploadThread.interrupt();
