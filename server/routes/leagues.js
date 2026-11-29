@@ -12,6 +12,7 @@ const { requireAuth } = require('../auth');
 const { computeRaceResults } = require('../race-results');
 const { normalizeSettings, computeLeagueStandings, presetSettings } = require('../league-scoring');
 const { leagueTeamPdf, leagueIndividualPdf } = require('../results-pdf');
+const { isTimeOnlySport } = require('../race-results');
 
 const router = express.Router();
 
@@ -34,6 +35,23 @@ function canManageLeague(league, user) {
 // its existence isn't given away either.
 function canSeeLeague(league, user) {
   return !league.is_test || (!!user && league.created_by === user.id);
+}
+
+// A race's sport follows its league's type: a running league's races are
+// Running (ranked on time alone), an MTB league's are MTB (laps first). An MTB
+// discipline already set (XCM, Enduro…) is kept; a legacy league with no type
+// changes nothing. Returns the sport to store, or null to leave it as it is.
+function sportForPreset(preset, current) {
+  const sport = String(current || '');
+  if (preset === 'running') return isTimeOnlySport(sport) ? null : 'Running';
+  if (preset === 'mtb') return /^mtb/i.test(sport) ? null : 'MTB — Cross-country (XCO)';
+  return null;
+}
+
+function alignRaceSport(league, contestId) {
+  const c = db.prepare('SELECT sport FROM contests WHERE id = ?').get(contestId);
+  const next = c && sportForPreset(league.preset, c.sport);
+  if (next) db.prepare('UPDATE contests SET sport = ? WHERE id = ?').run(next, contestId);
 }
 
 function leagueRaces(leagueId) {
@@ -229,6 +247,13 @@ router.patch('/leagues/:id', requireAuth, (req, res) => {
     is_test !== undefined ? (is_test ? 1 : 0) : league.is_test,
     league.id
   );
+  // Switching the league type moves its races to the matching sport too.
+  if (presetVal !== undefined) {
+    const updated = getLeague(league.id);
+    for (const r of db.prepare('SELECT contest_id FROM league_races WHERE league_id = ?').all(league.id)) {
+      alignRaceSport(updated, r.contest_id);
+    }
+  }
   auditLog(req.user.id, 'league.update', 'league', league.id, '');
   res.json({ league: leagueJson(getLeague(league.id)) });
 });
@@ -266,6 +291,7 @@ router.post('/leagues/:id/races', requireAuth, (req, res) => {
     }
     throw err;
   }
+  alignRaceSport(league, contest.id); // the race takes the league's sport
   auditLog(req.user.id, 'league.attach_race', 'league', league.id, `contest ${contest.id} round ${nextRound}`);
   res.status(201).json({ races: leagueRaces(league.id) });
 });

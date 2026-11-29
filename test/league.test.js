@@ -396,6 +396,29 @@ test('league type can be switched, re-applying that type’s default scoring', a
     .send({ preset: 'nope' })).status, 400);
 });
 
+test('a race takes its sport from the league type, on attach and on a type switch', async () => {
+  const mk = async (title, sport) => (await request(app).post('/api/contests').set(auth(admin)).send({
+    title, kind: 'race', sport, start_at: past, end_at: future,
+  })).body;
+  const sportOf = async (id) => (await request(app).get(`/api/contests/${id}`).set(auth(admin))).body.sport;
+  const lg = (await request(app).post('/api/leagues').set(auth(admin))
+    .send({ name: 'Sport follows type', preset: 'running' })).body.league;
+
+  // A race created as MTB and attached to a running league becomes Running.
+  const a = await mk('Run R1', 'MTB — Cross-country (XCO)');
+  await request(app).post(`/api/leagues/${lg.id}/races`).set(auth(admin)).send({ contest_id: a.id });
+  assert.equal(await sportOf(a.id), 'Running');
+
+  // Switching the league to MTB moves its races to MTB…
+  await request(app).patch(`/api/leagues/${lg.id}`).set(auth(admin)).send({ preset: 'mtb' });
+  assert.equal(await sportOf(a.id), 'MTB — Cross-country (XCO)');
+
+  // …and an MTB discipline already chosen is kept as it is.
+  const b = await mk('Marathon', 'MTB — Marathon (XCM)');
+  await request(app).post(`/api/leagues/${lg.id}/races`).set(auth(admin)).send({ contest_id: b.id });
+  assert.equal(await sportOf(b.id), 'MTB — Marathon (XCM)');
+});
+
 test('a non-owner (non-admin) cannot manage someone else\'s league', async () => {
   assert.equal((await request(app).patch(`/api/leagues/${league.id}`).set(auth(user)).send({ name: 'hijack' })).status, 403);
   assert.equal((await request(app).delete(`/api/leagues/${league.id}`).set(auth(user))).status, 403);

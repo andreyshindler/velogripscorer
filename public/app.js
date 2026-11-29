@@ -957,13 +957,24 @@ async function viewStartLists() {
     }
   };
 
+  // Picking a league sets the race's sport from the league's type — a running
+  // league's races are Running, an MTB league's MTB (the server applies the
+  // same rule when the race is attached, so the two can't disagree).
+  document.getElementById('l-league').addEventListener('change', (e) => {
+    const lg = (attachLeagues || []).find((l) => String(l.id) === e.target.value);
+    const sel = document.getElementById('l-sport');
+    if (!lg || !sel) return;
+    if (lg.preset === 'running' && !/run|walk/i.test(sel.value)) sel.value = 'Running';
+    if (lg.preset === 'mtb' && !/^mtb/i.test(sel.value)) sel.value = 'MTB — Cross-country (XCO)';
+  });
+
   document.getElementById('new-list-form').onsubmit = async (e) => {
     e.preventDefault();
     const day = document.getElementById('l-date').value;
     const body = {
       kind: 'race',
       title: document.getElementById('l-title').value,
-      sport: document.getElementById('l-sport').value,
+      sport: document.getElementById('l-sport').value, // follows the league's type (see l-league)
       organizer_name: document.getElementById('l-organizer').value,
       location: document.getElementById('l-location').value,
       category: 'other',
