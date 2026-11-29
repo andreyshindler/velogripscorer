@@ -18,8 +18,8 @@ final class LoudBeep {
     static final int STREAM = AudioManager.STREAM_ALARM;
 
     /** The rider-beep sounds the operator can pick from (Reader / Chip timing
-     *  screen). Keys are stored in Prefs; the first is the default — a high,
-     *  sharp tone that carries further outdoors than the soft "prop beep". */
+     *  screen). Keys are stored in Prefs; DEFAULT_KEY (Single alert) is used until
+     *  the operator picks one. */
     static final String[] KEYS = {"high", "double", "classic", "triple", "single", "pip", "ack"};
     static final int[] LABELS = {R.string.beep_sound_high, R.string.beep_sound_double,
             R.string.beep_sound_classic, R.string.beep_sound_triple, R.string.beep_sound_single,
@@ -31,8 +31,11 @@ final class LoudBeep {
             ToneGenerator.TONE_CDMA_PIP, ToneGenerator.TONE_PROP_ACK};
     private static final int[] DURATIONS_MS = {220, 320, 160, 450, 140, 220, 260};
 
+    /** The sound used until the operator picks one: Single alert. */
+    static final String DEFAULT_KEY = "single";
+
     static int index(Prefs prefs) {
-        String k = prefs.beepSound();
+        String k = prefs.beepSound().isEmpty() ? DEFAULT_KEY : prefs.beepSound();
         for (int i = 0; i < KEYS.length; i++) if (KEYS[i].equals(k)) return i;
         return 0;
     }
