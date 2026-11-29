@@ -747,4 +747,5 @@
     <string name="back_confirm_body">המרוץ רץ. הקורא ממשיך לרשום ברקע, ומהמסך הראשי אפשר לחזור למדידה.</string>
     <string name="back_confirm_ok">חזרה</string>
     <string name="reader_busy_hint">הקורא מקבל חיבור אחד בלבד: צריך לסגור את המדידה באפליקציית VeloGrip השנייה (או בטאבלט אחר), והוא יתחבר מחדש לבד.</string>
+    <string name="reader_in_use_by_console">המדידה פועלת: הקונסולה משתמשת בקורא.</string>
 </resources>
