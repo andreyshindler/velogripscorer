@@ -2270,6 +2270,8 @@ async function renderManage(box, c) {
           <input type="file" id="csv-file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
           <button class="btn small" id="import-csv" title="${t('csv_help')}">⬆ ${t('import_csv')}</button>
           <button class="btn small secondary" id="replace-csv" title="${t('replace_csv_hint')}">⇄ ${t('replace_csv')}</button>
+          <input type="file" id="results-file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+          <button class="btn small secondary" id="import-results" title="${t('import_results_help')}">🏁 ${t('import_results')}</button>
         </div>
       </div>
       <p class="muted" style="font-size:0.78rem;margin:2px 0 8px">${t('csv_help')}</p>
@@ -2522,6 +2524,26 @@ async function renderManage(box, c) {
     } catch (err) { toast(err.message, true); }
     csvFile.value = '';
     csvReplace = false;
+  };
+
+  // ---- results timed elsewhere (a league round run by someone else) ----
+  const resultsFile = $('#results-file');
+  $('#import-results').onclick = () => {
+    if (!confirm(t('import_results_confirm'))) return;
+    resultsFile.click();
+  };
+  resultsFile.onchange = async () => {
+    const file = resultsFile.files[0];
+    if (!file) return;
+    try {
+      const form = new FormData();
+      form.set('file', file);
+      const r = await api(`/contests/${c.id}/results-file`, { method: 'POST', form });
+      toast(t('import_results_done', { f: r.finishers, s: r.statuses })
+        + (r.errors.length ? ' — ' + r.errors[0] : ''), r.errors.length > 0);
+      viewContest(c.id, 'manage');
+    } catch (err) { toast(err.message, true); }
+    resultsFile.value = '';
   };
 
   $('#tag-form').onsubmit = async (e) => {

@@ -1000,6 +1000,162 @@ router.post('/contests/:id/startlist-file', requireAuth, uploadMemory.single('fi
   res.json(importRacers(contest, racers, req.user.id, { replace }));
 });
 
+// ---- Results imported from a race timed elsewhere ----
+//
+// A league round can be run by someone else's timing. Its results still have
+// to count, so the organizer uploads the finished results sheet: each runner
+// with bib, name, team, gender, category, distance and a net time (or a
+// DNF/DNS/DSQ status). The runners go onto the race's start list like any
+// upload, and each time becomes one finish crossing at gun + time, on a reader
+// of its own ("Imported results"). From there the race is scored, ranked and
+// counted in the league exactly as if it had been timed here.
+//
+// Re-uploading replaces the previous import's times (that reader's reads are
+// cleared first), so a corrected sheet can simply be uploaded again.
+const RESULT_HEADERS = {
+  time: ['time', 'net time', 'chip time', 'elapsed', 'finish time', 'result',
+    'זמן', 'זמן נטו', 'זמן סיום', 'זמן שבב', 'תוצאה'],
+  status: ['status', 'סטטוס', 'מצב'],
+};
+const IMPORT_READER = 'Imported results';
+
+/** Net time → ms. "42:13" is minutes:seconds, "1:02:13" hours too; a bare
+ *  number below 1 is an Excel time (a fraction of a day), otherwise seconds. */
+function parseNetTimeMs(raw) {
+  const s = String(raw ?? '').trim();
+  if (!s) return null;
+  if (/^\d+(\.\d+)?$/.test(s)) {
+    const n = Number(s);
+    return n > 0 && n < 1 ? Math.round(n * 86_400_000) : Math.round(n * 1000);
+  }
+  const m = s.match(/^(?:(\d+):)?(\d{1,2}):(\d{2}(?:[.,]\d+)?)$/);
+  if (!m) return null;
+  return Math.round(((Number(m[1] || 0) * 3600) + Number(m[2]) * 60 + parseFloat(m[3].replace(',', '.'))) * 1000);
+}
+
+function parseResultStatus(raw) {
+  const s = String(raw ?? '').trim().toUpperCase();
+  if (!s) return '';
+  if (/^DN?F$|לא סיים/.test(s)) return 'DNF';
+  if (/^DNS$|לא זינק|לא התחיל/.test(s)) return 'DNS';
+  if (/^DSQ$|^DQ$|נפסל/.test(s)) return 'DSQ';
+  return '';
+}
+
+/** One sheet → [{racer, ms, status}] — only sheets with a time column count. */
+function rowsToResults(rows) {
+  for (let i = 0; i < Math.min(rows.length, 10); i++) {
+    const cols = headerColumns(rows[i]);
+    if (!cols) continue;
+    const header = (rows[i] || []).map((h) => String(h ?? '').trim().toLowerCase());
+    const timeAt = header.findIndex((h) => RESULT_HEADERS.time.includes(h));
+    const statusAt = header.findIndex((h) => RESULT_HEADERS.status.includes(h));
+    if (timeAt < 0 && statusAt < 0) return [];
+    const racers = rowsToRacers([rows[i], ...rows.slice(i + 1)], false);
+    // rowsToRacers drops rows with neither name nor bib; keep the cells aligned.
+    const body = rows.slice(i + 1).filter((cells) => {
+      const get = (f) => (cols[f] !== undefined ? String(cells[cols[f]] ?? '').trim() : '');
+      return get('participant') || get('bib');
+    });
+    return racers.map((racer, k) => ({
+      racer,
+      ms: timeAt >= 0 ? parseNetTimeMs(body[k][timeAt]) : null,
+      status: statusAt >= 0 ? parseResultStatus(body[k][statusAt]) : '',
+    }));
+  }
+  return [];
+}
+
+router.post('/contests/:id/results-file', requireAuth, uploadMemory.single('file'), (req, res) => {
+  const contest = organizerContest(req, res);
+  if (!contest) return;
+  if (contest.kind !== 'race') return res.status(400).json({ error: 'only a race takes results' });
+  if (!req.file || !req.file.buffer) return res.status(400).json({ error: 'file required' });
+  let sheets;
+  try {
+    const isXlsx = /\.xlsx$/i.test(req.file.originalname || '')
+      || req.file.buffer.subarray(0, 2).toString('latin1') === 'PK';
+    sheets = isXlsx ? parseXlsxSheets(req.file.buffer)
+                    : [{ name: '', rows: parseCsvBuffer(req.file.buffer) }];
+  } catch (err) {
+    return res.status(400).json({ error: `could not read file: ${err.message}` });
+  }
+  // A summary tab repeats the runners of the per-distance tabs: first one wins.
+  const seen = new Set();
+  const rows = sheets.flatMap((s) => rowsToResults(s.rows)).filter((r) => {
+    const key = r.racer.bib ? 'b:' + r.racer.bib : 'n:' + r.racer.participant;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).slice(0, 2000);
+  if (!rows.length) {
+    return res.status(400).json({ error: 'no results found: the sheet needs a bib or name column and a time column' });
+  }
+
+  // Runners onto the start list (merge). Without a wave they share one.
+  const imp = importRacers(contest, rows.map((r) => ({ ...r.racer, wave: r.racer.wave || 'Results' })), req.user.id);
+
+  let finishers = 0, statuses = 0;
+  const errors = [...imp.errors];
+  db.transaction(() => {
+    // Every wave these runners are in needs a gun to measure from: the race's
+    // own start time, unless the wave already has one.
+    db.prepare(`UPDATE waves SET started_at = ?, gun_offset_ms = 0
+                WHERE contest_id = ? AND started_at IS NULL
+                  AND id IN (SELECT wave_id FROM tag_assignments WHERE contest_id = ? AND wave_id IS NOT NULL)`)
+      .run(new Date(contest.start_at).toISOString(), contest.id, contest.id);
+    const waves = new Map(db.prepare('SELECT * FROM waves WHERE contest_id = ?').all(contest.id).map((w) => [w.id, w]));
+
+    let reader = db.prepare('SELECT * FROM readers WHERE contest_id = ? AND name = ?').get(contest.id, IMPORT_READER);
+    if (!reader) {
+      const id = db.prepare('INSERT INTO readers (contest_id, name, token, location) VALUES (?,?,?,?)')
+        .run(contest.id, IMPORT_READER, `vgr_${crypto.randomBytes(24).toString('hex')}`, 'finish').lastInsertRowid;
+      reader = { id };
+    }
+    db.prepare('DELETE FROM tag_reads WHERE reader_id = ?').run(reader.id); // a re-upload replaces
+
+    const byBib = db.prepare('SELECT * FROM tag_assignments WHERE contest_id = ? AND bib = ? ORDER BY epc LIMIT 1');
+    const byName = db.prepare("SELECT * FROM tag_assignments WHERE contest_id = ? AND bib = '' AND participant = ? LIMIT 1");
+    const setStatus = db.prepare('UPDATE tag_assignments SET racer_status = ? WHERE contest_id = ? AND (epc = ? OR (bib != \'\' AND bib = ?))');
+    const insert = db.prepare(
+      "INSERT INTO tag_reads (reader_id, contest_id, epc, read_at, manual, source) VALUES (?,?,?,?,1,'import')");
+    for (const r of rows) {
+      const a = r.racer.bib ? byBib.get(contest.id, r.racer.bib) : byName.get(contest.id, r.racer.participant);
+      if (!a) continue; // importRacers already said why
+      if (r.status) {
+        setStatus.run(r.status, contest.id, a.epc, a.bib);
+        statuses++;
+        continue;
+      }
+      const w = a.wave_id ? waves.get(a.wave_id) : null;
+      if (r.ms == null || !w || !w.started_at) {
+        if (errors.length < 20) errors.push(`${r.racer.bib || r.racer.participant}: no time`);
+        continue;
+      }
+      setStatus.run('', contest.id, a.epc, a.bib); // a time beats an earlier DNF
+      const gun = Date.parse(w.started_at) + (w.gun_offset_ms || 0);
+      insert.run(reader.id, contest.id, a.epc, new Date(gun + r.ms).toISOString());
+      finishers++;
+    }
+    // Anyone on the start list the results don't mention never ran: DNS, not
+    // DNF (the race is final, so with no crossing they would read as DNF).
+    db.prepare(`UPDATE tag_assignments SET racer_status = 'DNS'
+                WHERE contest_id = ? AND racer_status = ''
+                  AND NOT EXISTS (SELECT 1 FROM tag_reads r JOIN tag_assignments b
+                                    ON b.contest_id = r.contest_id AND b.epc = r.epc
+                                  WHERE r.contest_id = tag_assignments.contest_id
+                                    AND (b.epc = tag_assignments.epc
+                                         OR (b.bib != '' AND b.bib = tag_assignments.bib)))`)
+      .run(contest.id);
+    // One finish per runner, and the results are final.
+    db.prepare(`UPDATE contests SET record_laps = 0, status = 'finished',
+                  finished_at = COALESCE(finished_at, datetime('now')) WHERE id = ?`).run(contest.id);
+  })();
+  auditLog(req.user.id, 'race.import_results', 'contest', contest.id, `${finishers} finishers, ${statuses} statuses`);
+  sseBroadcast(contest.id, 'tag_reads', { reads: [] });
+  res.json({ racers: imp.imported, finishers, statuses, errors: errors.slice(0, 20) });
+});
+
 // Merge an offline checkpoint's reads (CSV/XLSX of bib-or-epc + time) into a
 // checkpoint reader — the "connect after the race and merge" path for a
 // standalone reader. A networked checkpoint uses /ingest/reads instead.

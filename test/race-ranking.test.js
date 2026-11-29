@@ -418,6 +418,63 @@ test('Finish in the app takes the race off the live page; a new gun puts it back
   assert.equal((await request(app).post('/api/ingest/race-ended').set('X-Reader-Token', 'nope').send({})).status, 401);
 });
 
+// A league round timed by someone else: its results sheet is uploaded and the
+// race scores as if it had been timed here.
+test('results imported from a sheet become finishes, statuses and a final race', async () => {
+  const request = require('supertest');
+  process.env.OPEN_REGISTRATION = '1';
+  const { app } = require('../server/index');
+  const { computeRaceResults } = require('../server/race-results');
+  const reg = await request(app).post('/api/auth/register')
+    .send({ email: `imp-${Date.now()}@test.co`, password: 'password123', name: 'IMP' });
+  const auth = { Authorization: `Bearer ${reg.body.token}` };
+  const c = (await request(app).post('/api/contests').set(auth).send({
+    title: 'Timed elsewhere', kind: 'race', sport: 'Running',
+    start_at: '2026-11-13T07:00:00.000Z', end_at: '2026-11-13T12:00:00.000Z',
+  })).body;
+  // Someone on the start list who is not in the results never ran.
+  await request(app).post(`/api/contests/${c.id}/tags/bulk`).set(auth)
+    .send({ racers: [{ bib: '9', participant: 'No Show', distance: '5K', wave: 'wave1' }] });
+  const csv = [
+    'title line of the organiser\'s sheet',
+    'מס רץ,שם הרץ,שם המפעל,מגדר,קטגוריה,מרחק,זמן,סטטוס',
+    '1,Alpha,Team A,גברים,M40,5K,19:14,',
+    '2,Bravo,Team A,גברים,M40,5K,0:21:36,',
+    '3,Charlie,Team B,נשים,F,10K,0.03252314814814815,', // an Excel time: 46:50
+    '4,Delta,Team B,גברים,M40,5K,,DNF',
+  ].join('\n');
+  const up = () => request(app).post(`/api/contests/${c.id}/results-file`).set(auth)
+    .attach('file', Buffer.from(csv, 'utf8'), 'results.csv');
+  let r = await up();
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.finishers, 3);
+  assert.equal(r.body.statuses, 1);
+
+  const contest = db.prepare('SELECT * FROM contests WHERE id = ?').get(c.id);
+  assert.equal(contest.status, 'finished', 'imported results are final');
+  assert.equal(contest.record_laps, 0, 'one finish per runner');
+  const res = computeRaceResults(contest);
+  const by = Object.fromEntries(res.map((x) => [x.bib, x]));
+  assert.equal(by['1'].elapsed_ms, 1154_000);
+  assert.equal(by['2'].elapsed_ms, 1296_000);
+  assert.equal(by['3'].elapsed_ms, 2810_000);
+  assert.equal(by['3'].team, 'Team B');
+  assert.equal(by['4'].status, 'DNF');
+  assert.equal(by['9'].status, 'DNS', 'on the start list, not in the results');
+
+  // Uploading again replaces the imported times rather than adding laps.
+  r = await up();
+  assert.equal(r.body.finishers, 3);
+  const again = computeRaceResults(db.prepare('SELECT * FROM contests WHERE id = ?').get(c.id));
+  assert.equal(again.filter((x) => x.status === 'finished').length, 3);
+  assert.equal(again.find((x) => x.bib === '1').elapsed_ms, 1154_000);
+
+  // A sheet with no time column is refused rather than half-imported.
+  const bad = await request(app).post(`/api/contests/${c.id}/results-file`).set(auth)
+    .attach('file', Buffer.from('bib,name\n1,Alpha\n', 'utf8'), 'x.csv');
+  assert.equal(bad.status, 400);
+});
+
 // ---------------------------------------------------------------------------
 // Category places are per DISTANCE + category, and the PDF knows about laps.
 // ---------------------------------------------------------------------------
