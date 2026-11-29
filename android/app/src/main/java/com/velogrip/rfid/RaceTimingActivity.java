@@ -202,6 +202,7 @@ public class RaceTimingActivity extends BaseActivity {
             i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             startActivity(i);
         });
+        findViewById(R.id.backButton).setOnClickListener(v -> goBack());
         findViewById(R.id.finishButton).setOnClickListener(v -> finishRace());
         findViewById(R.id.clockButton).setOnClickListener(v -> onTimer());
         findViewById(R.id.prevPage).setOnClickListener(v -> pager.goToPage(pager.currentPage() - 1, true));
@@ -237,6 +238,32 @@ public class RaceTimingActivity extends BaseActivity {
     }
 
     /** Stop capturing when the race is finished or reset. */
+    /** Back (the ❮ button and the system back gesture) returns to the Reader
+     *  screen — the setup step before the console — whether the console was
+     *  reached from there or from the home screen. Before the gun it just goes;
+     *  once the race runs it asks first, and says the reader keeps recording:
+     *  leaving the console never stops timing (only Finish race does). */
+    private void goBack() {
+        Runnable back = () -> {
+            Intent i = new Intent(this, ChipTimingActivity.class);
+            i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(i);
+            finish();
+        };
+        if (!anyGun) { back.run(); return; }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.back_confirm_title)
+                .setMessage(R.string.back_confirm_body)
+                .setPositiveButton(R.string.back_confirm_ok, (d, w) -> back.run())
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    @Override
+    public void onBackPressed() {
+        goBack();
+    }
+
     private void stopReader() {
         Intent i = new Intent(this, BridgeService.class).setAction(BridgeService.ACTION_STOP);
         startService(i);

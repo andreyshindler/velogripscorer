@@ -741,4 +741,8 @@
     <string name="beep_sound_triple">התראה משולשת</string>
     <string name="beep_sound_pip">ציץ קצר</string>
     <string name="beep_sound_ack">ציוץ</string>
+    <!-- console back -->
+    <string name="back_confirm_title">לצאת מהקונסולה?</string>
+    <string name="back_confirm_body">המרוץ רץ. הקורא ממשיך לרשום ברקע, ומהמסך הראשי אפשר לחזור למדידה.</string>
+    <string name="back_confirm_ok">חזרה</string>
 </resources>
