@@ -1608,6 +1608,7 @@ public class RaceTimingActivity extends BaseActivity {
     private void recordPassing(String epc, long atMs) {
         store.recordPassing(epc, atMs);
         prefs.setCrossingsEdited();
+        LoudBeep.beep(this, prefs); // a hand-marked rider beeps like a chip read
     }
 
     private void deletePassing(long id) {
