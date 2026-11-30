@@ -198,6 +198,29 @@ test('scoreRace: MTB overall points floor at team_other_points past the start', 
   assert.equal(byPlace[102].team_points, 1);
 });
 
+test('team ties: more 10s, then more 8s…, then the fastest runner — never a shared place', () => {
+  const fin = (bib, team, category, secs) => ({
+    bib, participant: `R${bib}`, status: 'finished', laps: 1, elapsed_ms: secs * 1000,
+    distance: '5K', gender: 'M', category, team,
+  });
+  // Both teams on 20: "Tens" = 10 + 10, "Aleph" = 8 + 6 + 6. Alphabetically
+  // Aleph would come first; the tie-break puts the team with the 10s ahead.
+  const results = [
+    fin('1', 'Tens', 'A', 100), fin('2', 'Aleph', 'A', 110), fin('3', 'Aleph', 'A', 120),
+    fin('4', 'Tens', 'B', 100), fin('5', 'Other', 'B', 105), fin('6', 'Aleph', 'B', 130),
+    // identical breakdowns (one 10 each): the faster winner's team goes first
+    fin('7', 'Slow', 'C', 300), fin('8', 'Quick', 'D', 200),
+  ];
+  const { teams } = scoreRace(results, DEFAULT_SETTINGS);
+  const order = teams.map((t) => `${t.rank}:${t.team}:${t.points}`);
+  assert.deepEqual(order, ['1:Tens:20', '2:Aleph:20', '3:Quick:10', '4:Slow:10', '5:Other:8']);
+
+  // The season table uses the same rule on the runners' points across the
+  // counted races, ahead of the per-race countback (20 vs 20 there).
+  const st = computeLeagueStandings([{ contest: { id: 1 }, round: 1, results }], DEFAULT_SETTINGS);
+  assert.deepEqual(st.teams.map((t) => t.team).slice(0, 2), ['Tens', 'Aleph']);
+});
+
 test('computeLeagueStandings: best-N races and identity by bib', () => {
   const mk = (cid, bib, elapsed, name) => ({
     contest: { id: cid }, round: cid,

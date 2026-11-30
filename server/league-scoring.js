@@ -143,6 +143,7 @@ function scoreRace(results, settings) {
         overall_place: overall ? overallPlace.get(r) : null,
         laps: r.laps,
         elapsed: r.elapsed || '',
+        elapsed_ms: r.elapsed_ms,
         points: pointsFor(place, settings.individual_points, settings.individual_other_points),
         team_points: overall ? overallTeamPoints(r) : pointsFor(place, settings.team_points, settings.team_other_points),
       });
@@ -169,7 +170,31 @@ function scoreRace(results, settings) {
     };
   });
 
+  // Teams best first, every one with a place of its own: equal scores go to
+  // the team with more of the top values (more 10s, then more 8s, …), and if
+  // even that is identical, to the team whose fastest counted runner was
+  // faster. Two teams sharing 4th left the league without an answer.
+  const fastest = (t) => Math.min(...t.members.slice(0, t.counted.length)
+    .map((m) => (Number.isFinite(m.elapsed_ms) ? m.elapsed_ms : Infinity)));
+  teams.sort((a, b) => (b.points - a.points)
+    || compareContributions(a.counted.map((m) => m.team_points), b.counted.map((m) => m.team_points))
+    || (fastest(a) - fastest(b) || 0)
+    || a.team.localeCompare(b.team));
+  teams.forEach((t, i) => { t.rank = i + 1; });
+
   return { riders, teams };
+}
+
+/** Team tie-break on the points that made up the score: whoever has more of
+ *  the highest value wins (more 10s), then of the next (8s), and so on —
+ *  i.e. compare the values best first. Negative when `a` ranks higher. */
+function compareContributions(a, b) {
+  const xa = a.slice().sort((x, y) => y - x), xb = b.slice().sort((x, y) => y - x);
+  for (let i = 0; i < Math.max(xa.length, xb.length); i++) {
+    const d = (xb[i] || 0) - (xa[i] || 0);
+    if (d) return d;
+  }
+  return 0;
 }
 
 /** Sum the best n of a {contestId: points} map; returns {total, counted_ids}. */
@@ -240,8 +265,10 @@ function computeLeagueStandings(races, settings) {
       row.category = r.category;
     }
     for (const t of teams) {
-      if (!teamMap.has(t.team)) teamMap.set(t.team, { team: t.team, per_race: {} });
+      if (!teamMap.has(t.team)) teamMap.set(t.team, { team: t.team, per_race: {}, contributions: {} });
       teamMap.get(t.team).per_race[race.contest.id] = t.points;
+      // the runners' points behind that score, for the season tie-break
+      teamMap.get(t.team).contributions[race.contest.id] = t.counted.map((m) => m.team_points);
     }
   }
 
@@ -275,9 +302,15 @@ function computeLeagueStandings(races, settings) {
 
   const teams = [...teamMap.values()].map((row) => {
     const { total, counted_ids } = bestN(row.per_race, settings.team_best_n);
-    return { team: row.team, per_race: row.per_race, counted_ids, total };
+    // Every runner's points in the races that count toward the total.
+    const contributions = counted_ids.flatMap((id) => row.contributions[id] || []);
+    return { team: row.team, per_race: row.per_race, counted_ids, total, contributions };
   });
-  teams.sort(byStandings('team'));
+  // Teams on equal totals: the same rule as within a race — more 10s across
+  // the counted races, then more 8s, … — before the per-race countback.
+  teams.sort((a, b) => (b.total - a.total)
+    || compareContributions(a.contributions, b.contributions)
+    || byStandings('team')(a, b));
 
   return { individual, teams };
 }
@@ -317,5 +350,5 @@ function presetSettings(name) {
 module.exports = {
   DEFAULT_SETTINGS, PRESETS, presetSettings, rampDown,
   normalizeSettings, groupKey, scoreRace, computeLeagueStandings,
-  compareCategories,
+  compareCategories, compareContributions,
 };

@@ -383,14 +383,8 @@ async function raceTeamPointsPdf(contest, scored, settings) {
   const overall = settings.team_scoring_mode === 'overall';
   const top = settings.team_top_runners;
 
-  // Teams, best first; equal scores share a place.
-  const teams = scored.teams.slice()
-    .sort((a, b) => (b.points - a.points) || a.team.localeCompare(b.team));
-  let prevPts = null, prevPlace = 0;
-  teams.forEach((t, i) => {
-    t.rank = t.points === prevPts ? prevPlace : i + 1;
-    prevPts = t.points; prevPlace = t.rank;
-  });
+  // Teams in scoreRace's order, each with a place of its own (ties broken there).
+  const teams = scored.teams;
 
   const placeOf = (r) => (overall ? r.overall_place : r.place);
   const memberCols = [
@@ -414,6 +408,10 @@ async function raceTeamPointsPdf(contest, scored, settings) {
   drawTitle(ctx, contest.title || 'Race', 15, x0, totalW);
   drawSub(ctx, `${H.teamStandings} · ${rule}`, x0, totalW);
   drawSub(ctx, `ניקוד הקבוצה = סכום ${top} הרוכבים הטובים שלה`, x0, totalW);
+  drawSub(ctx, overall
+    ? 'בשוויון: מי שהניקוד הגבוה ביותר שלה גבוה יותר, ואז השני וכן הלאה'
+    : `בשוויון: מי שיש לה יותר ${settings.team_points[0]}, אחר כך יותר ${settings.team_points[1] ?? ''} וכן הלאה`.replace(' יותר  וכן', ' וכן'),
+  x0, totalW);
 
   // Summary: one line per team.
   const sumCols = [
