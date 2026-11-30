@@ -1616,7 +1616,7 @@ function leagueInfoPanel(league, meta) {
     [t('series_races'), meta.race_count],
     [t('completed_races'), meta.finished_race_count],
     [t('racers'), meta.racer_count],
-    [t('updated_label'), fmtDate(meta.updated_at)],
+    ...(meta.updated_at ? [[t('updated_label'), fmtDate(meta.updated_at)]] : []),
     [t('organized_by'), esc(meta.organizer || 'VeloGrip')],
   ];
   return `<div style="display:flex;justify-content:center;margin-bottom:16px">

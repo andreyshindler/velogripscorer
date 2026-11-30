@@ -145,7 +145,11 @@ router.get('/leagues/:id/standings', async (req, res) => {
   const raceContests = races.map((r) => r.contest);
   const sports = [...new Set(raceContests.map((c) => c.sport).filter(Boolean))];
   const locations = [...new Set(raceContests.map((c) => c.location).filter(Boolean))];
+  // "Updated" is the date of the latest race that has results — not the latest
+  // race on the calendar, which put a date months ahead (the last round's
+  // scheduled day) on a league that has only run its first.
   const lastRaceAt = raceContests
+    .filter((c) => c.status === 'finished')
     .map((c) => c.start_at)
     .filter(Boolean)
     .reduce((max, d) => (!max || new Date(d) > new Date(max) ? d : max), null);
