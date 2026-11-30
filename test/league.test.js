@@ -482,7 +482,7 @@ test('duplicating an attached race leaves the copy unassigned to any league', as
   assert.ok(!after.some((r) => r.contest_id === dup.id), 'copy is not in the league');
 });
 
-test('league "updated" is the latest race with results, not the last round on the calendar', async () => {
+test('league "updated" is when results last went up, not the last round on the calendar', async () => {
   const lg = (await request(app).post('/api/leagues').set(auth(admin)).send({ name: 'Updated date' })).body.league;
   const mk = async (title, start) => (await request(app).post('/api/contests').set(auth(admin)).send({
     title, kind: 'race', start_at: start, end_at: new Date(Date.parse(start) + 3600_000).toISOString(),
@@ -494,8 +494,11 @@ test('league "updated" is the latest race with results, not the last round on th
   }
   const meta = async () => (await request(app).get(`/api/leagues/${lg.id}/standings`)).body.meta;
   assert.equal((await meta()).updated_at, null, 'nothing run yet: no date');
+  const before = Date.now() - 2000;
   await request(app).patch(`/api/contests/${done.id}/status`).set(auth(admin)).send({ status: 'finished' });
-  assert.equal((await meta()).updated_at, '2026-11-13T07:00:00.000Z');
+  // when the results went up (now), not the race day and not the last round
+  const at = Date.parse((await meta()).updated_at);
+  assert.ok(at >= before && at <= Date.now() + 2000, `updated_at ${(await meta()).updated_at} is when results went up`);
 });
 
 test('standings: per-race points, best-N totals, bib identity, teams', async () => {

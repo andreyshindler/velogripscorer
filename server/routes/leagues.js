@@ -129,6 +129,7 @@ router.get('/leagues/:id/standings', async (req, res) => {
       contest: {
         id: contest.id, title: contest.title, start_at: contest.start_at, end_at: contest.end_at,
         status: contest.status, sport: contest.sport, location: contest.location,
+        results_at: contest.results_at, finished_at: contest.finished_at,
       },
       round: row.round,
       results: computeRaceResults(contest),
@@ -145,12 +146,15 @@ router.get('/leagues/:id/standings', async (req, res) => {
   const raceContests = races.map((r) => r.contest);
   const sports = [...new Set(raceContests.map((c) => c.sport).filter(Boolean))];
   const locations = [...new Set(raceContests.map((c) => c.location).filter(Boolean))];
-  // "Updated" is the date of the latest race that has results — not the latest
-  // race on the calendar, which put a date months ahead (the last round's
-  // scheduled day) on a league that has only run its first.
+  // "Updated" is when results last went up for any of its races (posted from
+  // the app, imported, or the race marked finished) — not the latest race on
+  // the calendar, which put a date months ahead (the last round's scheduled
+  // day) on a league that has only run its first. Races finished before that
+  // was recorded fall back to when they finished, then to their race day.
+  const sqliteIso = (d) => (d && !/[TZ]/.test(d) ? d.replace(' ', 'T') + 'Z' : d);
   const lastRaceAt = raceContests
     .filter((c) => c.status === 'finished')
-    .map((c) => c.start_at)
+    .map((c) => sqliteIso(c.results_at || c.finished_at) || c.start_at)
     .filter(Boolean)
     .reduce((max, d) => (!max || new Date(d) > new Date(max) ? d : max), null);
   const creator = league.created_by

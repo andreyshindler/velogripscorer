@@ -835,8 +835,9 @@ router.patch('/contests/:id/status', requireAuth, (req, res) => {
   // Stamp when it finished, and clear that again when it is put back to
   // active, so "recently finished" orders by when the race actually ended.
   db.prepare(`UPDATE contests SET status = ?,
-                finished_at = CASE WHEN ? = 'finished' THEN datetime('now') ELSE NULL END
-              WHERE id = ?`).run(status, status, contest.id);
+                finished_at = CASE WHEN ? = 'finished' THEN datetime('now') ELSE NULL END,
+                results_at = CASE WHEN ? = 'finished' THEN datetime('now') ELSE results_at END
+              WHERE id = ?`).run(status, status, status, contest.id);
   auditLog(req.user.id, 'contest.status', 'contest', contest.id, status);
   res.json({ ok: true, status });
 });

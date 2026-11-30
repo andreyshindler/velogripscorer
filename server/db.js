@@ -408,6 +408,10 @@ for (const stmt of [
   // leaves the live page then, though results are only final once posted.
   // Cleared when the race is reset or a gun is fired again.
   `ALTER TABLE contests ADD COLUMN timing_ended_at TEXT`,
+  // When the race's results were last posted (from the app, imported from a
+  // sheet, or the race marked finished on the web): a league shows it as
+  // "updated". Unlike finished_at it moves on every re-post.
+  `ALTER TABLE contests ADD COLUMN results_at TEXT`,
 ]) {
   try {
     db.exec(stmt);

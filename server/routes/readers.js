@@ -440,6 +440,8 @@ router.post('/ingest/finish', (req, res) => {
   if (!reader) return res.status(401).json({ error: 'unknown reader token' });
   db.prepare(`UPDATE contests SET status = 'finished', finished_at = datetime('now')
               WHERE id = ? AND status = 'active'`).run(reader.contest_id);
+  // Every post, re-posts included: this is when the results last changed.
+  db.prepare(`UPDATE contests SET results_at = datetime('now') WHERE id = ?`).run(reader.contest_id);
   // The app is authoritative for its race setup: adopt its lap mode so a
   // single-crossing race never shows phantom "lap times" from double reads.
   if (typeof req.body?.record_laps === 'boolean') {
@@ -1149,7 +1151,8 @@ router.post('/contests/:id/results-file', requireAuth, uploadMemory.single('file
       .run(contest.id);
     // One finish per runner, and the results are final.
     db.prepare(`UPDATE contests SET record_laps = 0, status = 'finished',
-                  finished_at = COALESCE(finished_at, datetime('now')) WHERE id = ?`).run(contest.id);
+                  finished_at = COALESCE(finished_at, datetime('now')),
+                  results_at = datetime('now') WHERE id = ?`).run(contest.id);
   })();
   auditLog(req.user.id, 'race.import_results', 'contest', contest.id, `${finishers} finishers, ${statuses} statuses`);
   sseBroadcast(contest.id, 'tag_reads', { reads: [] });
