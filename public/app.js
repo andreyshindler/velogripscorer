@@ -1250,7 +1250,8 @@ async function renderRaceResults(box, c) {
           ${c.is_organizer ? `<button class="btn small secondary" id="rr-dl-csv">⬇ ${t('export_csv')}</button>
           <button class="btn small secondary" id="rr-dl-taps">⬇ ${t('export_taps')}</button>
           ${c.league_id ? `<button class="btn small secondary" id="rr-dl-individual">⬇ ${t('individual_pdf')}</button>
-          <button class="btn small secondary" id="rr-dl-team">⬇ ${t('team_pdf')}</button>` : ''}` : ''}
+          <button class="btn small secondary" id="rr-dl-team">⬇ ${t('team_pdf')}</button>
+          <button class="btn small secondary" id="rr-dl-teampoints" title="${t('team_points_pdf_hint')}">⬇ ${t('team_points_pdf')}</button>` : ''}` : ''}
         </div>
       </div>
       <div style="overflow-x:auto">
@@ -1269,6 +1270,9 @@ async function renderRaceResults(box, c) {
   if (indBtn) indBtn.onclick = () => downloadAuthed(`/contests/${c.id}/race-results?format=pdf&doc=individual`, `individual-${c.id}.pdf`);
   const teamBtn = box.querySelector('#rr-dl-team');
   if (teamBtn) teamBtn.onclick = () => downloadAuthed(`/contests/${c.id}/race-results?format=pdf&doc=team`, `team-${c.id}.pdf`);
+  // This race's team score and the riders it is made of (as the bot sends it).
+  const tpBtn = box.querySelector('#rr-dl-teampoints');
+  if (tpBtn) tpBtn.onclick = () => downloadAuthed(`/contests/${c.id}/race-results?format=pdf&doc=teampoints`, `team-points-${c.id}.pdf`);
 
   const editKey = (r) => r.bib || ('epc:' + r.epc);
   // A league rider shown DNS because they were not on this race's start list
