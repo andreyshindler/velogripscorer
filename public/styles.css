@@ -526,3 +526,30 @@ html[dir="rtl"] #toast { transform: translateX(50%); }
   text-decoration: underline; text-underline-offset: 2px;
 }
 .lglink:hover { color: var(--primary-dark); }
+
+/* ---- admin: site traffic (renderTrafficStats) ---- */
+.tr-seg { display: flex; gap: 4px; background: var(--surface-2); padding: 3px; border-radius: 10px; flex-wrap: wrap; }
+.tr-seg button { border: 0; background: none; color: var(--muted); padding: 5px 12px; border-radius: 8px; font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.tr-seg button.on { background: var(--primary); color: #fff; }
+.tr-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5em, 1fr)); gap: 10px; margin-bottom: 12px; }
+.tr-kpi { background: var(--surface-2); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+.tr-v { font-size: 1.9rem; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.tr-l { font-size: var(--fs-sm); color: var(--muted); }
+.tr-kpi.live .tr-v { color: var(--ok); }
+.tr-change { font-size: var(--fs-sm); font-weight: 600; color: var(--ok); }
+.tr-change.down { color: var(--danger); }
+.tr-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 12px; }
+.tr-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.tr-panel { background: var(--surface-2); border-radius: 12px; padding: 12px; min-width: 0; }
+.tr-panel h4 { margin: 0 0 8px; font-size: var(--fs-base); }
+.tr-fig { position: relative; min-height: 220px; }
+.tr-fig > svg { position: absolute; inset: 0; }
+.tr-fig text { font-size: 12px; fill: var(--muted); paint-order: stroke; stroke: var(--surface-2); stroke-width: 4px; }
+.tr-fig text.tr-note { fill: var(--text); font-weight: 700; }
+.tr-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; font-size: var(--fs-sm); margin-bottom: 7px; }
+.tr-row > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-num { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tr-bar { grid-column: 1 / -1; height: 7px; border-radius: 4px; background: var(--border); overflow: hidden; }
+.tr-bar i { display: block; height: 100%; background: var(--primary); border-radius: 4px; }
+@media (max-width: 900px) { .tr-three { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+@media (max-width: 720px) { .tr-grid, .tr-three { grid-template-columns: minmax(0, 1fr); } }

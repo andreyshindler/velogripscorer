@@ -203,6 +203,18 @@ router.delete('/admin/users/:id', (req, res) => {
 });
 
 // Immutable audit trail (req 3.9)
+// Site traffic for the admin Stats page: ?range=today|week|month|year, plus the
+// audience of the latest races that had one.
+router.get('/admin/stats', (req, res) => {
+  const analytics = require('../analytics');
+  const range = analytics.RANGES[req.query.range] ? req.query.range : 'month';
+  const stats = analytics.rangeStats(range);
+  const recent = db.prepare(
+    `SELECT DISTINCT contest_id FROM presence_minutes WHERE contest_id > 0 ORDER BY minute DESC LIMIT 200`).all()
+    .map((r) => r.contest_id).filter((v, i, a) => a.indexOf(v) === i).slice(0, 3);
+  res.json({ ...stats, races: recent.map((id) => analytics.raceAudience(id)).filter(Boolean) });
+});
+
 router.get('/admin/audit-log', (req, res) => {
   const rows = db
     .prepare(

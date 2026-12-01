@@ -307,6 +307,7 @@ async function route() {
   const hash = location.hash.slice(1) || '/';
   const [, page, arg, sub] = hash.match(/^\/([^/]*)\/?([^/]*)\/?([^/]*)/) || [];
   setActiveNav(page);
+  trackHit();
   // Await the view so a rejected data fetch renders a visible error card
   // instead of an unhandled rejection that leaves the page blank.
   try {
@@ -3239,13 +3240,130 @@ function openRacerModal(bib, back) {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
 window.addEventListener('hashchange', closeModal);
 
+// ---------- site traffic ----------
+// One hit per page shown (server/analytics.js counts it; admins and bots are
+// not counted), and a ping every 30 s while the page is open and visible, so
+// the site knows how many are watching a race right now.
+let trafficRef = document.referrer; // the first page's referrer; after that, our own page
+function trafficHeaders() {
+  const h = { 'Content-Type': 'application/json' };
+  if (state.token) h.Authorization = `Bearer ${state.token}`;
+  return h;
+}
+function trackHit() {
+  try {
+    const route = location.hash.slice(1) || '/';
+    const ref = trafficRef;
+    trafficRef = location.href;
+    fetch(`${BASE}/api/hit`, { method: 'POST', keepalive: true, headers: trafficHeaders(), body: JSON.stringify({ route, ref }) })
+      .catch(() => {});
+  } catch { /* never in the way of the page */ }
+}
+setInterval(() => {
+  if (document.visibilityState !== 'visible') return;
+  const m = location.hash.match(/^#\/results\/(\d+)/);
+  fetch(`${BASE}/api/hit/ping`, { method: 'POST', headers: trafficHeaders(), body: JSON.stringify({ contest_id: m ? Number(m[1]) : null }) })
+    .catch(() => {});
+}, 30_000);
+
+// Admin → Stats: the site's traffic over a range, and the latest races' audience.
+let trafficRange = 'month';
+const TRAFFIC_SOURCES = () => ({ whatsapp: t('src_whatsapp'), telegram: t('src_telegram'), facebook: t('src_facebook'),
+  google: 'Google', direct: t('src_direct'), other: t('src_other') });
+const TRAFFIC_DEVICES = () => ({ mobile: t('dev_mobile'), desktop: t('dev_desktop'), tablet: t('dev_tablet') });
+
+function trafficBars(rows) {
+  const max = Math.max(1, ...rows.map((r) => r.value));
+  return rows.length ? rows.map((r) => `<div class="tr-row"><span>${r.label}</span><span class="tr-num">${r.text ?? r.value}</span>
+      <div class="tr-bar"><i style="width:${(r.value / max) * 100}%"></i></div></div>`).join('')
+    : `<p class="muted" style="margin:0">${t('stats_none')}</p>`;
+}
+
+// An area chart of `values`, drawn to the box's real size.
+function trafficChart(el, values, labels, note) {
+  const draw = () => {
+    const W = el.clientWidth, H = el.clientHeight, axis = 40, edge = 22, top = 16, b = 22;
+    if (!W || !H) return;
+    const max = Math.max(1, ...values);
+    // Time runs right to left in Hebrew, with the value axis on the right.
+    const rtl = LANG === 'he';
+    const x0 = rtl ? edge : axis, x1 = rtl ? W - axis : W - edge; // the plot area
+    const x = (i) => { const f = values.length > 1 ? i / (values.length - 1) : 0.5; return rtl ? x1 - f * (x1 - x0) : x0 + f * (x1 - x0); };
+    const y = (v) => top + (1 - v / max) * (H - top - b);
+    const pts = values.map((v, i) => `${x(i)},${y(v)}`).join(' ');
+    const ticks = [0, Math.round(max / 2), max].map((v) => `<line x1="${x0}" x2="${x1}" y1="${y(v)}" y2="${y(v)}" stroke="var(--border)"/>
+      <text x="${rtl ? W - 4 : axis - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`).join('');
+    const step = Math.max(1, Math.ceil(labels.length / (W < 520 ? 4 : 7)));
+    const lab = labels.map((txt, i) => (i % step === 0) ? `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${esc(txt)}</text>` : '').join('');
+    const pk = values.indexOf(max);
+    const mark = note && max > 0 ? `<circle cx="${x(pk)}" cy="${y(max)}" r="4" fill="var(--primary)"/>
+      <text x="${x(pk)}" y="${Math.max(12, y(max) - 8)}" text-anchor="middle" class="tr-note">${esc(note)}</text>` : '';
+    el.innerHTML = `<svg width="${W}" height="${H}" direction="ltr">${ticks}
+      <polygon points="${x(0)},${y(0)} ${pts} ${x(values.length - 1)},${y(0)}" fill="color-mix(in srgb, var(--primary) 22%, transparent)"/>
+      <polyline points="${pts}" fill="none" stroke="var(--primary)" stroke-width="2.5" stroke-linejoin="round"/>${mark}${lab}</svg>`;
+  };
+  const ro = new ResizeObserver(draw);
+  ro.observe(el);
+}
+
+async function renderTrafficStats(box, range) {
+  const s = await api(`/admin/stats?range=${range}`);
+  const fmtN = (n) => Number(n || 0).toLocaleString(LANG === 'he' ? 'he-IL' : 'en-US');
+  const change = (p) => (p === null || p === undefined ? ''
+    : `<div class="tr-change ${p < 0 ? 'down' : ''}">${p < 0 ? '▼' : '▲'} ${Math.abs(p)}% ${t('stats_vs_prev')}</div>`);
+  const shortDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(LANG === 'he' ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'short' });
+  const src = TRAFFIC_SOURCES(), dev = TRAFFIC_DEVICES();
+  const live = s.live && s.live.length ? `${esc(s.live[0].title)}${s.live.length > 1 ? ` +${s.live.length - 1}` : ''}` : t('stats_no_live');
+  box.innerHTML = `
+    <div class="card mt">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:center;margin-bottom:12px">
+        <h3 style="margin:0">${t('stats_title')}</h3>
+        <div class="tr-seg">${['today', 'week', 'month', 'year'].map((r) => `<button data-range="${r}" class="${r === range ? 'on' : ''}">${t('stats_' + r)}</button>`).join('')}</div>
+      </div>
+      <div class="tr-kpis">
+        <div class="tr-kpi live"><div class="tr-l"><span class="live-dot"></span>${t('stats_now')}</div><div class="tr-v">${fmtN(s.now)}</div><div class="tr-l">${live}</div></div>
+        <div class="tr-kpi"><div class="tr-l">${t('stats_visitors')}</div><div class="tr-v">${fmtN(s.visitors)}</div>${change(s.change.visitors)}</div>
+        <div class="tr-kpi"><div class="tr-l">${t('stats_views')}</div><div class="tr-v">${fmtN(s.views)}</div>${change(s.change.views)}</div>
+        <div class="tr-kpi"><div class="tr-l">${t('stats_peak_day')}</div><div class="tr-v">${fmtN(s.peak ? s.peak.visitors : 0)}</div><div class="tr-l">${s.peak ? shortDay(s.peak.day) : ''}</div></div>
+        <div class="tr-kpi"><div class="tr-l">${t('stats_pdfs')}</div><div class="tr-v">${fmtN(s.pdfs)}</div></div>
+      </div>
+      <div class="tr-grid">
+        <div class="tr-panel"><h4>${t('stats_by_day')}</h4><div class="tr-fig" id="tr-days"></div></div>
+        <div class="tr-panel"><h4>${t('stats_top')}</h4>${trafficBars(s.top.slice(0, 8).map((p) => ({
+          label: p.contest_id ? `<a href="#/results/${p.contest_id}">${esc(p.title)}</a>` : p.league_id ? `<a href="#/league/${p.league_id}">${esc(p.title)}</a>` : esc(t('page_' + p.page) === 'page_' + p.page ? p.page : t('page_' + p.page)),
+          value: p.views, text: fmtN(p.views) })))}</div>
+      </div>
+      <div class="tr-three">
+        <div class="tr-panel"><h4>${t('stats_sources')}</h4>${trafficBars(s.sources.map((r) => ({ label: esc(src[r.key] || r.key), value: r.pct, text: `${r.pct}%` })))}</div>
+        <div class="tr-panel"><h4>${t('stats_devices')}</h4>${trafficBars(s.devices.map((r) => ({ label: esc(dev[r.key] || r.key), value: r.pct, text: `${r.pct}%` })))}</div>
+        ${(s.races || []).slice(0, 1).map((a) => `<div class="tr-panel"><h4>${t('stats_race_hours', { race: esc(a.title) })}</h4>
+          <p class="muted" style="margin:0 0 6px;font-size:13px">${t('stats_race_line', { live: fmtN(a.live), peak: a.peak ? a.peak.viewers : 0, pdfs: fmtN(a.pdfs) })}</p>
+          <div class="tr-fig" id="tr-race" style="min-height:140px"></div></div>`).join('')
+          || `<div class="tr-panel"><h4>${t('stats_race_hours', { race: '' })}</h4><p class="muted" style="margin:0">${t('stats_no_race')}</p></div>`}
+      </div>
+      <p class="muted" style="font-size:12.5px;margin:10px 0 0">${t('stats_privacy')}</p>
+    </div>`;
+  box.querySelectorAll('[data-range]').forEach((b) => {
+    b.onclick = () => { trafficRange = b.dataset.range; renderTrafficStats(box, trafficRange); };
+  });
+  const days = s.days || [];
+  trafficChart(box.querySelector('#tr-days'), days.map((d) => d.visitors), days.map((d) => shortDay(d.day)),
+    s.peak && s.peak.visitors ? `${s.peak.visitors}` : '');
+  const race = (s.races || [])[0];
+  const raceBox = box.querySelector('#tr-race');
+  if (race && raceBox && race.hours.length) {
+    trafficChart(raceBox, race.hours.map((h) => h.viewers), race.hours.map((h) => String(h.hour).padStart(2, '0')),
+      race.peak ? `${race.peak.viewers}` : '');
+  }
+}
+
 // ---------- admin ----------
 
 async function viewAdmin(section) {
   if (!state.user || state.user.role !== 'admin') { main.innerHTML = `<div class="card">${t('need_login')}</div>`; return; }
   main.innerHTML = `
     <div class="tabs" role="tablist">
-      ${['leagues', 'users', 'audit'].map((s) => `<button role="tab" aria-selected="${s === section}" data-s="${s}">${t('admin_' + s)}</button>`).join('')}
+      ${['leagues', 'stats', 'users', 'audit'].map((s) => `<button role="tab" aria-selected="${s === section}" data-s="${s}">${t('admin_' + s)}</button>`).join('')}
     </div>
     <div id="admin-box"></div>`;
   main.querySelectorAll('[data-s]').forEach((b) => (b.onclick = () => { location.hash = `#/admin/${b.dataset.s}`; }));
@@ -3324,6 +3442,8 @@ async function viewAdmin(section) {
     };
   } else if (section === 'leagues') {
     await renderLeagueManager(box, 'admin', () => viewAdmin('leagues'));
+  } else if (section === 'stats') {
+    await renderTrafficStats(box, trafficRange);
   } else {
     const { audit_log } = await api('/admin/audit-log');
     box.innerHTML = `<div class="card mt" style="overflow-x:auto"><table class="board">

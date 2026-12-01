@@ -412,6 +412,23 @@ for (const stmt of [
   // sheet, or the race marked finished on the web): a league shows it as
   // "updated". Unlike finished_at it moves on every re-post.
   `ALTER TABLE contests ADD COLUMN results_at TEXT`,
+  // Site traffic (server/analytics.js): one row per page view or PDF download.
+  // visitor is a hash with a daily salt; no IP or cookie is kept.
+  `CREATE TABLE IF NOT EXISTS page_views (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, day TEXT NOT NULL, visitor TEXT NOT NULL,
+    page TEXT NOT NULL, contest_id INTEGER, league_id INTEGER, source TEXT, device TEXT,
+    kind TEXT NOT NULL DEFAULT 'view')`,
+  `CREATE INDEX IF NOT EXISTS idx_page_views_day ON page_views (day)`,
+  `CREATE INDEX IF NOT EXISTS idx_page_views_contest ON page_views (contest_id)`,
+  `CREATE TABLE IF NOT EXISTS analytics_salts (day TEXT PRIMARY KEY, salt TEXT NOT NULL)`,
+  // How many watched each race, minute by minute (contest_id 0 = the whole site).
+  `CREATE TABLE IF NOT EXISTS presence_minutes (
+    contest_id INTEGER NOT NULL, minute TEXT NOT NULL, viewers INTEGER NOT NULL,
+    PRIMARY KEY (contest_id, minute))`,
+  // When the bot sent the race's audience report (once per race).
+  `ALTER TABLE contests ADD COLUMN audience_sent_at TEXT`,
+  // Reports the bot has sent, by key (e.g. weekly:2026-12-06), so none goes twice.
+  `CREATE TABLE IF NOT EXISTS bot_reports (key TEXT PRIMARY KEY, sent_at TEXT NOT NULL)`,
 ]) {
   try {
     db.exec(stmt);

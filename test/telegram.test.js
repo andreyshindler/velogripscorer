@@ -127,7 +127,7 @@ test('flat keyboard: /start offers one button per action; group labels still wor
   // CSV and PDF are on the keyboard itself: at a race they are wanted in one
   // tap, not two behind a group.
   assert.deepEqual(labels,
-    ['🏁 Races', '📋 List', '➕ Add', '✏️ Edit', '📄 CSV', '📑 PDF', '🏆 League', '🔗 Link', '❓ Help']);
+    ['🏁 Races', '📋 List', '➕ Add', '✏️ Edit', '📄 CSV', '📑 PDF', '🏆 League', '🔗 Link', '📈 Stats', '❓ Help']);
   assert.ok(!labels.some((l) => CATEGORY_LABELS.includes(l)), 'no group buttons on the keyboard');
 
   // A phone still showing the grouped keyboard keeps working: the group labels

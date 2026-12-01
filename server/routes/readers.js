@@ -1375,6 +1375,8 @@ router.get('/contests/:id/race-results', async (req, res) => {
     // sheet stays organizer-only, as the CSV export does.
     const publicDoc = ['teampoints', 'individual', 'team'].includes(doc);
     if (!publicDoc && !isOrganizer(contest, req.user)) return res.status(403).json({ error: 'organizer only' });
+    // A download is traffic too (the race's audience report counts them).
+    try { require('../analytics').recordHit(req, { kind: 'pdf', contestId: contest.id }); } catch { /* never blocks the file */ }
     try {
       // This race's team points worked out rider by rider, by the league's rules.
       if (doc === 'teampoints') {

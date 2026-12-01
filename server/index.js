@@ -45,6 +45,20 @@ app.use((req, res, next) => {
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, ts: new Date().toISOString() }));
 
+// Site traffic (server/analytics.js): a page view, and a "still watching"
+// ping from a page left open. Fire-and-forget for the browser: always 204.
+const analytics = require('./analytics');
+app.post('/api/hit', (req, res) => {
+  try {
+    analytics.recordHit(req, { route: String(req.body?.route || '').slice(0, 200), ref: String(req.body?.ref || '').slice(0, 500) });
+  } catch (err) { console.error('hit failed:', err.message); }
+  res.status(204).end();
+});
+app.post('/api/hit/ping', (req, res) => {
+  try { analytics.recordPing(req, req.body?.contest_id); } catch { /* best effort */ }
+  res.status(204).end();
+});
+
 app.use('/api', users.router);
 app.use('/api', contests.router);
 app.use('/api', entries.router);
@@ -125,6 +139,7 @@ function seedAdmin() {
 function start(port = process.env.PORT || 3000) {
   seedAdmin();
   setInterval(contests.sweepEndedContests, 60_000).unref();
+  analytics.startSampler(); // minute-by-minute "watching now", for race audience reports
   // Telegram start-list bot: only runs when a bot token is configured, so tests
   // (which never call start()) and default deployments are unaffected.
   if (process.env.TELEGRAM_BOT_TOKEN) {

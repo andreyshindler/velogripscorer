@@ -178,6 +178,7 @@ router.get('/leagues/:id/standings', async (req, res) => {
       .send('﻿' + csv); // BOM so Excel reads Hebrew as UTF-8
   }
   if (req.query.format === 'pdf') {
+    try { require('../analytics').recordHit(req, { kind: 'pdf', leagueId: league.id }); } catch { /* never blocks the file */ }
     const table = req.query.table === 'team' ? 'team' : 'individual';
     try {
       const buf = table === 'team'

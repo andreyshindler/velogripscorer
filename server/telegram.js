@@ -218,7 +218,7 @@ const COMMAND_LABELS = {
   '❓ Help': '/help',
   '🏁 Races': '/races', '📋 List': '/list', '➕ Add': '/add', '✏️ Edit': '/edit', '🔁 Laps': '/laps',
   '👥 Marshals': '/operators', '📄 CSV': '/csv', '📑 PDF': '/pdf', '🏆 League': '/league',
-  '🔗 Link': '/link',
+  '🔗 Link': '/link', '📈 Stats': '/stats',
 };
 // One button per action. Grouping them behind 🏁 Race / 👤 Start list /
 // ⚙️ Setup / 📊 Results tidied the keyboard but put the things reached most
@@ -231,7 +231,7 @@ function mainKeyboard() {
       [{ text: '➕ Add' }, { text: '✏️ Edit' }],
       [{ text: '📄 CSV' }, { text: '📑 PDF' }],
       [{ text: '🏆 League' }, { text: '🔗 Link' }],
-      [{ text: '❓ Help' }],
+      [{ text: '📈 Stats' }, { text: '❓ Help' }],
     ],
     resize_keyboard: true,
     is_persistent: true,
@@ -362,6 +362,7 @@ const HELP = [
   '/pdf — download the results PDF',
   '/league — season league standings + CSV/PDF',
   '/link — the race\'s public link, to forward to spectators (sent by itself when the race goes live)',
+  '/stats — site traffic: visitors, views, who is watching now (a weekly summary comes by itself on Sunday 09:00, and each race\'s audience after it ends)',
   '/emails — manage the email recipients (add / remove)',
   '/whoami — show your Telegram id',
   '/cancel — abort the current step',
@@ -1076,6 +1077,12 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
     await send.document(chatId, `race-results-${c.id}.csv`, res.text, `${c.title} — results`);
   }
 
+  // Site traffic: today / week / month / year, or the most watched races and
+  // leagues, with buttons to switch between them.
+  async function cmdStats(chatId, view) {
+    return send.message(chatId, trafficMessage(view || 'today'), { reply_markup: statsKeyboard() });
+  }
+
   // The current race's public results page, to forward to spectators. The
   // same message the bot sends by itself when the race goes live.
   async function cmdLink(chatId) {
@@ -1553,6 +1560,7 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
       case '/pdf': return cmdPdf(chatId);
       case '/league': return cmdLeague(chatId);
       case '/link': return cmdLink(chatId);
+      case '/stats': return cmdStats(chatId, 'today');
       case '/emails': return emailList(chatId);
       default:
         return send.message(chatId, 'Unknown command. /help for the list.');
@@ -1576,6 +1584,7 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
     if (tag === 'lgcsv') return leagueCsv(chatId, a, b);
     if (tag === 'lgpdf') return leaguePdf(chatId, a, b);
     if (tag === 'rpdf') return raceStandingsPdf(chatId, a);
+    if (tag === 'st') return cmdStats(chatId, a);
     if (tag === 'emask') return emailAsk(chatId, data.split(':').slice(1).join(':'));
     if (tag === 'emto') { const p = data.split(':'); return emailSend(chatId, p[1], p[2], p[3], p[4]); }
     if (tag === 'emadd') {
@@ -2034,6 +2043,7 @@ const OPERATOR_COMMANDS = [
   { command: 'pdf', description: 'Download the results PDF' },
   { command: 'league', description: 'Season league standings' },
   { command: 'link', description: 'Public link of the race, for spectators' },
+  { command: 'stats', description: 'Site traffic: visitors, views, who is watching' },
   { command: 'whoami', description: 'Show your Telegram id' },
   { command: 'help', description: 'Show help' },
 ];
@@ -2088,6 +2098,14 @@ function startBot({ port, basePath } = {}) {
       .then((r) => { if (r.races) console.log(`Live links: ${r.races} race(s), ${r.messages} message(s).`); })
       .catch((err) => console.error('live link sweep failed:', err.message));
     setInterval(runLiveLinks, 60 * 1000).unref();
+    // Traffic: the Sunday 09:00 summary and each race's audience after it ends.
+    // BOT_TRAFFIC_REPORTS=off silences both (/stats still answers).
+    if (String(process.env.BOT_TRAFFIC_REPORTS || '').toLowerCase() !== 'off') {
+      const runTraffic = () => sendTrafficReports({ send, now: new Date() })
+        .then((r) => { if (r.messages) console.log(`Traffic reports: ${r.messages} message(s).`); })
+        .catch((err) => console.error('traffic report sweep failed:', err.message));
+      setInterval(runTraffic, 5 * 60 * 1000).unref();
+    }
     pollLoop('operator', send, core, OPERATOR_COMMANDS);
   }
 
@@ -2233,7 +2251,164 @@ async function sendLiveLinks({ send, now = new Date() } = {}) {
   return { races: due.length, messages };
 }
 
+// ---------- site traffic ----------
+//
+// Counted by server/analytics.js. Charts are rows of block characters in a
+// <pre>, which every Telegram client draws the same way — no image needed.
+
+const analytics = require('./analytics');
+const HE_DAY = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
+const SRC_HE = { whatsapp: 'וואטסאפ', telegram: 'טלגרם', facebook: 'פייסבוק', google: 'Google', direct: 'ישיר', other: 'אחר' };
+const DEV_HE = { mobile: 'טלפון', desktop: 'מחשב', tablet: 'טאבלט' };
+const RANGE_HE = { today: 'היום', week: '7 ימים', month: '30 יום', year: '12 חודשים' };
+
+const n = (v) => Number(v || 0).toLocaleString('en-US');
+function blocks(v, max, cells = 8) {
+  const k = max > 0 ? Math.round((v / max) * cells) : 0;
+  return '▇'.repeat(Math.max(v > 0 ? 1 : 0, k)) + '▁'.repeat(cells - Math.max(v > 0 ? 1 : 0, k));
+}
+/** Rows of [label, value] as an aligned bar chart in a <pre>. */
+function barChart(rows, mark) {
+  if (!rows.length) return '';
+  const max = Math.max(...rows.map((r) => r[1]));
+  const w = Math.max(...rows.map((r) => n(r[1]).length));
+  const lw = Math.max(...rows.map((r) => r[0].length));
+  return `<pre>${rows.map(([label, v]) => `${esc(label.padEnd(lw))} ${blocks(v, max)} ${n(v).padStart(w)}${mark && v === max && v > 0 ? ` ${mark}` : ''}`).join('\n')}</pre>`;
+}
+function shares(list, names) {
+  return list.slice(0, 3).map((s) => `${names[s.key] || s.key} ${s.pct}%`).join(' · ');
+}
+const changeHe = (p) => (p === null || p === undefined ? '' : ` (${p < 0 ? '▼' : '▲'} ${Math.abs(p)}%)`);
+const dmy = (day) => `${Number(day.slice(8, 10))}/${Number(day.slice(5, 7))}`;
+
+/** Group days into at most `max` rows: one a day, else a week or a month each. */
+function dayRows(days) {
+  if (days.length <= 7) {
+    return days.map((d) => [HE_DAY[new Date(`${d.day}T12:00:00Z`).getUTCDay()], d.visitors]);
+  }
+  if (days.length <= 35) {
+    const rows = [];
+    for (let i = days.length; i > 0; i -= 7) {
+      const part = days.slice(Math.max(0, i - 7), i);
+      rows.unshift([`${dmy(part[0].day)}–${dmy(part[part.length - 1].day)}`, part.reduce((s, d) => s + d.visitors, 0)]);
+    }
+    return rows;
+  }
+  const byMonth = new Map();
+  for (const d of days) byMonth.set(d.day.slice(0, 7), (byMonth.get(d.day.slice(0, 7)) || 0) + d.visitors);
+  return [...byMonth.entries()].map(([m, v]) => [`${Number(m.slice(5))}/${m.slice(2, 4)}`, v]);
+}
+
+const PAGE_HE = { home: 'דף הבית', live: 'תוצאות בזמן אמת', finished: 'מרוצים שהסתיימו', leagues: 'ליגות', contact: 'צור קשר', results: 'תוצאות', league: 'ליגה' };
+const pageTitle = (p) => (p.contest_id || p.league_id ? p.title : PAGE_HE[p.page] || p.page);
+function topLines(top, k = 3) {
+  return top.slice(0, k).map((p, i) => `${i + 1}. ${esc(pageTitle(p))}: ${n(p.views)}`).join('\n');
+}
+
+function statsKeyboard() {
+  return kb([
+    [btn('היום', 'st:today'), btn('שבוע', 'st:week'), btn('חודש', 'st:month')],
+    [btn('שנה', 'st:year'), btn('מרוצים', 'st:races'), btn('ליגות', 'st:leagues')],
+  ]);
+}
+
+/** The /stats answer for one view. */
+function trafficMessage(view = 'today', nowMs = Date.now()) {
+  if (view === 'races' || view === 'leagues') {
+    const s = analytics.rangeStats('month', nowMs);
+    const kind = view === 'races' ? 'contest_id' : 'league_id';
+    const top = s.top.filter((p) => p[kind]);
+    const lines = [`<b>${view === 'races' ? '🏁 המרוצים הנצפים' : '🏆 הליגות הנצפות'} · 30 יום</b>`];
+    if (!top.length) return `${lines[0]}\nעוד אין צפיות.`;
+    for (const [i, p] of top.slice(0, 8).entries()) {
+      let line = `${i + 1}. ${esc(p.title)}: ${n(p.views)} צפיות · ${n(p.visitors)} מבקרים`;
+      if (view === 'races') {
+        const a = analytics.raceAudience(p.contest_id);
+        if (a && a.peak) line += ` · שיא ${a.peak.viewers} בלייב`;
+      }
+      lines.push(line);
+    }
+    return lines.join('\n');
+  }
+  const s = analytics.rangeStats(analytics.RANGES[view] ? view : 'today', nowMs);
+  const lines = [`<b>📈 תעבורה · ${RANGE_HE[s.range]}</b>`];
+  lines.push(`🟢 צופים עכשיו: <b>${n(s.now)}</b>${s.live.length ? ` (${esc(s.live[0].title)})` : ''}`);
+  lines.push(`👥 מבקרים: <b>${n(s.visitors)}</b>${changeHe(s.change.visitors)}`);
+  lines.push(`📄 צפיות: <b>${n(s.views)}</b>  ·  📥 PDF: <b>${n(s.pdfs)}</b>`);
+  if (s.range !== 'today' && s.visitors) lines.push('', barChart(dayRows(s.days), '🏁'));
+  if (s.top.length) lines.push('', '🔝 <b>נצפים:</b>', topLines(s.top));
+  if (s.devices.length) lines.push('', `📱 ${shares(s.devices, DEV_HE)}`);
+  if (s.sources.length) lines.push(`📲 הגיעו מ: ${shares(s.sources, SRC_HE)}`);
+  return lines.join('\n');
+}
+
+/** Sunday 09:00: the week that ended yesterday (Sunday to Saturday). */
+function weeklyTrafficMessage(nowMs = Date.now()) {
+  const to = analytics.addDays(analytics.dayOf(nowMs), -1);
+  const from = analytics.addDays(to, -6);
+  const cur = analytics.periodStats(from, to);
+  const prev = analytics.periodStats(analytics.addDays(from, -7), analytics.addDays(from, -1));
+  const pct = prev.visitors ? Math.round((cur.visitors - prev.visitors) / prev.visitors * 100) : null;
+  const lines = [`<b>📊 סיכום שבועי · ${dmy(from)}–${dmy(to)}</b>`,
+    `👥 מבקרים: <b>${n(cur.visitors)}</b>${changeHe(pct)}`,
+    `📄 צפיות: <b>${n(cur.views)}</b>  ·  📥 PDF: <b>${n(cur.pdfs)}</b>`];
+  if (cur.visitors) lines.push('', barChart(dayRows(cur.days), '🏁'));
+  if (cur.top.length) lines.push('', '🔝 <b>נצפים:</b>', topLines(cur.top));
+  if (cur.sources.length) lines.push('', `📲 הגיעו מ: ${shares(cur.sources, SRC_HE)}`);
+  return lines.join('\n');
+}
+
+/** After a race: how many watched, the peak, by hour, PDFs, where from. */
+function raceAudienceMessage(a) {
+  const hhmm = (iso) => new Date(iso).toLocaleTimeString('he-IL', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit', hour12: false });
+  const lines = [`<b>🏁 ${esc(a.title)}: הקהל</b>`,
+    `👀 צפו בלייב: <b>${n(a.live)}</b> מבקרים`];
+  if (a.peak) lines.push(`🔺 שיא בו-זמנית: <b>${n(a.peak.viewers)}</b> (${hhmm(a.peak.at)})`);
+  lines.push(`👥 סך הכל צפו בתוצאות: <b>${n(a.visitors)}</b>`, `📥 הורדות PDF: <b>${n(a.pdfs)}</b>`);
+  if (a.hours.length) lines.push('', barChart(a.hours.map((h) => [String(h.hour).padStart(2, '0'), h.viewers])));
+  if (a.sources.length) lines.push('', `📲 הגיעו מ: ${shares(a.sources, SRC_HE)}`);
+  return lines.join('\n');
+}
+
+// Races whose results went up between 30 minutes and 2 days ago, that had an
+// audience and have not been reported: the wait lets the after-race visitors in.
+function pendingAudienceReports(nowMs = Date.now()) {
+  const newest = new Date(nowMs - 30 * 60_000).toISOString().replace('T', ' ').slice(0, 19);
+  const oldest = new Date(nowMs - 2 * 86400_000).toISOString().replace('T', ' ').slice(0, 19);
+  return db.prepare(
+    `SELECT id FROM contests WHERE kind = 'race' AND status = 'finished' AND audience_sent_at IS NULL
+       AND COALESCE(results_at, finished_at) BETWEEN ? AND ?
+       AND EXISTS (SELECT 1 FROM page_views v WHERE v.contest_id = contests.id AND v.kind = 'view')`
+  ).all(oldest, newest).map((r) => r.id);
+}
+
+/** The Sunday summary (once a week, from 09:00 Israel time) and race audiences. */
+async function sendTrafficReports({ send, now = new Date() } = {}) {
+  const chats = adminChatIds();
+  const out = async (text) => {
+    let sent = 0;
+    for (const chatId of chats) {
+      try { await send.message(chatId, text); sent++; } catch (err) { console.error(`traffic report to ${chatId} failed:`, err.message); }
+    }
+    return sent;
+  };
+  let messages = 0;
+  const ms = now.getTime();
+  if (analytics.weekdayOf(ms) === 0 && analytics.hourOf(ms) >= 9) {
+    const key = `weekly:${analytics.dayOf(ms)}`;
+    const fresh = db.prepare('INSERT OR IGNORE INTO bot_reports (key, sent_at) VALUES (?, ?)').run(key, now.toISOString()).changes;
+    if (fresh) messages += await out(weeklyTrafficMessage(ms));
+  }
+  for (const id of pendingAudienceReports(ms)) {
+    db.prepare('UPDATE contests SET audience_sent_at = ? WHERE id = ?').run(now.toISOString(), id); // first: never twice
+    const a = analytics.raceAudience(id);
+    if (a) messages += await out(raceAudienceMessage(a));
+  }
+  return { messages };
+}
+
 module.exports = {
+  trafficMessage, weeklyTrafficMessage, raceAudienceMessage, sendTrafficReports, pendingAudienceReports,
   startBot, createBotCore,
   pendingRaceReminders, raceReminderMessage, sendRaceReminders,
   pendingLiveLinks, liveLinkMessage, sendLiveLinks, publicRaceUrl,

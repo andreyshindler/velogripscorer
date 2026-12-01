@@ -1,0 +1,148 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+process.env.DATA_DIR = process.env.DATA_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'vgs-traffic-'));
+process.env.DISABLE_RATE_LIMIT = '1';
+process.env.OPEN_REGISTRATION = '1';
+process.env.ADMIN_EMAIL = 'traffic-admin@test.local';
+process.env.ADMIN_PASSWORD = 'admin-secret-1';
+process.env.TELEGRAM_ALLOWED_USER_IDS = '42';
+
+const request = require('supertest');
+const { app, seedAdmin } = require('../server/index');
+const { db } = require('../server/db');
+const analytics = require('../server/analytics');
+const { trafficMessage, weeklyTrafficMessage, raceAudienceMessage, sendTrafficReports, pendingAudienceReports } = require('../server/telegram');
+
+seedAdmin();
+const PHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1';
+const DESKTOP = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36';
+const hit = (ua, route, ref = '', ip = '10.0.0.1', token) => {
+  let r = request(app).post('/api/hit').set('User-Agent', ua).set('X-Forwarded-For', ip);
+  if (token) r = r.set('Authorization', `Bearer ${token}`);
+  return r.send({ route, ref });
+};
+const views = () => db.prepare("SELECT * FROM page_views WHERE kind = 'view' ORDER BY id").all();
+
+let admin, race;
+
+test('setup: an admin and a race', async () => {
+  admin = (await request(app).post('/api/auth/login')
+    .send({ email: process.env.ADMIN_EMAIL, password: process.env.ADMIN_PASSWORD })).body;
+  race = (await request(app).post('/api/contests').set('Authorization', `Bearer ${admin.token}`).send({
+    title: 'מרוץ נתיבות', kind: 'race', sport: 'Running',
+    start_at: new Date(Date.now() - 3600_000).toISOString(), end_at: new Date(Date.now() + 3600_000).toISOString(),
+  })).body;
+});
+
+test('a hit is a page view: page, race, source and device; no IP is stored', async () => {
+  const r = await hit(PHONE, `/results/${race.id}/winners`, 'https://web.whatsapp.com/');
+  assert.equal(r.status, 204);
+  const [v] = views();
+  assert.equal(v.page, 'results');
+  assert.equal(v.contest_id, race.id);
+  assert.equal(v.source, 'whatsapp');
+  assert.equal(v.device, 'mobile');
+  assert.equal(v.day, analytics.dayOf());
+  assert.match(v.visitor, /^[0-9a-f]{16}$/);
+  assert.ok(!JSON.stringify(v).includes('10.0.0.1'), 'the IP is not kept');
+});
+
+test('bots, link previews, signed-in admins and admin pages are not counted', async () => {
+  const before = views().length;
+  await hit('Googlebot/2.1 (+http://www.google.com/bot.html)', '/');
+  await hit('WhatsApp/2.23.20.0 A', `/results/${race.id}`);
+  await hit('TelegramBot (like TwitterBot)', '/');
+  await hit(DESKTOP, '/', '', '10.0.0.9', admin.token);
+  await hit(DESKTOP, '/admin/stats', '', '10.0.0.9');
+  assert.equal(views().length, before);
+});
+
+test('the same person twice in a day is one visitor; a second person is another', async () => {
+  await hit(PHONE, '/', '', '10.0.0.1');
+  await hit(DESKTOP, '/live', 'https://www.google.com/', '10.0.0.2');
+  const s = analytics.rangeStats('today');
+  assert.equal(s.views, 3);
+  assert.equal(s.visitors, 2);
+  const racePage = s.top.find((p) => p.contest_id === race.id);
+  assert.equal(racePage.title, 'מרוץ נתיבות');
+  assert.equal(racePage.views, 1);
+  const src = Object.fromEntries(s.sources.map((x) => [x.key, x.pct]));
+  assert.deepEqual(src, { whatsapp: 50, google: 50 }, 'one vote per visitor: how they first came');
+});
+
+test('pings count who is watching now, per race, and the minute sample keeps it', async () => {
+  const ping = (ua, ip, contest_id) => request(app).post('/api/hit/ping')
+    .set('User-Agent', ua).set('X-Forwarded-For', ip).send({ contest_id });
+  await ping(PHONE, '10.0.0.1', race.id);
+  await ping(DESKTOP, '10.0.0.2', race.id);
+  await ping(DESKTOP, '10.0.0.3', null);
+  const w = analytics.watchingNow();
+  assert.equal(w.total, 3);
+  assert.equal(w.byContest.get(race.id), 2);
+  analytics.sampleMinute();
+  const a = analytics.raceAudience(race.id);
+  assert.equal(a.peak.viewers, 2);
+  assert.equal(a.hours.length, 1);
+});
+
+test('admin stats API: admin only', async () => {
+  assert.equal((await request(app).get('/api/admin/stats')).status, 401);
+  const r = await request(app).get('/api/admin/stats?range=week').set('Authorization', `Bearer ${admin.token}`);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.range, 'week');
+  assert.equal(r.body.days.length, 7);
+  assert.equal(r.body.now, 3);
+  assert.equal(r.body.races[0].id, race.id);
+});
+
+test('a PDF download is counted against its race', async () => {
+  await request(app).get(`/api/contests/${race.id}/race-results?format=pdf&doc=teampoints`)
+    .set('User-Agent', PHONE).set('X-Forwarded-For', '10.0.0.5');
+  const n = db.prepare("SELECT COUNT(*) AS n FROM page_views WHERE kind = 'pdf' AND contest_id = ?").get(race.id).n;
+  assert.equal(n, 1);
+  assert.equal(analytics.rangeStats('today').views, 3, 'a download is not a page view');
+});
+
+test('bot: /stats text, the weekly summary and the race audience report', () => {
+  const today = trafficMessage('today');
+  assert.match(today, /צופים עכשיו: <b>3<\/b>/);
+  assert.match(today, /מבקרים: <b>2<\/b>/);
+  assert.match(trafficMessage('week'), /<pre>/, 'a week has a bar chart');
+  assert.match(trafficMessage('races'), /מרוץ נתיבות: 1 צפיות · 1 מבקרים · שיא 2 בלייב/);
+  // The Sunday after today: covers the week that includes today.
+  let sunday = Date.now();
+  while (analytics.weekdayOf(sunday) !== 0 || analytics.dayOf(sunday) === analytics.dayOf()) sunday += 3600_000;
+  sunday += 10 * 3600_000; // safely past 09:00 local
+  const weekly = weeklyTrafficMessage(sunday);
+  assert.match(weekly, /סיכום שבועי/);
+  const audience = raceAudienceMessage(analytics.raceAudience(race.id));
+  assert.match(audience, /שיא בו-זמנית: <b>2<\/b>/);
+  assert.match(audience, /הורדות PDF: <b>1<\/b>/);
+});
+
+test('reports go out once: Sunday summary from 09:00, a race 30 minutes after its results', async () => {
+  const sent = [];
+  const send = { message: async (chatId, text) => { sent.push({ chatId, text }); } };
+  // A Sunday 09:30 in Israel.
+  let at = Date.now();
+  while (!(analytics.weekdayOf(at) === 0 && analytics.hourOf(at) === 9)) at += 15 * 60_000;
+  await sendTrafficReports({ send, now: new Date(at) });
+  await sendTrafficReports({ send, now: new Date(at + 60_000) });
+  assert.equal(sent.filter((m) => /סיכום שבועי/.test(m.text)).length, 1, 'one weekly summary');
+  assert.equal(sent[0].chatId, '42', 'to the admin chats');
+
+  // The race finishes; its audience goes 30 minutes after the results.
+  const fin = new Date(Date.now() - 45 * 60_000).toISOString().replace('T', ' ').slice(0, 19);
+  db.prepare("UPDATE contests SET status = 'finished', results_at = ? WHERE id = ?").run(fin, race.id);
+  assert.deepEqual(pendingAudienceReports(), [race.id]);
+  sent.length = 0;
+  await sendTrafficReports({ send, now: new Date() });
+  await sendTrafficReports({ send, now: new Date() });
+  assert.equal(sent.filter((m) => /הקהל/.test(m.text)).length, 1, 'one audience report per race');
+});
