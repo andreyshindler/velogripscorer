@@ -115,6 +115,7 @@ public class ChipTimingActivity extends BaseActivity {
         final TextView beepVolumeLabel = findViewById(R.id.beepVolumeLabel);
         beepVolume.setProgress(prefs.beepVolume());
         setupBeepSound();
+        setupSpeakBib();
         beepVolumeLabel.setText(prefs.beepVolume() + "%");
         beepVolume.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(android.widget.SeekBar sb, int p, boolean fromUser) {
@@ -314,6 +315,26 @@ public class ChipTimingActivity extends BaseActivity {
                 rollCallOn.isChecked() ? parseMmss(rollCall.getText().toString()) : 0);
         prefs.setStartBeepLong(startBeepLong.isChecked());
         prefs.setBeepVolume(((android.widget.SeekBar) findViewById(R.id.beepVolume)).getProgress());
+    }
+
+    /** Bib numbers out loud: on/off, and turning it on reads a sample number
+     *  so the operator hears the voice (and learns if there is no Hebrew one). */
+    private void setupSpeakBib() {
+        final android.widget.Switch sw = findViewById(R.id.swSpeakBib);
+        if (sw == null) return;
+        sw.setChecked(prefs.speakBib());
+        sw.setOnCheckedChangeListener((b, on) -> {
+            prefs.setSpeakBib(on);
+            if (!on) return;
+            final BibVoice sample = new BibVoice(this);
+            sample.say("102");
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                if (sample.isReady() && !sample.hasHebrew()) {
+                    Toast.makeText(this, R.string.speak_bib_no_hebrew, Toast.LENGTH_LONG).show();
+                }
+            }, 1500);
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(sample::shutdown, 5000);
+        });
     }
 
     /** Pick the rider-beep sound; each choice plays as it is tapped. */

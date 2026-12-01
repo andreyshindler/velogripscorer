@@ -1,0 +1,79 @@
+package com.velogrip.rfid;
+
+import android.content.Context;
+import android.media.AudioAttributes;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * Reads a rider's bib number out loud when the reader times them, right after
+ * the beep: "מאה ושתיים". Hebrew when the tablet has a Hebrew voice (Google's
+ * speech engine does), otherwise the tablet's own language. On the alarm
+ * stream, like the beep, so it is as loud as the beep (LoudBeep.boost).
+ *
+ * A bunch finish must not leave the voice reading numbers a minute behind:
+ * with three numbers already waiting, the queue is dropped and the newest
+ * number is read at once.
+ */
+final class BibVoice {
+
+    private static final int MAX_WAITING = 3;
+
+    private final TextToSpeech tts;
+    private volatile boolean ready;
+    private volatile boolean hebrew;
+    private volatile String first; // asked for before the engine was up
+    private final AtomicInteger waiting = new AtomicInteger();
+    private int seq;
+
+    BibVoice(Context ctx) {
+        tts = new TextToSpeech(ctx.getApplicationContext(), status -> {
+            if (status != TextToSpeech.SUCCESS) return;
+            int r = tts.setLanguage(new Locale("iw", "IL"));
+            if (r < 0) r = tts.setLanguage(new Locale("he", "IL"));
+            hebrew = r >= 0;
+            if (!hebrew) tts.setLanguage(Locale.getDefault());
+            tts.setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build());
+            tts.setSpeechRate(1.1f);
+            tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                @Override public void onStart(String id) { }
+                @Override public void onDone(String id) { if (id.startsWith("b")) waiting.decrementAndGet(); }
+                @Override public void onError(String id) { if (id.startsWith("b")) waiting.decrementAndGet(); }
+            });
+            ready = true;
+            String f = first;
+            first = null;
+            if (f != null) say(f);
+        });
+    }
+
+    /** Whether the tablet has a Hebrew voice (known once the engine is up). */
+    boolean hasHebrew() { return hebrew; }
+    boolean isReady() { return ready; }
+
+    /** Read `bib` out loud, after a short gap so it does not talk over the beep. */
+    synchronized void say(String bib) {
+        if (bib == null || bib.trim().isEmpty()) return;
+        if (!ready) { first = bib; return; }
+        try {
+            int mode = TextToSpeech.QUEUE_ADD;
+            if (waiting.get() >= MAX_WAITING) { mode = TextToSpeech.QUEUE_FLUSH; waiting.set(0); }
+            int n = ++seq;
+            tts.playSilentUtterance(200, mode, "s" + n);
+            waiting.incrementAndGet();
+            tts.speak(bib.trim(), TextToSpeech.QUEUE_ADD, null, "b" + n);
+        } catch (RuntimeException ignored) {
+            // the speech engine went away (updated, killed): skip this number
+        }
+    }
+
+    void shutdown() {
+        try { tts.stop(); tts.shutdown(); } catch (RuntimeException ignored) { }
+    }
+}

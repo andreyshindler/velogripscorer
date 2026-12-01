@@ -165,6 +165,13 @@
             </LinearLayout>
 
             <LinearLayout
+                android:id="@+id/rowSpeakBib"
+                style="@style/ChipRow">
+                <TextView style="@style/ChipLabel" android:text="@string/speak_bib" />
+                <Switch android:id="@+id/swSpeakBib" style="@style/RacerSwitch" />
+            </LinearLayout>
+
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"

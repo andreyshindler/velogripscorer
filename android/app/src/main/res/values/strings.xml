@@ -684,4 +684,6 @@
     <string name="reader_in_use_by_console">Timing is running: the race console is using the reader.</string>
     <string name="reader_refused_other_client">the reader refused this tablet because another app or device is already connected to it. Close timing there (the other VeloGrip app, another tablet or a PC program), or restart the reader.</string>
     <string name="reader_refused_reader_initiated">the reader is set to connect out to another computer itself (reader-initiated LLRP), and that link holds it. Turn that off in the reader settings, or restart the reader.</string>
+    <string name="speak_bib">Read the bib number out loud</string>
+    <string name="speak_bib_no_hebrew">No Hebrew voice on this tablet: numbers are read in its own language. Install Hebrew in Settings → Text-to-speech.</string>
 </resources>

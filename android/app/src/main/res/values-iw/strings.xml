@@ -684,4 +684,6 @@
     <string name="reader_in_use_by_console">המדידה פועלת: הקונסולה משתמשת בקורא.</string>
     <string name="reader_refused_other_client">הקורא דחה את הטאבלט כי אפליקציה או מכשיר אחר כבר מחוברים אליו. צריך לסגור את המדידה שם (באפליקציית VeloGrip השנייה, בטאבלט אחר או בתוכנה במחשב), או להפעיל מחדש את הקורא.</string>
     <string name="reader_refused_reader_initiated">הקורא מוגדר להתחבר בעצמו למחשב אחר (LLRP ביוזמת הקורא), והחיבור הזה תופס אותו. צריך לבטל את זה בהגדרות של הקורא עצמו, או להפעיל אותו מחדש.</string>
+    <string name="speak_bib">הקראת המספר בקול</string>
+    <string name="speak_bib_no_hebrew">אין בטאבלט קול בעברית, אז המספרים יוקראו בשפת המכשיר. אפשר להתקין עברית בהגדרות ← המרת טקסט לדיבור.</string>
 </resources>
