@@ -1369,10 +1369,12 @@ router.get('/contests/:id/race-results', async (req, res) => {
   }
   if (req.query.format === 'pdf') {
     const doc = req.query.doc;
-    // This race's team points are public, like the league standings they feed:
-    // anyone who can see the race can download them. The rest stays
-    // organizer-only, as the CSV export does.
-    if (doc !== 'teampoints' && !isOrganizer(contest, req.user)) return res.status(403).json({ error: 'organizer only' });
+    // The league PDFs — this race's team points and the season's individual
+    // and team standings — are public, as the league page's own PDFs are:
+    // anyone who can see the race can download them. The race's own results
+    // sheet stays organizer-only, as the CSV export does.
+    const publicDoc = ['teampoints', 'individual', 'team'].includes(doc);
+    if (!publicDoc && !isOrganizer(contest, req.user)) return res.status(403).json({ error: 'organizer only' });
     try {
       // This race's team points worked out rider by rider, by the league's rules.
       if (doc === 'teampoints') {

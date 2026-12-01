@@ -1249,9 +1249,10 @@ async function renderRaceResults(box, c) {
           </select>` : ''}
           ${c.is_organizer ? `<button class="btn small secondary" id="rr-dl-csv">⬇ ${t('export_csv')}</button>
           <button class="btn small secondary" id="rr-dl-taps">⬇ ${t('export_taps')}</button>
+` : ''}
           ${c.league_id ? `<button class="btn small secondary" id="rr-dl-individual">⬇ ${t('individual_pdf')}</button>
-          <button class="btn small secondary" id="rr-dl-team">⬇ ${t('team_pdf')}</button>` : ''}` : ''}
-          ${c.league_id ? `<button class="btn small secondary" id="rr-dl-teampoints" title="${t('team_points_pdf_hint')}">⬇ ${t('team_points_pdf')}</button>` : ''}
+          <button class="btn small secondary" id="rr-dl-team">⬇ ${t('team_pdf')}</button>
+          <button class="btn small secondary" id="rr-dl-teampoints" title="${t('team_points_pdf_hint')}">⬇ ${t('team_points_pdf')}</button>` : ''}
         </div>
       </div>
       <div style="overflow-x:auto">
