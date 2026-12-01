@@ -756,4 +756,12 @@
     <string name="reader_refused_reader_initiated">the reader is set to connect out to another computer itself (reader-initiated LLRP), and that link holds it. Turn that off in the reader settings, or restart the reader.</string>
     <string name="speak_bib">Read the bib number out loud</string>
     <string name="speak_bib_no_hebrew">No Hebrew voice on this tablet: numbers are read in its own language. Install Hebrew in Settings → Text-to-speech.</string>
+    <string name="voice_label">Voice</string>
+    <string name="voice_default">Default</string>
+    <string name="voice_needs_internet">(needs internet)</string>
+    <string name="voice_pitch">How deep</string>
+    <string name="voice_pitch_next">Pitch…</string>
+    <string name="pitch_normal">Normal</string>
+    <string name="pitch_low">Deep</string>
+    <string name="pitch_lower">Deeper</string>
 </resources>

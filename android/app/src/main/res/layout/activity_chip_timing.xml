@@ -233,6 +233,21 @@
                 <TextView style="@style/ChipLabel" android:text="@string/speak_bib" />
                 <Switch android:id="@+id/swSpeakBib" style="@style/RacerSwitch" />
             </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/rowVoice"
+                style="@style/ChipRow"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_home_row"
+                android:paddingHorizontal="14dp">
+                <TextView style="@style/ChipLabel" android:text="@string/voice_label" />
+                <TextView
+                    android:id="@+id/voiceValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/text_muted"
+                    android:textSize="16sp" />
+            </LinearLayout>
             <LinearLayout
                 style="@style/ChipRow"
                 android:layout_marginTop="6dp"

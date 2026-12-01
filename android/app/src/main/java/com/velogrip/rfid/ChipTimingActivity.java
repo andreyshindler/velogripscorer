@@ -134,6 +134,7 @@ public class ChipTimingActivity extends BaseActivity {
         beepVolume.setProgress(prefs.beepVolume());
         setupBeepSound();
         setupSpeakBib();
+        setupVoice();
         beepVolumeLabel.setText(prefs.beepVolume() + "%");
         beepVolume.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(android.widget.SeekBar sb, int p, boolean fromUser) {
@@ -338,6 +339,87 @@ public class ChipTimingActivity extends BaseActivity {
             }, 1500);
             new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(sample::shutdown, 5000);
         });
+    }
+
+    private static final float[] PITCHES = {1f, 0.8f, 0.65f};
+    private static final int[] PITCH_LABELS = {R.string.pitch_normal, R.string.pitch_low, R.string.pitch_lower};
+
+    private String voiceSummary() {
+        String name = prefs.voiceName();
+        int pi = 0;
+        for (int i = 0; i < PITCHES.length; i++) if (Math.abs(PITCHES[i] - prefs.voicePitch()) < 0.01f) pi = i;
+        return (name.isEmpty() ? getString(R.string.voice_default) : voiceLabel(name)) + " · " + getString(PITCH_LABELS[pi]);
+    }
+
+    /** "he-il-x-heb-network" -> "heb-network": the part that tells voices apart. */
+    private static String voiceLabel(String name) {
+        String s = name.replaceFirst("(?i)^he-il-x-", "").replaceFirst("(?i)^iw-il-x-", "");
+        return s.isEmpty() ? name : s;
+    }
+
+    /** The voice reading the numbers: one of the tablet's Hebrew voices, then
+     *  how deep. Each choice is heard as it is tapped. */
+    private void setupVoice() {
+        final TextView value = findViewById(R.id.voiceValue);
+        if (value == null) return;
+        value.setText(voiceSummary());
+        findViewById(R.id.rowVoice).setOnClickListener(v -> {
+            final BibVoice sample = new BibVoice(this);
+            final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+            // The speech engine takes a moment to list its voices.
+            ui.postDelayed(new Runnable() {
+                int tries = 0;
+                @Override public void run() {
+                    if (!sample.isReady() && ++tries < 15) { ui.postDelayed(this, 200); return; }
+                    final java.util.List<android.speech.tts.Voice> voices = sample.hebrewVoices();
+                    final String[] names = new String[voices.size() + 1];
+                    final String[] labels = new String[voices.size() + 1];
+                    names[0] = ""; labels[0] = getString(R.string.voice_default);
+                    int checked = 0;
+                    for (int i = 0; i < voices.size(); i++) {
+                        android.speech.tts.Voice vo = voices.get(i);
+                        names[i + 1] = vo.getName();
+                        labels[i + 1] = voiceLabel(vo.getName())
+                                + (vo.isNetworkConnectionRequired() ? " " + getString(R.string.voice_needs_internet) : "");
+                        if (vo.getName().equals(prefs.voiceName())) checked = i + 1;
+                    }
+                    new android.app.AlertDialog.Builder(ChipTimingActivity.this)
+                            .setTitle(R.string.voice_label)
+                            .setSingleChoiceItems(labels, checked, (d, which) -> {
+                                prefs.setVoiceName(names[which]);
+                                sample.say("102");
+                            })
+                            .setPositiveButton(R.string.voice_pitch_next, (d, w) -> pickPitch(sample, value))
+                            .setNegativeButton(android.R.string.ok, (d, w) -> {
+                                value.setText(voiceSummary());
+                                ui.postDelayed(sample::shutdown, 3000);
+                            })
+                            .setOnCancelListener(d -> { value.setText(voiceSummary()); sample.shutdown(); })
+                            .show();
+                }
+            }, 200);
+        });
+    }
+
+    private void pickPitch(BibVoice sample, TextView value) {
+        String[] labels = new String[PITCHES.length];
+        int checked = 0;
+        for (int i = 0; i < PITCHES.length; i++) {
+            labels[i] = getString(PITCH_LABELS[i]);
+            if (Math.abs(PITCHES[i] - prefs.voicePitch()) < 0.01f) checked = i;
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.voice_pitch)
+                .setSingleChoiceItems(labels, checked, (d, which) -> {
+                    prefs.setVoicePitch(PITCHES[which]);
+                    sample.say("102");
+                })
+                .setPositiveButton(android.R.string.ok, (d, w) -> {
+                    value.setText(voiceSummary());
+                    new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(sample::shutdown, 3000);
+                })
+                .setOnCancelListener(d -> { value.setText(voiceSummary()); sample.shutdown(); })
+                .show();
     }
 
     /** Pick the rider-beep sound; each choice plays as it is tapped. */
