@@ -344,10 +344,10 @@ public class ChipTimingActivity extends BaseActivity {
     private static final float[] PITCHES = {1f, 0.8f, 0.65f};
     private static final int[] PITCH_LABELS = {R.string.pitch_normal, R.string.pitch_low, R.string.pitch_lower};
 
-    private String voiceSummary() {
-        String name = prefs.voiceName();
+    private String voiceSummary(boolean female) {
+        String name = prefs.voiceName(female);
         int pi = 0;
-        for (int i = 0; i < PITCHES.length; i++) if (Math.abs(PITCHES[i] - prefs.voicePitch()) < 0.01f) pi = i;
+        for (int i = 0; i < PITCHES.length; i++) if (Math.abs(PITCHES[i] - prefs.voicePitch(female)) < 0.01f) pi = i;
         return (name.isEmpty() ? getString(R.string.voice_default) : voiceLabel(name)) + " · " + getString(PITCH_LABELS[pi]);
     }
 
@@ -357,13 +357,19 @@ public class ChipTimingActivity extends BaseActivity {
         return s.isEmpty() ? name : s;
     }
 
-    /** The voice reading the numbers: one of the tablet's Hebrew voices, then
-     *  how deep. Each choice is heard as it is tapped. */
+    /** The voices reading the numbers: one for men (and riders with no gender on
+     *  the list), one for women. Each is one of the tablet's Hebrew voices,
+     *  then how deep; every choice is heard as it is tapped. */
     private void setupVoice() {
-        final TextView value = findViewById(R.id.voiceValue);
+        setupVoice(R.id.rowVoice, R.id.voiceValue, false);
+        setupVoice(R.id.rowVoiceF, R.id.voiceValueF, true);
+    }
+
+    private void setupVoice(int rowId, int valueId, final boolean female) {
+        final TextView value = findViewById(valueId);
         if (value == null) return;
-        value.setText(voiceSummary());
-        findViewById(R.id.rowVoice).setOnClickListener(v -> {
+        value.setText(voiceSummary(female));
+        findViewById(rowId).setOnClickListener(v -> {
             final BibVoice sample = new BibVoice(this);
             final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
             // The speech engine takes a moment to list its voices.
@@ -381,44 +387,44 @@ public class ChipTimingActivity extends BaseActivity {
                         names[i + 1] = vo.getName();
                         labels[i + 1] = voiceLabel(vo.getName())
                                 + (vo.isNetworkConnectionRequired() ? " " + getString(R.string.voice_needs_internet) : "");
-                        if (vo.getName().equals(prefs.voiceName())) checked = i + 1;
+                        if (vo.getName().equals(prefs.voiceName(female))) checked = i + 1;
                     }
                     new android.app.AlertDialog.Builder(ChipTimingActivity.this)
-                            .setTitle(R.string.voice_label)
+                            .setTitle(female ? R.string.voice_label_f : R.string.voice_label_m)
                             .setSingleChoiceItems(labels, checked, (d, which) -> {
-                                prefs.setVoiceName(names[which]);
-                                sample.say("102");
+                                prefs.setVoiceName(female, names[which]);
+                                sample.say("102", female);
                             })
-                            .setPositiveButton(R.string.voice_pitch_next, (d, w) -> pickPitch(sample, value))
+                            .setPositiveButton(R.string.voice_pitch_next, (d, w) -> pickPitch(sample, value, female))
                             .setNegativeButton(android.R.string.ok, (d, w) -> {
-                                value.setText(voiceSummary());
+                                value.setText(voiceSummary(female));
                                 ui.postDelayed(sample::shutdown, 3000);
                             })
-                            .setOnCancelListener(d -> { value.setText(voiceSummary()); sample.shutdown(); })
+                            .setOnCancelListener(d -> { value.setText(voiceSummary(female)); sample.shutdown(); })
                             .show();
                 }
             }, 200);
         });
     }
 
-    private void pickPitch(BibVoice sample, TextView value) {
+    private void pickPitch(BibVoice sample, TextView value, boolean female) {
         String[] labels = new String[PITCHES.length];
         int checked = 0;
         for (int i = 0; i < PITCHES.length; i++) {
             labels[i] = getString(PITCH_LABELS[i]);
-            if (Math.abs(PITCHES[i] - prefs.voicePitch()) < 0.01f) checked = i;
+            if (Math.abs(PITCHES[i] - prefs.voicePitch(female)) < 0.01f) checked = i;
         }
         new android.app.AlertDialog.Builder(this)
                 .setTitle(R.string.voice_pitch)
                 .setSingleChoiceItems(labels, checked, (d, which) -> {
-                    prefs.setVoicePitch(PITCHES[which]);
-                    sample.say("102");
+                    prefs.setVoicePitch(female, PITCHES[which]);
+                    sample.say("102", female);
                 })
                 .setPositiveButton(android.R.string.ok, (d, w) -> {
-                    value.setText(voiceSummary());
+                    value.setText(voiceSummary(female));
                     new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(sample::shutdown, 3000);
                 })
-                .setOnCancelListener(d -> { value.setText(voiceSummary()); sample.shutdown(); })
+                .setOnCancelListener(d -> { value.setText(voiceSummary(female)); sample.shutdown(); })
                 .show();
     }
 

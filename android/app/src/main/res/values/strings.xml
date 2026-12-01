@@ -764,4 +764,6 @@
     <string name="pitch_normal">Normal</string>
     <string name="pitch_low">Deep</string>
     <string name="pitch_lower">Deeper</string>
+    <string name="voice_label_m">Men’s voice</string>
+    <string name="voice_label_f">Women’s voice</string>
 </resources>

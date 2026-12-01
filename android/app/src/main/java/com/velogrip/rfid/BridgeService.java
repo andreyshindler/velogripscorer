@@ -102,6 +102,8 @@ public class BridgeService extends Service {
     private volatile java.util.Map<String, String> epcRacer = java.util.Collections.emptyMap();
     private volatile java.util.Map<String, String> epcWave = java.util.Collections.emptyMap();
     private volatile java.util.Map<String, String> epcDistance = java.util.Collections.emptyMap();
+    /** Chips of women riders: their number is read in the women's voice. */
+    private volatile java.util.Set<String> epcFemale = java.util.Collections.emptySet();
     private volatile java.util.Map<String, Integer> lapCaps = java.util.Collections.emptyMap();
     // epc -> how many CROSSINGS it has produced, and when the last one was.
     // Distinct from lastSeen, which is the hardware dedupe and ticks even when
@@ -619,7 +621,7 @@ public class BridgeService extends Service {
                 // The switch is read here, so turning it on or off mid-race takes effect.
                 if (racerKey.startsWith("b:") && prefs.speakBib()) {
                     if (voice == null) voice = new BibVoice(this);
-                    voice.say(racerKey.substring(2));
+                    voice.say(racerKey.substring(2), epcFemale.contains(read.epc));
                 }
             }
             Intent status = statusIntent(null);
@@ -705,6 +707,7 @@ public class BridgeService extends Service {
             java.util.HashMap<String, String> map = new java.util.HashMap<>();
             java.util.HashMap<String, String> waves = new java.util.HashMap<>();
             java.util.HashMap<String, String> dists = new java.util.HashMap<>();
+            java.util.HashSet<String> women = new java.util.HashSet<>();
             for (RaceStore.Racer r : store.racers()) {
                 if (r.epc == null || r.epc.isEmpty()) continue;
                 set.add(r.epc);
@@ -712,11 +715,13 @@ public class BridgeService extends Service {
                 map.put(r.epc, (r.bib == null || r.bib.isEmpty()) ? "e:" + r.epc : "b:" + r.bib);
                 waves.put(r.epc, r.wave == null ? "" : r.wave);
                 dists.put(r.epc, r.distance == null ? "" : r.distance);
+                if (BibVoice.isFemale(r.gender)) women.add(r.epc);
             }
             registeredEpcs = set;
             epcRacer = map;
             epcWave = waves;
             epcDistance = dists;
+            epcFemale = women;
             // Laps per distance, refreshed with the roster so a lap count edited
             // mid-race takes effect without restarting the service.
             lapCaps = store.lapTargets();
