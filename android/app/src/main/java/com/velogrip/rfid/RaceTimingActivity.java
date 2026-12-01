@@ -1609,12 +1609,13 @@ public class RaceTimingActivity extends BaseActivity {
         store.recordPassing(epc, atMs);
         prefs.setCrossingsEdited();
         LoudBeep.beep(this, prefs); // a hand-marked rider beeps like a chip read
-        BibVoice.speak(this, prefs, bibOfEpc(epc)); // ...and has their number read out
+        RaceStore.Racer r = racerOfEpc(epc); // ...and has their number read out
+        if (r != null) BibVoice.speak(this, prefs, r.bib, BibVoice.isFemale(r.gender));
     }
 
-    private String bibOfEpc(String epc) {
+    private RaceStore.Racer racerOfEpc(String epc) {
         if (epc == null) return null;
-        for (RaceStore.Racer r : store.racers()) if (epc.equals(r.epc)) return r.bib;
+        for (RaceStore.Racer r : store.racers()) if (epc.equals(r.epc)) return r;
         return null;
     }
 

@@ -156,6 +156,16 @@ public final class Prefs {
     /** Voice pitch: 1 normal, lower sounds deeper. */
     public float voicePitch() { return sp.getFloat("voicePitch", 1f); }
     public void setVoicePitch(float p) { sp.edit().putFloat("voicePitch", p).apply(); }
+    // The voice for women riders (by the start list's gender); the two above
+    // read the men and anyone whose gender is not on the list.
+    public String voiceNameF() { return sp.getString("voiceNameF", ""); }
+    public void setVoiceNameF(String name) { sp.edit().putString("voiceNameF", name == null ? "" : name).apply(); }
+    public float voicePitchF() { return sp.getFloat("voicePitchF", 1f); }
+    public void setVoicePitchF(float p) { sp.edit().putFloat("voicePitchF", p).apply(); }
+    public String voiceName(boolean female) { return female ? voiceNameF() : voiceName(); }
+    public float voicePitch(boolean female) { return female ? voicePitchF() : voicePitch(); }
+    public void setVoiceName(boolean female, String n) { if (female) setVoiceNameF(n); else setVoiceName(n); }
+    public void setVoicePitch(boolean female, float p) { if (female) setVoicePitchF(p); else setVoicePitch(p); }
 
     /** Start signal: true = one long beep (default), false = three short beeps. */
     public boolean startBeepLong() { return sp.getBoolean("startBeepLong", true); }

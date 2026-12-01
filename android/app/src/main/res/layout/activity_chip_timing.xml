@@ -175,9 +175,22 @@
                 android:id="@+id/rowVoice"
                 style="@style/ChipRow"
                 android:background="?android:attr/selectableItemBackground">
-                <TextView style="@style/ChipLabel" android:text="@string/voice_label" />
+                <TextView style="@style/ChipLabel" android:text="@string/voice_label_m" />
                 <TextView
                     android:id="@+id/voiceValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/velogrip_green"
+                    android:textSize="16sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/rowVoiceF"
+                style="@style/ChipRow"
+                android:background="?android:attr/selectableItemBackground">
+                <TextView style="@style/ChipLabel" android:text="@string/voice_label_f" />
+                <TextView
+                    android:id="@+id/voiceValueF"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:textColor="@color/velogrip_green"

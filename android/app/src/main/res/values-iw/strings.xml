@@ -694,4 +694,6 @@
     <string name="pitch_normal">רגיל</string>
     <string name="pitch_low">נמוך</string>
     <string name="pitch_lower">נמוך מאוד</string>
+    <string name="voice_label_m">קול לגברים</string>
+    <string name="voice_label_f">קול לנשים</string>
 </resources>

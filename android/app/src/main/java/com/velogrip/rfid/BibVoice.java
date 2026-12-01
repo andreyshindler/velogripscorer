@@ -27,6 +27,7 @@ final class BibVoice {
     private volatile boolean ready;
     private volatile boolean hebrew;
     private volatile String first; // asked for before the engine was up
+    private volatile boolean firstFemale;
     private final AtomicInteger waiting = new AtomicInteger();
     private int seq;
     private final Prefs prefs;
@@ -46,7 +47,7 @@ final class BibVoice {
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build());
             tts.setSpeechRate(1.1f);
-            applyChoice();
+            applyChoice(false);
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                 @Override public void onStart(String id) { }
                 @Override public void onDone(String id) { if (id.startsWith("b")) waiting.decrementAndGet(); }
@@ -55,15 +56,15 @@ final class BibVoice {
             ready = true;
             String f = first;
             first = null;
-            if (f != null) say(f);
+            if (f != null) say(f, firstFemale);
         });
     }
 
     /** The voice and pitch chosen on the Reader screen; re-applied whenever they
      *  change, so a choice made mid-race takes effect on the next number. */
-    private void applyChoice() {
-        String name = prefs.voiceName();
-        float pitch = prefs.voicePitch();
+    private void applyChoice(boolean female) {
+        String name = prefs.voiceName(female);
+        float pitch = prefs.voicePitch(female);
         if (!name.equals(appliedVoice)) {
             appliedVoice = name;
             android.speech.tts.Voice chosen = null;
@@ -96,14 +97,26 @@ final class BibVoice {
     boolean hasHebrew() { return hebrew; }
     boolean isReady() { return ready; }
 
-    /** Read `bib` out loud, after a short gap so it does not talk over the beep. */
-    synchronized void say(String bib) {
+    /** Women and men are each read in their own voice (the start list's gender). */
+    static boolean isFemale(String g) {
+        if (g == null) return false;
+        String s = g.trim().toLowerCase(Locale.ROOT);
+        return s.equals("f") || s.equals("female") || s.equals("w") || s.equals("woman") || s.equals("women")
+                || s.equals("נקבה") || s.equals("אישה") || s.equals("נשים") || s.equals("נ");
+    }
+
+    /** Read `bib` out loud (a man's, or unknown, voice). */
+    void say(String bib) { say(bib, false); }
+
+    /** Read `bib` out loud, after a short gap so it does not talk over the beep,
+     *  in the women's voice when `female`. */
+    synchronized void say(String bib, boolean female) {
         if (bib == null || bib.trim().isEmpty()) return;
-        if (!ready) { first = bib; return; }
+        if (!ready) { first = bib; firstFemale = female; return; }
         try {
             int mode = TextToSpeech.QUEUE_ADD;
             if (waiting.get() >= MAX_WAITING) { mode = TextToSpeech.QUEUE_FLUSH; waiting.set(0); }
-            applyChoice();
+            applyChoice(female);
             int n = ++seq;
             tts.playSilentUtterance(200, mode, "s" + n);
             waiting.incrementAndGet();
@@ -118,10 +131,10 @@ final class BibVoice {
     private static BibVoice shared;
 
     /** A hand-marked rider's number out loud, as a chip read gets it. */
-    static synchronized void speak(Context ctx, Prefs prefs, String bib) {
+    static synchronized void speak(Context ctx, Prefs prefs, String bib, boolean female) {
         if (!prefs.speakBib() || bib == null || bib.trim().isEmpty()) return;
         if (shared == null) shared = new BibVoice(ctx);
-        shared.say(bib);
+        shared.say(bib, female);
     }
 
     void shutdown() {
