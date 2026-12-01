@@ -9,7 +9,7 @@
 const express = require('express');
 const { db, auditLog } = require('../db');
 const { requireAuth } = require('../auth');
-const { computeRaceResults } = require('../race-results');
+const { computeRaceResults, genderLabelG } = require('../race-results');
 const { normalizeSettings, computeLeagueStandings, presetSettings } = require('../league-scoring');
 const { leagueTeamPdf, leagueIndividualPdf } = require('../results-pdf');
 const { isTimeOnlySport } = require('../race-results');
@@ -191,8 +191,30 @@ router.get('/leagues/:id/standings', async (req, res) => {
     }
   }
 
-  res.json({ league: leagueJson(league), races: raceList, individual, teams, meta });
+  res.json({ league: leagueJson(league), races: raceList, individual, teams, meta, roster: leagueRoster(races) });
 });
+
+// Everyone on any of the league's start lists, points or not, by bib — so a
+// team card can list its riders who have not scored yet. Display fields come
+// from the latest race they appear in; `statuses` says how each race went for
+// them (finished / DNF / DNS / not_started / on_course).
+function leagueRoster(races) {
+  const byBib = new Map();
+  for (const race of races) {
+    for (const r of race.results) {
+      const bib = String(r.bib || '').trim();
+      if (!bib) continue;
+      if (!byBib.has(bib)) byBib.set(bib, { bib, statuses: {} });
+      const row = byBib.get(bib);
+      Object.assign(row, {
+        name: r.participant, team: String(r.team || '').trim(),
+        distance: (r.distance || '').trim(), gender: genderLabelG(r.gender), category: (r.category || '').trim(),
+      });
+      row.statuses[race.contest.id] = r.status;
+    }
+  }
+  return [...byBib.values()];
+}
 
 // ---- admin writes ----
 

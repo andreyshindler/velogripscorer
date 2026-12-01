@@ -2925,7 +2925,7 @@ async function viewLeague(id, tab) {
   const body = document.getElementById('lgbody');
   if (tab === 'teams') body.innerHTML = leagueTeamsTable(teams, races);
   else if (tab === 'races') body.innerHTML = leagueRacesTable(races);
-  else body.innerHTML = leagueIndividualTables(individual, races);
+  else body.innerHTML = leagueIndividualTables(withUnscored(individual, data.roster), races);
   wireLeagueLinks(body); // clickable racer / team names -> detail modals
 }
 
@@ -2943,6 +2943,35 @@ function leaguePointCells(row, races) {
   }).join('');
 }
 
+// Riders on a league start list with no points yet: added at the bottom of
+// their category (a category of their own if nobody in it has scored), marked
+// `unscored` so they render greyed with no place.
+function rosterKeyOf(r) { return `${r.distance || ''}|${r.gender || ''}|${r.category || ''}`; }
+function unscoredRiders(individual, roster) {
+  const scored = new Set();
+  for (const g of individual) for (const r of g.rows) scored.add(r.bib);
+  return (roster || []).filter((r) => !scored.has(r.bib));
+}
+function withUnscored(individual, roster) {
+  const groups = individual.map((g) => ({ ...g, rows: g.rows.slice() }));
+  const byKey = new Map(groups.map((g) => [rosterKeyOf(g), g]));
+  const extra = unscoredRiders(individual, roster)
+    .sort((a, b) => String(a.bib).localeCompare(String(b.bib), undefined, { numeric: true }));
+  if (!extra.length) return groups;
+  for (const r of extra) {
+    const key = rosterKeyOf(r);
+    if (!byKey.has(key)) {
+      const g = { distance: r.distance, gender: r.gender, category: r.category, rows: [] };
+      byKey.set(key, g); groups.push(g);
+    }
+    byKey.get(key).rows.push({ bib: r.bib, name: r.name, team: r.team, per_race: {}, counted_ids: [], total: 0, unscored: true });
+  }
+  groups.sort((a, b) => String(a.distance || '').localeCompare(String(b.distance || ''), undefined, { numeric: true })
+    || String(a.gender || '').localeCompare(String(b.gender || ''))
+    || compareCategories(a.category, b.category));
+  return groups;
+}
+
 function leagueIndividualTables(individual, races) {
   if (!individual.length) return `<p class="muted">${t('league_no_scores')}</p>`;
   // ONE shared table with a separator row per category, rather than a table
@@ -2954,11 +2983,17 @@ function leagueIndividualTables(individual, races) {
     const title = [g.distance, g.gender && t(g.gender === 'Female' ? 'female' : 'male'), g.category]
       .filter(Boolean).join(' — ') || t('overall');
     return `<tr class="dist-sep"><td colspan="${cols}">${esc(title)}</td></tr>
-      ${g.rows.map((row, i) => `<tr class="${i < 3 ? 'top' + (i + 1) : ''}">
+      ${g.rows.map((row, i) => (row.unscored
+        ? `<tr style="opacity:.5">
+        <td>–</td><td>${esc(row.bib)}</td>
+        <td>${racerLink(row.bib, row.name || row.bib)}</td><td>${teamLink(row.team)}</td>
+        ${leaguePointCells(row, races)}
+        <td style="font-variant-numeric:tabular-nums">0</td></tr>`
+        : `<tr class="${i < 3 ? 'top' + (i + 1) : ''}">
         <td><strong>${i + 1}</strong></td><td><strong>${esc(row.bib)}</strong></td>
         <td>${racerLink(row.bib, row.name || row.bib)}</td><td>${teamLink(row.team)}</td>
         ${leaguePointCells(row, races)}
-        <td><strong style="font-variant-numeric:tabular-nums">${row.total}</strong></td></tr>`).join('')}`;
+        <td><strong style="font-variant-numeric:tabular-nums">${row.total}</strong></td></tr>`)).join('')}`;
   }).join('');
   return `<div style="overflow-x:auto"><table class="board winners mt"><thead>
       <tr><th>${t('place')}</th><th>${t('bib')}</th><th>${t('participant')}</th><th>${t('team')}</th>
@@ -3099,19 +3134,43 @@ function openTeamModal(team, back) {
     });
   }
   members.sort((a, b) => b.total - a.total);
+  // Then every rider on a league start list for this team who has not scored
+  // yet — the whole team, not only the ones with points.
+  const unscored = unscoredRiders(currentLeague.individual, currentLeague.roster)
+    .filter((r) => r.team === team)
+    .sort((a, b) => String(a.bib).localeCompare(String(b.bib), undefined, { numeric: true }))
+    .map((r) => ({ ...r, per_race: {}, counted_ids: [], total: 0, unscored: true, group: groupLabelOf(r) }));
+  const all = [...members, ...unscored];
+  const statusOf = {};
+  for (const r of currentLeague.roster || []) statusOf[r.bib] = r.statuses || {};
+  const raced = currentLeague.races.filter((r) => r.status === 'finished');
+  // A race's cell: the points (struck through when not counted), else how the
+  // race went — DNF / DNS — else "–" (not on that race's start list).
+  const cell = (m, r) => {
+    const pts = m.per_race[r.contest_id];
+    if (pts !== undefined) {
+      const counted = m.counted_ids.includes(r.contest_id);
+      return `<td style="font-variant-numeric:tabular-nums${counted ? '' : ';opacity:.45;text-decoration:line-through'}">${pts}</td>`;
+    }
+    const st = (statusOf[m.bib] || {})[r.contest_id];
+    return `<td class="muted">${['DNF', 'DNS', 'DSQ'].includes(st) ? st : '–'}</td>`;
+  };
   const teamRow = currentLeague.teams.find((x) => x.team === team);
   const rank = teamRow ? currentLeague.teams.indexOf(teamRow) + 1 : null;
-  const summary = teamRow
-    ? `<p class="muted" style="margin:0 0 10px">${t('league_rank')}: <strong>${rank}</strong> · ${t('league_total')}: <strong>${teamRow.total}</strong></p>`
-    : '';
-  const html = members.length
+  const summary = (teamRow
+    ? `<p class="muted" style="margin:0 0 4px">${t('league_rank')}: <strong>${rank}</strong> · ${t('league_total')}: <strong>${teamRow.total}</strong></p>`
+    : '')
+    + `<p class="muted" style="margin:0 0 10px;font-size:12.5px">${t('league_members_split', { s: members.length, u: unscored.length })}</p>`;
+  const html = all.length
     ? `${summary}<div style="overflow-x:auto"><table class="board mt"><thead>
-        <tr><th>${t('bib')}</th><th>${t('participant')}</th><th>${t('category')}</th><th>${t('league_total')}</th></tr></thead>
-        <tbody>${members.map((m) => `<tr>
-          <td><strong>${esc(m.bib)}</strong></td>
+        <tr><th>${t('bib')}</th><th>${t('participant')}</th><th>${t('category')}</th>
+          ${raced.map((r) => `<th title="${esc(r.title)}">R${r.round}</th>`).join('')}<th>${t('league_total')}</th></tr></thead>
+        <tbody>${all.map((m) => `<tr${m.unscored ? ' style="opacity:.55"' : ''}>
+          <td>${m.unscored ? esc(m.bib) : `<strong>${esc(m.bib)}</strong>`}</td>
           <td>${racerLink(m.bib, m.name || m.bib)}</td>
           <td>${esc(m.group)}</td>
-          <td style="font-variant-numeric:tabular-nums"><strong>${m.total}</strong></td></tr>`).join('')}</tbody></table></div>`
+          ${raced.map((r) => cell(m, r)).join('')}
+          <td style="font-variant-numeric:tabular-nums">${m.unscored ? '—' : `<strong>${m.total}</strong>`}</td></tr>`).join('')}</tbody></table></div>`
     : `<p class="muted">${t('league_no_members')}</p>`;
   // Always offer Back: to the card we came from, or to the standings (close).
   const root = openModal(`👥 ${esc(team)}`, html, back || closeModal);
@@ -3127,7 +3186,15 @@ function openRacerModal(bib, back) {
     const idx = g.rows.findIndex((r) => r.bib === bib);
     if (idx >= 0) { rider = g.rows[idx]; group = g; rank = idx + 1; break; }
   }
+  // On a start list but no points yet: the same card, rank "–", total 0, and
+  // DNF / DNS where a race went that way.
+  const fromRoster = (currentLeague.roster || []).find((r) => r.bib === bib);
+  if (!rider && fromRoster) {
+    rider = { ...fromRoster, per_race: {}, counted_ids: [], total: 0 };
+    group = fromRoster; rank = '–';
+  }
   if (!rider) return;
+  const statuses = (fromRoster && fromRoster.statuses) || {};
   const teamHtml = rider.team ? teamLink(rider.team) : '<span class="muted">—</span>';
   const header = `<p class="muted" style="margin:0 0 10px">
       ${t('bib')} <strong>${esc(rider.bib)}</strong> · ${esc(groupLabelOf(group))} · ${t('team')}: ${teamHtml}<br>
@@ -3140,7 +3207,7 @@ function openRacerModal(bib, back) {
     return `<tr>
       <td><strong>R${r.round}</strong></td>
       <td><a href="#/results/${r.contest_id}">${esc(r.title)}</a></td>
-      <td style="${style}">${has ? pts : '–'}</td></tr>`;
+      <td style="${style}">${has ? pts : (['DNF', 'DNS', 'DSQ'].includes(statuses[r.contest_id]) ? statuses[r.contest_id] : '–')}</td></tr>`;
   }).join('');
   const table = `<div style="overflow-x:auto"><table class="board mt"><thead>
       <tr><th>${t('league_round_col')}</th><th>${t('race_word')}</th><th>${t('league_points')}</th></tr></thead>

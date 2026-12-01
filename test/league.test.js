@@ -509,6 +509,14 @@ test('standings: per-race points, best-N totals, bib identity, teams', async () 
   // Racer count is the roster across all rounds (distinct bibs 1-13, 50, 60 =
   // 15), including the DNF rider — not just the finishers who scored.
   assert.equal(res.body.meta.racer_count, 15, 'counts every assigned racer, deduped across rounds');
+  // The roster has everyone on a start list — the DNF rider (bib 60) too, who
+  // has no points — with how each race went, for the team card.
+  const roster = res.body.roster;
+  assert.equal(roster.length, 15);
+  const dnf = roster.find((r) => r.bib === '60');
+  assert.equal(dnf.name, 'DNF Rider');
+  assert.equal(Object.values(dnf.statuses)[0], 'DNF');
+  assert.ok(!individual.some((g) => g.rows.some((r) => r.bib === '60')), 'no points: not in the standings rows');
   // Each race carries its full time window so the client can label live status.
   assert.ok(raceList.every((r) => r.start_at && r.end_at), 'races expose start_at and end_at');
 
