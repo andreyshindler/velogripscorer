@@ -22,7 +22,8 @@ final class BibVoice {
 
     private static final int MAX_WAITING = 3;
 
-    private final TextToSpeech tts;
+    // Not final: the init callback below refers to it, inside the constructor.
+    private volatile TextToSpeech tts;
     private volatile boolean ready;
     private volatile boolean hebrew;
     private volatile String first; // asked for before the engine was up
