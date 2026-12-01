@@ -1368,9 +1368,11 @@ router.get('/contests/:id/race-results', async (req, res) => {
       .send('﻿' + resultsCsv(results)); // BOM so Excel reads Hebrew as UTF-8
   }
   if (req.query.format === 'pdf') {
-    // Same organizer gating as the CSV export.
-    if (!isOrganizer(contest, req.user)) return res.status(403).json({ error: 'organizer only' });
     const doc = req.query.doc;
+    // This race's team points are public, like the league standings they feed:
+    // anyone who can see the race can download them. The rest stays
+    // organizer-only, as the CSV export does.
+    if (doc !== 'teampoints' && !isOrganizer(contest, req.user)) return res.status(403).json({ error: 'organizer only' });
     try {
       // This race's team points worked out rider by rider, by the league's rules.
       if (doc === 'teampoints') {

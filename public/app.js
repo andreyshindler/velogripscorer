@@ -1250,8 +1250,8 @@ async function renderRaceResults(box, c) {
           ${c.is_organizer ? `<button class="btn small secondary" id="rr-dl-csv">⬇ ${t('export_csv')}</button>
           <button class="btn small secondary" id="rr-dl-taps">⬇ ${t('export_taps')}</button>
           ${c.league_id ? `<button class="btn small secondary" id="rr-dl-individual">⬇ ${t('individual_pdf')}</button>
-          <button class="btn small secondary" id="rr-dl-team">⬇ ${t('team_pdf')}</button>
-          <button class="btn small secondary" id="rr-dl-teampoints" title="${t('team_points_pdf_hint')}">⬇ ${t('team_points_pdf')}</button>` : ''}` : ''}
+          <button class="btn small secondary" id="rr-dl-team">⬇ ${t('team_pdf')}</button>` : ''}` : ''}
+          ${c.league_id ? `<button class="btn small secondary" id="rr-dl-teampoints" title="${t('team_points_pdf_hint')}">⬇ ${t('team_points_pdf')}</button>` : ''}
         </div>
       </div>
       <div style="overflow-x:auto">
@@ -2930,7 +2930,12 @@ async function viewLeague(id, tab) {
 
   const body = document.getElementById('lgbody');
   if (tab === 'teams') body.innerHTML = leagueTeamsTable(teams, races);
-  else if (tab === 'races') body.innerHTML = leagueRacesTable(races);
+  else if (tab === 'races') {
+    body.innerHTML = leagueRacesTable(races);
+    body.querySelectorAll('.lg-tp').forEach((b) => {
+      b.onclick = () => downloadAuthed(`/contests/${b.dataset.id}/race-results?format=pdf&doc=teampoints`, `team-points-${b.dataset.id}.pdf`);
+    });
+  }
   else body.innerHTML = leagueIndividualTables(withUnscored(individual, data.roster), races);
   wireLeagueLinks(body); // clickable racer / team names -> detail modals
 }
@@ -3034,14 +3039,19 @@ function leagueRaceStatus(r) {
 function leagueRacesTable(races) {
   if (!races.length) return `<p class="muted">${t('league_no_races_attached')}</p>`;
   return `<div style="overflow-x:auto"><table class="board mt"><thead>
-    <tr><th>${t('league_round_col')}</th><th>${t('race_word')}</th><th>${t('date_word')}</th><th>${t('status_word')}</th></tr></thead>
+    <tr><th>${t('league_round_col')}</th><th>${t('race_word')}</th><th>${t('date_word')}</th><th>${t('status_word')}</th><th></th></tr></thead>
     <tbody>${races.map((r) => {
       const s = leagueRaceStatus(r);
+      // A finished round's team points: who made up each team's score.
+      const pdf = r.status === 'finished'
+        ? `<button class="btn small secondary lg-tp" data-id="${r.contest_id}" title="${t('team_points_pdf_hint')}">⬇ ${t('team_points_pdf')}</button>`
+        : '';
       return `<tr>
       <td><strong>R${r.round}</strong></td>
       <td><a href="#/results/${r.contest_id}">${esc(r.title)}</a></td>
       <td>${fmtDate(r.start_at)}</td>
-      <td><span class="pill ${s.cls}">${s.label}</span></td></tr>`;
+      <td><span class="pill ${s.cls}">${s.label}</span></td>
+      <td>${pdf}</td></tr>`;
     }).join('')}</tbody></table></div>`;
 }
 

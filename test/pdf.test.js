@@ -99,8 +99,15 @@ test('per-race team points PDF (doc=teampoints) returns a PDF to the organizer',
   assert.match(tp.headers['content-disposition'], new RegExp(`team-points-${contest.id}\\.pdf`));
 });
 
+test('per-race team points PDF is public: anyone who can see the race', async () => {
+  const anon = await request(app).get(`/api/contests/${contest.id}/race-results?format=pdf&doc=teampoints`)
+    .buffer(true).parse((res, cb) => { const b = []; res.on('data', (c) => b.push(c)); res.on('end', () => cb(null, Buffer.concat(b))); });
+  assert.equal(anon.status, 200);
+  assert.ok(isPdf(anon), 'teampoints: a PDF without signing in');
+});
+
 test('per-race standings PDFs are organizer-gated', async () => {
-  for (const doc of ['individual', 'team', 'teampoints']) {
+  for (const doc of ['individual', 'team']) {
     const nobody = await request(app).get(`/api/contests/${contest.id}/race-results?format=pdf&doc=${doc}`).set(auth(other));
     assert.equal(nobody.status, 403, `${doc}: other user forbidden`);
     const anon = await request(app).get(`/api/contests/${contest.id}/race-results?format=pdf&doc=${doc}`);
