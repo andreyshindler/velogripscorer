@@ -250,6 +250,13 @@ function computeRaceResults(contest, { category } = {}) {
     for (const r of results) { delete r._crossings; delete r._startMs; delete r._target; }
   }
 
+  // A finished league round lists the whole league: a rider on another round's
+  // start list but not on this one is DNS here, so every round accounts for
+  // every competitor of the season.
+  if (contest.status === 'finished') {
+    results.push(...leagueNoShows(contest, results).filter((r) => !category || r.category === category));
+  }
+
   // Fastest time first (Webscorer default); more laps beats fewer for lap
   // races; DNS/DNF/DSQ and non-finishers sink to the bottom.
   // Running races are ranked on elapsed time ALONE: they are scored on one
@@ -320,6 +327,35 @@ function computeRaceResults(contest, { category } = {}) {
   });
 
   return results;
+}
+
+/**
+ * League riders missing from this race's start list, as DNS rows. They come
+ * from the start lists of the other races in the same league(s), by bib, the
+ * latest race's details winning. Nothing is stored: removing a rider from the
+ * season's lists removes them here too. Rows carry league_no_show so the
+ * results editor can tell they have no start-list entry of their own here.
+ */
+function leagueNoShows(contest, results) {
+  const leagueIds = db.prepare('SELECT league_id FROM league_races WHERE contest_id = ?')
+    .all(contest.id).map((r) => r.league_id);
+  if (!leagueIds.length) return [];
+  const here = new Set(results.map((r) => String(r.bib || '').trim()).filter(Boolean));
+  const rows = db.prepare(
+    `SELECT a.* FROM tag_assignments a JOIN contests c ON c.id = a.contest_id
+      WHERE a.contest_id != ? AND TRIM(a.bib) != ''
+        AND a.contest_id IN (SELECT contest_id FROM league_races
+                              WHERE league_id IN (${leagueIds.map(() => '?').join(',')}))
+      ORDER BY c.start_at, a.contest_id`
+  ).all(contest.id, ...leagueIds);
+  const byBib = new Map();
+  for (const a of rows) byBib.set(a.bib.trim(), a); // latest race wins
+  return [...byBib.entries()].filter(([bib]) => !here.has(bib)).map(([bib, a]) => ({
+    epc: a.epc, epcs: [a.epc], bib, participant: a.participant, category: a.category,
+    distance: a.distance || '', team: a.team || '', gender: a.gender || '',
+    wave: null, wave_started_at: null, wave_gun_offset_ms: 0,
+    racer_status: 'DNS', splits: {}, status: 'DNS', laps: 0, league_no_show: true,
+  }));
 }
 
 function formatElapsed(ms) {

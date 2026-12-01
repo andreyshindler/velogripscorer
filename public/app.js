@@ -1271,8 +1271,10 @@ async function renderRaceResults(box, c) {
   if (teamBtn) teamBtn.onclick = () => downloadAuthed(`/contests/${c.id}/race-results?format=pdf&doc=team`, `team-${c.id}.pdf`);
 
   const editKey = (r) => r.bib || ('epc:' + r.epc);
+  // A league rider shown DNS because they were not on this race's start list
+  // has no entry here to edit — add them to the start list to change that.
   const editCell = (r) => (canEdit
-    ? `<td><button class="btn small secondary rr-edit" data-key="${esc(editKey(r))}">✎ ${t('edit_result')}</button></td>` : '');
+    ? r.league_no_show ? '<td></td>' : `<td><button class="btn small secondary rr-edit" data-key="${esc(editKey(r))}">✎ ${t('edit_result')}</button></td>` : '');
   let currentResults = data.results;
 
   const draw = (results) => {

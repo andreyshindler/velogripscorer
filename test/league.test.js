@@ -501,6 +501,37 @@ test('league "updated" is when results last went up, not the last round on the c
   assert.ok(at >= before && at <= Date.now() + 2000, `updated_at ${(await meta()).updated_at} is when results went up`);
 });
 
+test('a finished league round lists the whole league: riders not on its start list are DNS', async () => {
+  const lg = (await request(app).post('/api/leagues').set(auth(admin)).send({ name: 'Whole field' })).body.league;
+  const mk = async (title, start) => (await request(app).post('/api/contests').set(auth(admin)).send({
+    title, kind: 'race', sport: 'Running', start_at: start, end_at: new Date(Date.parse(start) + 3600_000).toISOString(),
+  })).body;
+  const r1 = await mk('Round one', '2026-11-13T07:00:00.000Z');
+  const r2 = await mk('Round two', '2027-01-13T07:00:00.000Z');
+  await request(app).post(`/api/contests/${r1.id}/tags/bulk`).set(auth(admin))
+    .send({ racers: [{ bib: '1', participant: 'Was there', team: 'T' }] });
+  // Round two's list has the whole season, round one only had bib 1.
+  await request(app).post(`/api/contests/${r2.id}/tags/bulk`).set(auth(admin)).send({ racers: [
+    { bib: '1', participant: 'Was there', team: 'T' },
+    { bib: '2', participant: 'Joined later', team: 'T', category: 'F', distance: '5K', gender: 'F' },
+  ] });
+  for (const c of [r1, r2]) await request(app).post(`/api/leagues/${lg.id}/races`).set(auth(admin)).send({ contest_id: c.id });
+  const rr = async (id) => (await request(app).get(`/api/contests/${id}/race-results`)).body.results;
+
+  assert.equal((await rr(r1.id)).length, 1, 'an unfinished round shows only its own list');
+  await request(app).patch(`/api/contests/${r1.id}/status`).set(auth(admin)).send({ status: 'finished' });
+  const res = await rr(r1.id);
+  const later = res.find((r) => r.bib === '2');
+  assert.ok(later, 'the league rider missing from round one is listed');
+  assert.equal(later.status, 'DNS');
+  assert.equal(later.participant, 'Joined later');
+  assert.equal(later.team, 'T');
+  assert.equal(later.league_no_show, true);
+  assert.equal(res.filter((r) => r.bib === '1').length, 1, 'no duplicate for a rider who was on the list');
+  // Round two is not finished: it is not padded.
+  assert.equal((await rr(r2.id)).length, 2);
+});
+
 test('standings: per-race points, best-N totals, bib identity, teams', async () => {
   const res = await request(app).get(`/api/leagues/${league.id}/standings`);
   assert.equal(res.status, 200);
