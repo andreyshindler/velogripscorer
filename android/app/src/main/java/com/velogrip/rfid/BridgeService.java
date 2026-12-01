@@ -83,6 +83,8 @@ public class BridgeService extends Service {
      *  they take the reader's single client slot from the race and it answers
      *  the race with "Connection reset". */
     static volatile boolean active;
+    /** Reads each timed rider's bib out loud (null when switched off). */
+    private volatile BibVoice voice;
     private final AtomicBoolean readerConnected = new AtomicBoolean(false);
     // Whether the last server sync attempt succeeded — drives the on-screen
     // "offline / N buffered" indicator. Starts true (optimistic).
@@ -167,6 +169,7 @@ public class BridgeService extends Service {
         active = true;
         startForeground(NOTIFICATION_ID, buildNotification(getString(R.string.notif_starting)));
         LoudBeep.boost(this); // rider beeps at full volume while timing runs
+        if (prefs.speakBib()) voice = new BibVoice(this); // bib numbers read out loud
 
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "velogrip:bridge");
@@ -198,6 +201,7 @@ public class BridgeService extends Service {
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         if (tone != null) { tone.release(); tone = null; }
         LoudBeep.restore(this); // the tablet's own alarm volume back
+        if (voice != null) { voice.shutdown(); voice = null; }
         readerConnected.set(false);
         broadcastStatus(getString(R.string.log_stopped));
         stopForeground(true);
@@ -609,7 +613,15 @@ public class BridgeService extends Service {
             // by the gate cannot keep the beeper going.
             String racerKey = epcRacer.get(read.epc);
             if (racerKey == null) racerKey = "e:" + read.epc; // no roster: key by chip
-            if (crossing && (prefs.recordLaps() || beepedRacers.add(racerKey))) beep();
+            if (crossing && (prefs.recordLaps() || beepedRacers.add(racerKey))) {
+                beep();
+                // ...and then the number, out loud (racers without a bib are only beeped).
+                // The switch is read here, so turning it on or off mid-race takes effect.
+                if (racerKey.startsWith("b:") && prefs.speakBib()) {
+                    if (voice == null) voice = new BibVoice(this);
+                    voice.say(racerKey.substring(2));
+                }
+            }
             Intent status = statusIntent(null);
             status.putExtra(EXTRA_LAST_EPC, read.epc
                     + (read.rssi != null ? String.format(Locale.US, " (%.0f dBm)", read.rssi) : ""));

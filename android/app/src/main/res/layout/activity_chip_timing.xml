@@ -223,6 +223,16 @@
                     android:textColor="@color/text_muted"
                     android:textSize="16sp" />
             </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/rowSpeakBib"
+                style="@style/ChipRow"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_home_row"
+                android:paddingHorizontal="14dp">
+                <TextView style="@style/ChipLabel" android:text="@string/speak_bib" />
+                <Switch android:id="@+id/swSpeakBib" style="@style/RacerSwitch" />
+            </LinearLayout>
             <LinearLayout
                 style="@style/ChipRow"
                 android:layout_marginTop="6dp"

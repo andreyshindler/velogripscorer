@@ -147,6 +147,9 @@ public final class Prefs {
 
     public boolean beepOnRead() { return sp.getBoolean("beepOnRead", true); }
     public void setBeepOnRead(boolean on) { sp.edit().putBoolean("beepOnRead", on).apply(); }
+    /** Read the bib number out loud after the beep when the reader times a rider. */
+    public boolean speakBib() { return sp.getBoolean("speakBib", true); }
+    public void setSpeakBib(boolean on) { sp.edit().putBoolean("speakBib", on).apply(); }
 
     /** Start signal: true = one long beep (default), false = three short beeps. */
     public boolean startBeepLong() { return sp.getBoolean("startBeepLong", true); }
