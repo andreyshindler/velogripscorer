@@ -8,9 +8,26 @@
 // this script's own URL so it works at any mount point.
 const BASE = new URL('.', document.currentScript.src).pathname.replace(/\/$/, '');
 
+// The sign-in is kept per site path. Production (/veloscorer) and staging
+// (/veloscorer-staging) share one domain, so one browser storage: under a
+// shared key each picked up the other's sign-in, which the other database
+// knows as someone else — signed in as the admin on one, "admin only" on the
+// other. A sign-in from before this change ('token') is only taken over once
+// the server confirms it is the same person (verifySession below).
+const TOKEN_KEY = `token@${BASE || '/'}`;
+const USER_KEY = `user@${BASE || '/'}`;
+const storedSession = (() => {
+  try {
+    const own = localStorage.getItem(TOKEN_KEY);
+    if (own) return { token: own, user: JSON.parse(localStorage.getItem(USER_KEY) || 'null'), legacy: false };
+    const old = localStorage.getItem('token');
+    if (old) return { token: old, user: JSON.parse(localStorage.getItem('user') || 'null'), legacy: true };
+  } catch { /* storage unavailable or corrupt: signed out */ }
+  return { token: null, user: null, legacy: false };
+})();
 const state = {
-  token: localStorage.getItem('token') || null,
-  user: JSON.parse(localStorage.getItem('user') || 'null'),
+  token: storedSession.token,
+  user: storedSession.user,
   sse: null,
 };
 
@@ -135,14 +152,35 @@ function toast(msg, isError) {
 function setSession(token, user) {
   state.token = token;
   state.user = user;
-  if (token) {
-    localStorage.setItem('token', token);
-    localStorage.setItem('user', JSON.stringify(user));
-  } else {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-  }
+  try {
+    if (token) {
+      localStorage.setItem(TOKEN_KEY, token);
+      localStorage.setItem(USER_KEY, JSON.stringify(user));
+    } else {
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(USER_KEY);
+    }
+  } catch { /* private mode: the session lasts for this page only */ }
   renderChrome();
+}
+
+// On load, ask the server who the stored sign-in belongs to. A sign-in this
+// site's database does not know, or knows as somebody else (one made on the
+// other site of the same domain), is dropped instead of shown as signed in.
+async function verifySession() {
+  if (!state.token) return;
+  try {
+    const res = await fetch(`${BASE}/api/users/me`, { headers: { Authorization: `Bearer ${state.token}` } });
+    if (res.status === 401 || res.status === 403) { setSession(null, null); route(); return; }
+    if (!res.ok) return; // server unreachable: keep the session for now
+    const me = await res.json();
+    const cached = state.user;
+    const same = cached && cached.id === me.id && String(cached.email || '').toLowerCase() === String(me.email || '').toLowerCase();
+    if (!same) { setSession(null, null); route(); return; }
+    const changed = cached.role !== me.role || storedSession.legacy;
+    setSession(state.token, { ...cached, ...me }); // adopts an old-style sign-in under this site's key
+    if (changed) route();
+  } catch { /* offline: keep it */ }
 }
 
 function avatar(url, name) {
@@ -3723,6 +3761,7 @@ if (rr) {
 setLang(LANG);
 renderChrome();
 route();
+verifySession();
 // Keep the nav's live ● in sync from any page (the Live tab drives its own
 // refresh while open; this covers everywhere else).
 refreshLiveDot();
