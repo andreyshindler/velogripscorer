@@ -3012,7 +3012,7 @@ function leagueTeamsTable(teams, races) {
       <td><strong>${i + 1}</strong></td><td>${teamLink(row.team)}</td>
       ${leaguePointCells(row, races)}
       <td><strong style="font-variant-numeric:tabular-nums">${row.total}</strong></td></tr>`).join('')}</tbody></table></div>
-    <p class="muted" style="font-size:12.5px">${t('league_dropped_note')}</p>`;
+    <p class="muted" style="font-size:12.5px">${t('league_dropped_note_team')}</p>`;
 }
 
 // A league race's live status: finished, active (now within the event window),
