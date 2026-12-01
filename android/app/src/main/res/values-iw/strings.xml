@@ -686,4 +686,12 @@
     <string name="reader_refused_reader_initiated">הקורא מוגדר להתחבר בעצמו למחשב אחר (LLRP ביוזמת הקורא), והחיבור הזה תופס אותו. צריך לבטל את זה בהגדרות של הקורא עצמו, או להפעיל אותו מחדש.</string>
     <string name="speak_bib">הקראת המספר בקול</string>
     <string name="speak_bib_no_hebrew">אין בטאבלט קול בעברית, אז המספרים יוקראו בשפת המכשיר. אפשר להתקין עברית בהגדרות ← המרת טקסט לדיבור.</string>
+    <string name="voice_label">קול</string>
+    <string name="voice_default">ברירת מחדל</string>
+    <string name="voice_needs_internet">(צריך אינטרנט)</string>
+    <string name="voice_pitch">גובה הקול</string>
+    <string name="voice_pitch_next">גובה הקול…</string>
+    <string name="pitch_normal">רגיל</string>
+    <string name="pitch_low">נמוך</string>
+    <string name="pitch_lower">נמוך מאוד</string>
 </resources>

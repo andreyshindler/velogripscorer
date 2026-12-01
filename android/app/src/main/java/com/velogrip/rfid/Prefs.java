@@ -150,6 +150,12 @@ public final class Prefs {
     /** Read the bib number out loud after the beep when the reader times a rider. */
     public boolean speakBib() { return sp.getBoolean("speakBib", true); }
     public void setSpeakBib(boolean on) { sp.edit().putBoolean("speakBib", on).apply(); }
+    /** The text-to-speech voice for bib numbers ("" = the engine's default Hebrew voice). */
+    public String voiceName() { return sp.getString("voiceName", ""); }
+    public void setVoiceName(String name) { sp.edit().putString("voiceName", name == null ? "" : name).apply(); }
+    /** Voice pitch: 1 normal, lower sounds deeper. */
+    public float voicePitch() { return sp.getFloat("voicePitch", 1f); }
+    public void setVoicePitch(float p) { sp.edit().putFloat("voicePitch", p).apply(); }
 
     /** Start signal: true = one long beep (default), false = three short beeps. */
     public boolean startBeepLong() { return sp.getBoolean("startBeepLong", true); }

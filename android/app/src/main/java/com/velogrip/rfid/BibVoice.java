@@ -29,8 +29,12 @@ final class BibVoice {
     private volatile String first; // asked for before the engine was up
     private final AtomicInteger waiting = new AtomicInteger();
     private int seq;
+    private final Prefs prefs;
+    private String appliedVoice = null; // what the engine is set to, so a change is picked up
+    private float appliedPitch = -1f;
 
     BibVoice(Context ctx) {
+        prefs = new Prefs(ctx.getApplicationContext());
         tts = new TextToSpeech(ctx.getApplicationContext(), status -> {
             if (status != TextToSpeech.SUCCESS) return;
             int r = tts.setLanguage(new Locale("iw", "IL"));
@@ -42,6 +46,7 @@ final class BibVoice {
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build());
             tts.setSpeechRate(1.1f);
+            applyChoice();
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                 @Override public void onStart(String id) { }
                 @Override public void onDone(String id) { if (id.startsWith("b")) waiting.decrementAndGet(); }
@@ -52,6 +57,39 @@ final class BibVoice {
             first = null;
             if (f != null) say(f);
         });
+    }
+
+    /** The voice and pitch chosen on the Reader screen; re-applied whenever they
+     *  change, so a choice made mid-race takes effect on the next number. */
+    private void applyChoice() {
+        String name = prefs.voiceName();
+        float pitch = prefs.voicePitch();
+        if (!name.equals(appliedVoice)) {
+            appliedVoice = name;
+            android.speech.tts.Voice chosen = null;
+            if (!name.isEmpty()) {
+                try {
+                    for (android.speech.tts.Voice v : tts.getVoices()) if (name.equals(v.getName())) chosen = v;
+                } catch (RuntimeException ignored) { }
+            }
+            if (chosen != null) tts.setVoice(chosen);
+            else if (hebrew) tts.setLanguage(new Locale("iw", "IL")); // the engine's default Hebrew voice
+        }
+        if (pitch != appliedPitch) { appliedPitch = pitch; tts.setPitch(pitch); }
+    }
+
+    /** The Hebrew voices the tablet has (empty until the engine is up). */
+    java.util.List<android.speech.tts.Voice> hebrewVoices() {
+        java.util.List<android.speech.tts.Voice> out = new java.util.ArrayList<>();
+        if (!ready) return out;
+        try {
+            for (android.speech.tts.Voice v : tts.getVoices()) {
+                String lang = v.getLocale().getLanguage();
+                if ("iw".equals(lang) || "he".equals(lang)) out.add(v);
+            }
+        } catch (RuntimeException ignored) { }
+        out.sort((a, b) -> a.getName().compareTo(b.getName()));
+        return out;
     }
 
     /** Whether the tablet has a Hebrew voice (known once the engine is up). */
@@ -65,6 +103,7 @@ final class BibVoice {
         try {
             int mode = TextToSpeech.QUEUE_ADD;
             if (waiting.get() >= MAX_WAITING) { mode = TextToSpeech.QUEUE_FLUSH; waiting.set(0); }
+            applyChoice();
             int n = ++seq;
             tts.playSilentUtterance(200, mode, "s" + n);
             waiting.incrementAndGet();
