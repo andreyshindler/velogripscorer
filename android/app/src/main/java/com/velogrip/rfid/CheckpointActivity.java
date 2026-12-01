@@ -442,6 +442,7 @@ public class CheckpointActivity extends BaseActivity {
         // Stamp in server time now, so the split is right even if the clock shifts.
         store.recordPassing(r.epc, prefs.toServerTime(System.currentTimeMillis()));
         LoudBeep.beep(this, prefs); // a tapped rider beeps like a chip read
+        BibVoice.speak(this, prefs, r.bib); // ...and has their number read out
         int n = cur + 1;
         taps.put(r.bib, n);
         recent.setText(getString(R.string.recorded_bib, r.bib, r.name == null ? "" : r.name));

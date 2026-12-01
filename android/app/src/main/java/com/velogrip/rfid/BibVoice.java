@@ -74,6 +74,17 @@ final class BibVoice {
         }
     }
 
+    // One voice for the screens (a rider marked by hand or tapped at a
+    // checkpoint); the reader's service keeps its own. Lives with the app.
+    private static BibVoice shared;
+
+    /** A hand-marked rider's number out loud, as a chip read gets it. */
+    static synchronized void speak(Context ctx, Prefs prefs, String bib) {
+        if (!prefs.speakBib() || bib == null || bib.trim().isEmpty()) return;
+        if (shared == null) shared = new BibVoice(ctx);
+        shared.say(bib);
+    }
+
     void shutdown() {
         try { tts.stop(); tts.shutdown(); } catch (RuntimeException ignored) { }
     }
