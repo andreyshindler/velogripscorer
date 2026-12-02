@@ -475,6 +475,29 @@ test('results imported from a sheet become finishes, statuses and a final race',
   assert.equal(bad.status, 400);
 });
 
+// The taps log's "time of day" was printed in UTC: a crossing at 08:43 in
+// Israel came out as 06:43.
+test('taps log: time of day is the race\'s local (Israel) time, not UTC', async () => {
+  const request = require('supertest');
+  process.env.OPEN_REGISTRATION = '1';
+  const { app } = require('../server/index');
+  const reg = await request(app).post('/api/auth/register')
+    .send({ email: `tod-${Date.now()}@test.co`, password: 'password123', name: 'TOD' });
+  const auth = { Authorization: `Bearer ${reg.body.token}` };
+  const c = (await request(app).post('/api/contests').set(auth).send({
+    title: 'Morning race', kind: 'race', sport: 'Running',
+    start_at: '2026-12-02T06:00:00.000Z', end_at: '2026-12-02T10:00:00.000Z',
+  })).body;
+  await request(app).post(`/api/contests/${c.id}/tags/bulk`).set(auth)
+    .send({ racers: [{ bib: '11', participant: 'Early Rider', wave: 'w1' }] });
+  const w = (await request(app).get(`/api/contests/${c.id}/waves`).set(auth)).body.waves[0];
+  await request(app).post(`/api/contests/${c.id}/waves/${w.id}/start`).set(auth).send({ at: '2026-12-02T06:31:00.000Z' });
+  await request(app).post(`/api/contests/${c.id}/manual-read`).set(auth).send({ bib: '11', at: '2026-12-02T06:43:28.000Z' });
+  const csv = (await request(app).get(`/api/contests/${c.id}/taps`).set(auth)).text;
+  assert.match(csv, /08:43:28\.0/, 'Israel winter time (UTC+2)');
+  assert.doesNotMatch(csv, /06:43:28/);
+});
+
 // ---------------------------------------------------------------------------
 // Category places are per DISTANCE + category, and the PDF knows about laps.
 // ---------------------------------------------------------------------------

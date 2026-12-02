@@ -1519,11 +1519,17 @@ function resultsCsv(results) {
 }
 
 // HH:MM:SS.t time-of-day from an ISO timestamp (device clock as stored).
+// The race's local clock: what the timer's watch said at the line. This was
+// UTC, two hours (three in summer) behind an Israeli race — a crossing at
+// 08:43 came out as 06:43. RACE_TZ overrides it for a race run elsewhere.
+const RACE_TZ = process.env.RACE_TZ || 'Asia/Jerusalem';
+const todFormat = new Intl.DateTimeFormat('en-GB', {
+  timeZone: RACE_TZ, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+});
 function timeOfDay(iso) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  const p = (n, w = 2) => String(n).padStart(w, '0');
-  return `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}.${Math.floor(d.getUTCMilliseconds() / 100)}`;
+  return `${todFormat.format(d)}.${Math.floor(d.getUTCMilliseconds() / 100)}`;
 }
 
 // Taps log: one row per counted crossing (start-suppression + lap-gap applied),
