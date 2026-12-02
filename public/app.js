@@ -3073,24 +3073,29 @@ function leagueRaceStatus(r) {
   const end = r.end_at ? new Date(r.end_at).getTime() : start;
   if (now >= start && now <= end) return { cls: 'live', label: t('league_race_active') };
   if (now < start) return { cls: 'tag', label: t('league_race_scheduled') };
-  return { cls: 'awaiting', label: t('league_race_awaiting') };
+  return { cls: 'awaiting', label: t('league_race_awaiting'), short: t('league_race_awaiting_short') };
 }
 
 function leagueRacesTable(races) {
   if (!races.length) return `<p class="muted">${t('league_no_races_attached')}</p>`;
   return `<div style="overflow-x:auto"><table class="board mt"><thead>
-    <tr><th>${t('league_round_col')}</th><th>${t('race_word')}</th><th>${t('date_word')}</th><th>${t('status_word')}</th><th></th></tr></thead>
+    <tr><th>${t('league_round_col')}</th><th>${t('race_word')}</th><th>${t('date_word')}</th><th>${t('status_word')}</th>
+      <th><span class="wide-only">${t('team_points_col')}</span><span class="narrow-only">${t('team_points_col_short')}</span></th></tr></thead>
     <tbody>${races.map((r) => {
       const s = leagueRaceStatus(r);
-      // A finished round's team points: who made up each team's score.
+      // A finished round's team points: who made up each team's score. A small
+      // one-line button — the column head says what it is — so on a phone it
+      // does not stretch every row of the table.
       const pdf = r.status === 'finished'
-        ? `<button class="btn small secondary lg-tp" data-id="${r.contest_id}" title="${t('team_points_pdf_hint')}">⬇ ${t('team_points_pdf')}</button>`
+        ? `<button class="lg-tp-btn lg-tp" data-id="${r.contest_id}" title="${t('team_points_pdf_hint')}" aria-label="${t('team_points_pdf')}">⬇ PDF</button>`
         : '';
+      const d = new Date(r.start_at);
+      const shortDate = Number.isNaN(d.getTime()) ? '' : `${d.getDate()}.${d.getMonth() + 1}.${String(d.getFullYear()).slice(2)}`;
       return `<tr>
       <td><strong>R${r.round}</strong></td>
       <td><a href="#/results/${r.contest_id}">${esc(r.title)}</a></td>
-      <td>${fmtDate(r.start_at)}</td>
-      <td><span class="pill ${s.cls}">${s.label}</span></td>
+      <td><span class="wide-only">${fmtDate(r.start_at)}</span><span class="narrow-only" style="white-space:nowrap">${shortDate}</span></td>
+      <td><span class="pill ${s.cls}">${s.short ? `<span class="wide-only">${s.label}</span><span class="narrow-only">${s.short}</span>` : s.label}</span></td>
       <td>${pdf}</td></tr>`;
     }).join('')}</tbody></table></div>`;
 }
