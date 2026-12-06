@@ -17,6 +17,11 @@ on:
       - 'android/**'
       - '.github/workflows/android.yml'
   workflow_dispatch:
+    inputs:
+      force_install:
+        description: 'Install on the tablet even if a race looks live'
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -92,6 +97,7 @@ jobs:
       TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
       TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
       TABLET: ${{ vars.TABLET_ADB }}
+      FORCE_INSTALL: ${{ inputs.force_install }}
     steps:
       - name: Fetch the APK just built
         uses: actions/download-artifact@v4
@@ -134,7 +140,8 @@ jobs:
           # hand mark) was recorded in the last 15 minutes. The app keeps that
           # time in its prefs (lastCrossingAt); the debug build lets run-as
           # read them. Prefs that can't be read at all: hold, to be safe.
-          if timeout 20 adb -s "$TABLET" shell dumpsys activity services "$PKG" 2>/dev/null \
+          # A manual run with "force_install" skips the check (the operator asked).
+          if [ "$FORCE_INSTALL" != "true" ] && timeout 20 adb -s "$TABLET" shell dumpsys activity services "$PKG" 2>/dev/null \
                | grep 'ServiceRecord' | grep -F " ${PKG}/" | grep -q 'BridgeService'; then
             PREFS="$(timeout 20 adb -s "$TABLET" shell run-as "$PKG" cat shared_prefs/bridge.xml 2>/dev/null || true)"
             if ! echo "$PREFS" | grep -q '<map'; then
