@@ -707,6 +707,10 @@
     <string name="winner_body_dist">In %1$s: number %2$s, %3$s!</string>
     <string name="winner_bravo">Well done!</string>
     <string name="announce_winner">Call out the winner by name</string>
+    <string name="all_in_title">🏁 All riders are in</string>
+    <string name="all_in_close_q">Close the race? The reader stops and the results become final.</string>
+    <string name="all_in_close_yes">Close race</string>
+    <string name="all_in_close_no">Not now</string>
     <string name="announce_on_course">Call out riders still on course</string>
     <string name="on_course_every_label">Call riders on course every</string>
     <string name="on_course_every_value">%1$d min</string>
