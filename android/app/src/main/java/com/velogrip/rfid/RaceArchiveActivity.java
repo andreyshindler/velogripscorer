@@ -69,7 +69,7 @@ public class RaceArchiveActivity extends BaseActivity {
         }
         TextView counts = new TextView(this);
         counts.setText(getString(R.string.archive_counts,
-                distinct.size(), store.waves().size(), passings));
+                distinct.size(), (int) store.waves().stream().filter(w -> !w.name.isEmpty()).count(), passings));
         counts.setTextSize(14);
         counts.setPadding(0, 4, 0, 12);
         box.addView(counts);
