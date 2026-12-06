@@ -68,7 +68,10 @@ public class RaceSetupActivity extends BaseActivity {
 
         // Start type
         RaceStore store = new RaceStore(this);
-        waveCount = store.waves().size();
+        // Named waves only: a mass gun is kept as a wave with no name (""),
+        // which is not a wave of the start list.
+        waveCount = 0;
+        for (RaceStore.Wave w : store.waves()) if (!w.name.isEmpty()) waveCount++;
         store.close();
         mass = findViewById(R.id.typeMass);
         wave = findViewById(R.id.typeWave);
