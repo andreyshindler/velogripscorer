@@ -94,8 +94,26 @@ public final class RaceStore extends SQLiteOpenHelper {
         }
     }
 
+    private final Context app;
+
     public RaceStore(Context ctx) {
         super(ctx, "race.db", null, 11);
+        app = ctx.getApplicationContext();
+    }
+
+    private static volatile long crossingMarkedAt;
+
+    /** When a crossing was last recorded on this tablet (a chip read or a hand
+     *  mark), in the app's prefs. The build pipeline reads it over adb before
+     *  installing a new version: a race is live only if riders are crossing,
+     *  not merely because the reader service is up. Written at most every 10 s. */
+    private void markCrossing() {
+        long now = System.currentTimeMillis();
+        if (now - crossingMarkedAt < 10_000) return;
+        crossingMarkedAt = now;
+        try {
+            app.getSharedPreferences("bridge", Context.MODE_PRIVATE).edit().putLong("lastCrossingAt", now).apply();
+        } catch (RuntimeException ignored) { }
     }
 
     @Override
@@ -194,6 +212,7 @@ public final class RaceStore extends SQLiteOpenHelper {
         if (read.antenna != null) values.put("antenna", read.antenna);
         values.put("read_at", read.readAtMs);
         getWritableDatabase().insert("passings", null, values);
+        markCrossing();
     }
 
     public List<Passing> pendingUpload(int limit) {
@@ -222,6 +241,7 @@ public final class RaceStore extends SQLiteOpenHelper {
         values.put("read_at", atMs);
         values.put("manual", 1);
         getWritableDatabase().insert("passings", null, values);
+        markCrossing();
     }
 
     public List<Passing> passingsForEpc(String epc) {

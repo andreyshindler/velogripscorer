@@ -128,12 +128,32 @@ jobs:
           fi
 
           # Never mid-race: installing restarts the app, which stops the
-          # reader. Timing running = the app's BridgeService is up.
+          # reader. The reader service is up whenever the timing screen was
+          # opened, race or not, so that alone doesn't hold the install: a
+          # race is live when the service is up AND a crossing (chip read or
+          # hand mark) was recorded in the last 15 minutes. The app keeps that
+          # time in its prefs (lastCrossingAt); the debug build lets run-as
+          # read them. Prefs that can't be read at all: hold, to be safe.
           if timeout 20 adb -s "$TABLET" shell dumpsys activity services "$PKG" 2>/dev/null \
                | grep 'ServiceRecord' | grep -F " ${PKG}/" | grep -q 'BridgeService'; then
-            tg "⏸ ${APP} (${SHORT}) לא הותקן: תזמון רץ בטאבלט. הקובץ נשלח למעלה, התקן אחרי המרוץ."
-            adb disconnect "$TABLET" > /dev/null 2>&1 || true
-            exit 0
+            PREFS="$(timeout 20 adb -s "$TABLET" shell run-as "$PKG" cat shared_prefs/bridge.xml 2>/dev/null || true)"
+            if ! echo "$PREFS" | grep -q '<map'; then
+              tg "⏸ ${APP} (${SHORT}) לא הותקן: התזמון פתוח בטאבלט ולא ניתן לבדוק אם יש מרוץ. עצור תזמון בהתראה ובקש התקנה שוב."
+              adb disconnect "$TABLET" > /dev/null 2>&1 || true
+              exit 0
+            fi
+            LAST="$(echo "$PREFS" | sed -n 's/.*name="lastCrossingAt" value="\([0-9]*\)".*/\1/p' | head -1)"
+            TNOW="$(timeout 20 adb -s "$TABLET" shell date +%s 2>/dev/null | tr -d '\r' || true)"
+            [ -n "$TNOW" ] || TNOW="$(date +%s)"
+            if [ -n "$LAST" ]; then
+              AGO=$(( (TNOW * 1000 - LAST) / 60000 ))
+              if [ "$AGO" -lt 15 ]; then
+                tg "⏸ ${APP} (${SHORT}) לא הותקן: מרוץ חי, נרשמה חציה לפני ${AGO} דק'. הקובץ נשלח למעלה, התקן אחרי המרוץ."
+                adb disconnect "$TABLET" > /dev/null 2>&1 || true
+                exit 0
+              fi
+            fi
+            echo "reader service up but no crossing in 15 min: installing"
           fi
 
           # -r replaces the app and keeps its data (races, start lists, settings).
