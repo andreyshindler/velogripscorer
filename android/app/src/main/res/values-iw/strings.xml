@@ -696,4 +696,13 @@
     <string name="pitch_lower">נמוך מאוד</string>
     <string name="voice_label_m">קול לגברים</string>
     <string name="voice_label_f">קול לנשים</string>
+    <string name="winner_call">המנצח: %1$s, %2$s</string>
+    <string name="winner_call_f">המנצחת: %1$s, %2$s</string>
+    <string name="winner_call_dist">המנצח ב%1$s: %2$s, %3$s</string>
+    <string name="winner_call_dist_f">המנצחת ב%1$s: %2$s, %3$s</string>
+    <string name="winner_then">ואחריו:</string>
+    <string name="announce_winner">הכרזת המנצח בשמו</string>
+    <string name="will_finish_short">−%1$d · יסיים ב-%2$d/%3$d</string>
+    <string name="laps_short">−%1$d הקפה</string>
+    <string name="leader_closed_short">המוביל סיים: %1$d שעל המסלול יסיימו עם פחות הקפות</string>
 </resources>

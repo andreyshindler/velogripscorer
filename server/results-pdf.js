@@ -213,7 +213,9 @@ function raceSectionRows(rowsIn, timeOnly) {
     prev = r; prevPlace = place;
     return {
       place, bib: r.bib, name: r.participant, team: r.team, category: r.category,
-      gender: r.gender, laps: r.laps, time: r.elapsed, behind: sectionGap(r, leader, timeOnly),
+      gender: r.gender, time: r.elapsed, behind: sectionGap(r, leader, timeOnly),
+      // finished short under the leader rule: "2/3", so the sheet says so too
+      laps: r.laps_down ? `${r.laps}/${r.lap_target}` : r.laps,
     };
   });
 }

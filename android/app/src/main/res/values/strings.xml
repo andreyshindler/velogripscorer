@@ -696,4 +696,13 @@
     <string name="pitch_lower">Deeper</string>
     <string name="voice_label_m">Men’s voice</string>
     <string name="voice_label_f">Women’s voice</string>
+    <string name="winner_call">The winner: %1$s, %2$s</string>
+    <string name="winner_call_f">The winner: %1$s, %2$s</string>
+    <string name="winner_call_dist">The winner of %1$s: %2$s, %3$s</string>
+    <string name="winner_call_dist_f">The winner of %1$s: %2$s, %3$s</string>
+    <string name="winner_then">Then:</string>
+    <string name="announce_winner">Call out the winner by name</string>
+    <string name="will_finish_short">−%1$d · ends on %2$d/%3$d</string>
+    <string name="laps_short">−%1$d lap</string>
+    <string name="leader_closed_short">Leader in: %1$d still out will finish short</string>
 </resources>

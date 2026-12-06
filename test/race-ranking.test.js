@@ -543,6 +543,47 @@ test('category places are counted within each distance, not across the race', ()
   assert.equal(by['4'].category_rank, 2, 'Sport 43-45 runner-up, not 4th');
 });
 
+// XCO leader rule: each distance is closed by its own leader, and a rider the
+// leader's finish caught on their last lap is marked as finishing short.
+test('leader rule: each distance closes on its own leader; riders caught short are marked', () => {
+  const contestId = db.prepare(
+    `INSERT INTO contests (organizer_id, title, description, category, tags, visibility,
+       start_at, end_at, kind, sport, status, suppress_secs, min_lap_gap_secs, record_laps,
+       leader_ends_race, lap_targets)
+     VALUES (?,?,'','other','[]','public',?,?, 'race', 'MTB — Cross-country (XCO)', 'active', 10, 30, 1, 1, ?)`
+  ).run(organizerId, 'Elite and Sport', iso(-60), iso(3600), JSON.stringify({ Elite: 3, Sport: 2 })).lastInsertRowid;
+  const readerId = db.prepare('INSERT INTO readers (contest_id, name, token, location) VALUES (?,?,?,?)')
+    .run(contestId, 'Timing app', `tok_ldr_${contestId}`, '').lastInsertRowid;
+  const waveId = db.prepare('INSERT INTO waves (contest_id, name, started_at) VALUES (?,?,?)')
+    .run(contestId, 'wave1', new Date(gun).toISOString()).lastInsertRowid;
+  const rider = (epc, bib, distance, laps) => {
+    db.prepare(`INSERT INTO tag_assignments (contest_id, epc, bib, participant, wave_id, category, distance)
+                VALUES (?,?,?,?,?,?,?)`).run(contestId, epc, bib, `Rider ${bib}`, waveId, 'A', distance);
+    for (const at of laps) {
+      db.prepare('INSERT INTO tag_reads (reader_id, contest_id, epc, read_at) VALUES (?,?,?,?)')
+        .run(readerId, contestId, epc, iso(at));
+    }
+  };
+  // Sport (2 laps): S1 wins at 200 s - before any Elite rider has finished.
+  rider('AAA1', '1', 'Sport', [100, 200]);
+  // Elite (3 laps): E1 wins at 300 s; E2 does two laps by 280 and is on lap 3.
+  rider('AAA2', '2', 'Elite', [100, 200, 300]);
+  rider('AAA3', '3', 'Elite', [140, 280, 420]);
+  // E3 is slow: one lap by 250, then crosses again at 330 (after E1's finish).
+  rider('AAA4', '4', 'Elite', [250, 330, 500]);
+
+  const by = Object.fromEntries(computeRaceResults(db.prepare('SELECT * FROM contests WHERE id = ?').get(contestId))
+    .map((r) => [r.bib, r]));
+  // The Sport winner at 200 s did NOT end the Elite race: E2 finishes all 3.
+  assert.equal(by['3'].laps, 3, 'Elite closes on the Elite leader, not the Sport one');
+  assert.equal(by['3'].laps_down, undefined);
+  // E3 crossed at 330, after the Elite leader's finish at 300: done, one lap short.
+  assert.equal(by['4'].laps, 2);
+  assert.equal(by['4'].laps_down, 1, 'caught by the leader on the last lap');
+  assert.equal(by['4'].lap_target, 3);
+  assert.equal(by['2'].laps_down, undefined, 'the leader rode the full distance');
+});
+
 // The PDF is what gets handed out, and it rendered a rider a whole lap down as
 // a small "+time" gap - on a one-lap running field that never came up, on a
 // multi-lap MTB field it is simply wrong.

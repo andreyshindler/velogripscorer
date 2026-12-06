@@ -1340,7 +1340,7 @@ async function renderRaceResults(box, c) {
           <td>${r.category_rank ?? ''}</td>
           <td>${esc(r.distance || '')}</td>
           <td>${esc(r.wave || '')}</td>
-          <td>${r.laps}</td>
+          <td>${lapsCell(r)}</td>
           <td style="font-variant-numeric:tabular-nums"><strong>${r.elapsed}</strong></td>
           <td style="font-variant-numeric:tabular-nums" class="muted">${esc(r.behind || '')}</td>
           ${editCell(r)}
@@ -1785,6 +1785,16 @@ function sharedPlaces(rows) {
   return out;
 }
 
+// A rider the leader rule finished short of the full distance (the leader's
+// finish closed the lap they were on): "2/3", so it reads at a glance that
+// they rode fewer laps. From laps_down / lap_target in server/race-results.js.
+function lapsDownChip(r) {
+  return r.laps_down ? ` <span class="pill laps-down" title="${t('laps_down_hint', { n: r.laps_down })}">${r.laps}/${r.lap_target}</span>` : '';
+}
+function lapsCell(r) {
+  return r.laps_down ? `${r.laps}/${r.lap_target} <span class="pill laps-down">−${r.laps_down}</span>` : `${r.laps || ''}`;
+}
+
 function gapToLeader(r, leader, isFirst) {
   if (isFirst) return '–';
   if (!leader) return '';
@@ -1830,7 +1840,7 @@ function liveRaceView(results, id, dist, cat, gender, raceDone, checkpoints) {
   const finishedHtml = finished.map((r, i) => {
     const diff = gapToLeader(r, leader, i === 0);
     return `<tr><td><strong>${r.rank}</strong></td><td>${esc(r.bib || '')}</td><td>${nameCell(r)}</td>
-      <td style="font-variant-numeric:tabular-nums"><strong>${r.elapsed}</strong></td>
+      <td style="font-variant-numeric:tabular-nums"><strong>${r.elapsed}</strong>${lapsDownChip(r)}</td>
       <td class="muted" style="font-variant-numeric:tabular-nums">${diff}</td>${cpCells(r)}</tr>`;
   }).join('') || `<tr><td colspan="${5 + cps.length}" class="muted">${t('no_results_yet')}</td></tr>`;
   const pillList = (label, rows) => rows.length
@@ -1951,7 +1961,7 @@ function filteredResultsTable(results, id, dist, cat, gender) {
     return `<tr>
       <td><strong>${place}</strong></td><td>${esc(r.bib || '')}</td><td>${nameCell(r)}</td>
       <td>${esc(r.category || '')}</td><td>${genderShort(r.gender)}</td>
-      <td style="font-variant-numeric:tabular-nums"><strong>${r.elapsed}</strong></td>
+      <td style="font-variant-numeric:tabular-nums"><strong>${r.elapsed}</strong>${lapsDownChip(r)}</td>
       <td class="muted" style="font-variant-numeric:tabular-nums">${diff}</td></tr>`;
   }).join('');
   const othersHtml = others.map((r) => `<tr>
@@ -2083,7 +2093,7 @@ function fullResultsTable(results, editable, checkpoints) {
     const finRows = finished.map((r, i) => `<tr class="${places[i] <= OVERALL_PODIUM ? 'top' + places[i] : ''}">
       <td>${placeCell(places[i])}</td><td><strong>${esc(r.bib || '')}</strong></td>
       <td>${nameWithTeam(r)}</td>
-      <td>${esc(r.category || '')}</td><td>${r.category_rank ?? ''}</td><td>${r.laps}</td>
+      <td>${esc(r.category || '')}</td><td>${r.category_rank ?? ''}</td><td>${lapsCell(r)}</td>
       <td style="font-variant-numeric:tabular-nums"><strong>${r.elapsed}</strong></td>
       <td class="muted" style="font-variant-numeric:tabular-nums">${behindOf(r, i)}</td>${cpCells(r)}${eCell(r)}</tr>`).join('');
     const otherRows = others.map((r) => `<tr>

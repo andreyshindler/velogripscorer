@@ -223,14 +223,22 @@ function computeRaceResults(contest, { category } = {}) {
   // the first crossing that reaches the target OR falls at/after the cutoff —
   // their current lap — and any crossing after that is ignored.
   if (leaderRule) {
-    let cutoff = Infinity;
+    // Each distance is closed by its OWN leader. One cutoff for the whole race
+    // let the winner of a 3-lap Sport field end a 4-lap Elite race a lap
+    // early. RaceEngine.compute on the tablet keys it the same way.
+    const distKey = (r) => String(r.distance || '').trim();
+    const cutoffs = new Map();
     for (const r of results) {
       if (r.status === 'finished' && r._target && r._crossings.length >= r._target) {
-        cutoff = Math.min(cutoff, r._crossings[r._target - 1]);
+        const at = r._crossings[r._target - 1];
+        const k = distKey(r);
+        if (!cutoffs.has(k) || at < cutoffs.get(k)) cutoffs.set(k, at);
       }
     }
-    if (Number.isFinite(cutoff)) {
-      for (const r of results) {
+    for (const r of results) {
+      const cutoff = cutoffs.get(distKey(r));
+      if (cutoff === undefined) continue;
+      {
         if (r.status !== 'finished' || !r._crossings) continue;
         let idx = -1;
         for (let i = 0; i < r._crossings.length; i++) {
@@ -245,6 +253,12 @@ function computeRaceResults(contest, { category } = {}) {
         r.elapsed = formatElapsed(last - r._startMs);
         r.lap_splits = kept.map((t) => formatElapsed(t - r._startMs));
         r.lap_ms = kept.map((t) => t - r._startMs);
+        // Finished on the crossing the leader's finish closed, short of the
+        // full distance: how many laps short, for the "2/3 · -1 lap" mark.
+        if (r._target && r.laps < r._target && last >= cutoff) {
+          r.lap_target = r._target;
+          r.laps_down = r._target - r.laps;
+        }
       }
     }
     for (const r of results) { delete r._crossings; delete r._startMs; delete r._target; }

@@ -150,6 +150,9 @@ public final class Prefs {
     /** Read the bib number out loud after the beep when the reader times a rider. */
     public boolean speakBib() { return sp.getBoolean("speakBib", true); }
     public void setSpeakBib(boolean on) { sp.edit().putBoolean("speakBib", on).apply(); }
+    /** Call out each distance's winner by name when they finish. */
+    public boolean announceWinner() { return sp.getBoolean("announceWinner", true); }
+    public void setAnnounceWinner(boolean on) { sp.edit().putBoolean("announceWinner", on).apply(); }
     /** The text-to-speech voice for bib numbers ("" = the engine's default Hebrew voice). */
     public String voiceName() { return sp.getString("voiceName", ""); }
     public void setVoiceName(String name) { sp.edit().putString("voiceName", name == null ? "" : name).apply(); }

@@ -116,6 +116,11 @@ public class ChipTimingActivity extends BaseActivity {
         beepVolume.setProgress(prefs.beepVolume());
         setupBeepSound();
         setupSpeakBib();
+        final android.widget.Switch winnerSw = findViewById(R.id.swAnnounceWinner);
+        if (winnerSw != null) {
+            winnerSw.setChecked(prefs.announceWinner());
+            winnerSw.setOnCheckedChangeListener((b, on) -> prefs.setAnnounceWinner(on));
+        }
         setupVoice();
         beepVolumeLabel.setText(prefs.beepVolume() + "%");
         beepVolume.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {

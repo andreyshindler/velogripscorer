@@ -126,7 +126,17 @@ public class BridgeService extends Service {
      * "done" by the cap test below, and every read from their chip went on
      * being stored, uploaded and redrawn.
      */
-    private long leaderDoneAt = 0;
+    /** Leader rule (XCO), per distance: when that distance's leader finished.
+     *  Each distance is closed by its own leader (RaceEngine keys it the same). */
+    private final java.util.Map<String, Long> leaderDoneAt = new java.util.concurrent.ConcurrentHashMap<>();
+    /** Distances whose winner has been called out (or was in before this run). */
+    private final java.util.Set<String> winnerCalled = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    private static String distKey(String distance) { return distance == null ? "" : distance.trim(); }
+    private long leaderDoneFor(String epc) {
+        Long at = leaderDoneAt.get(distKey(epcDistance.get(epc)));
+        return at == null ? 0 : at;
+    }
     /** The edit stamp the lap tally was last valid for; see handleReads. */
     private long lastCrossingEdit = 0;
     private final java.util.Set<String> beepedRacers = new java.util.HashSet<>(); // reader thread only
@@ -455,7 +465,7 @@ public class BridgeService extends Service {
         boolean started = raceHasGun();
         // No gun anywhere means setup or a restart: forget what we have stored,
         // so a re-gunned race records its crossings from scratch.
-        if (!started) { beepedRacers.clear(); crossingsByEpc.clear(); leaderDoneAt = 0; }
+        if (!started) { beepedRacers.clear(); crossingsByEpc.clear(); leaderDoneAt.clear(); winnerCalled.clear(); }
         // A screen changed the recorded crossings — a time corrected, two
         // swapped, an entry cancelled, a finish tapped in by hand. The tally
         // below is held in memory and knows none of that, so it would go on
@@ -469,7 +479,7 @@ public class BridgeService extends Service {
         if (edited != lastCrossingEdit) {
             lastCrossingEdit = edited;
             crossingsByEpc.clear();
-            leaderDoneAt = 0;   // re-arms from the seeded tally if it still holds
+            leaderDoneAt.clear();   // re-arms from the seeded tally if it still holds
         }
         // The operator closed the course from Race control: the race is over and
         // no chip is timing any more. Read fresh each batch so closing (or
@@ -540,6 +550,7 @@ public class BridgeService extends Service {
             // race. A read from it is a tag lying near the mat, not timing —
             // see below, where it is dropped outright rather than left unstored.
             boolean retired = false;
+            boolean calledWinner = false; // this crossing was announced as the winner
             Crossings cr = null;
             if (crossing) {
                 cr = crossingsFor(read.epc, crossingFrom, gapMs);
@@ -551,8 +562,11 @@ public class BridgeService extends Service {
                     // finished — picked up here as well as on the crossing
                     // itself, because an app restarted mid-race seeds the tally
                     // from the store and never sees that crossing happen.
-                    if (leaderDoneAt == 0 && prefs.leaderEndsRaceActive()) leaderDoneAt = cr.last;
-                } else if (leaderDoneAt > 0 && cr.count > 0 && cr.last >= leaderDoneAt) {
+                    if (prefs.leaderEndsRaceActive()) leaderDoneAt.putIfAbsent(distKey(epcDistance.get(read.epc)), cr.last);
+                    // A chip already at its full distance was a finisher before
+                    // this run of the service: its distance has had its winner.
+                    winnerCalled.add(distKey(epcDistance.get(read.epc)));
+                } else if (leaderDoneFor(read.epc) > 0 && cr.count > 0 && cr.last >= leaderDoneFor(read.epc)) {
                     // The leader rule has ended the race and this chip has
                     // already given the crossing that closed the lap it was on.
                     // The engine scores nothing after that one, so recording it
@@ -600,9 +614,13 @@ public class BridgeService extends Service {
                         // race for the whole field (XCO). Noted at the crossing
                         // that did it, so the rule arms on the leader's own
                         // finish rather than on their next stray read.
-                        if (leaderDoneAt == 0 && prefs.leaderEndsRaceActive()
-                                && cr.count >= crossingCap(epcDistance.get(read.epc))) {
-                            leaderDoneAt = cr.last;
+                        if (cr.count >= crossingCap(epcDistance.get(read.epc))) {
+                            if (prefs.leaderEndsRaceActive()) {
+                                leaderDoneAt.putIfAbsent(distKey(epcDistance.get(read.epc)), cr.last);
+                            }
+                            // The full distance, just now: the first to do it in
+                            // this distance is its winner, called out by name.
+                            calledWinner = maybeCallWinner(read.epc);
                         }
                     }
                 }
@@ -619,7 +637,7 @@ public class BridgeService extends Service {
                 beep();
                 // ...and then the number, out loud (racers without a bib are only beeped).
                 // The switch is read here, so turning it on or off mid-race takes effect.
-                if (racerKey.startsWith("b:") && prefs.speakBib()) {
+                if (!calledWinner && racerKey.startsWith("b:") && prefs.speakBib()) {
                     if (voice == null) voice = new BibVoice(this);
                     voice.say(racerKey.substring(2), epcFemale.contains(read.epc));
                 }
@@ -664,6 +682,41 @@ public class BridgeService extends Service {
      *  race-wide lap count, or — when the race is not scored on laps at all —
      *  exactly one, the finish. An unknown lap count in a lap race is left
      *  uncapped rather than guessed at. Mirrors CheckpointActivity.maxTaps. */
+    /**
+     * Call out the winner of a distance by name: "המנצח: 11, יריב גרינשפן".
+     * Only the first rider to finish the full distance, checked against the
+     * scored results (so a restart mid-race cannot crown the runner-up), and
+     * once per distance. Returns whether this crossing was announced.
+     */
+    private boolean maybeCallWinner(String epc) {
+        String dk = distKey(epcDistance.get(epc));
+        if (winnerCalled.contains(dk) || !prefs.announceWinner()) return false;
+        try {
+            RaceEngine.Result winner = null;
+            java.util.Set<String> distances = new java.util.HashSet<>();
+            for (RaceEngine.Result r : RaceResults.compute(store, prefs, false)) {
+                distances.add(distKey(r.distance));
+                if (!"finished".equals(r.status) || !dk.equals(distKey(r.distance))) continue;
+                if (r.lapTarget > 0 && r.laps < r.lapTarget) continue; // not the full distance
+                if (winner == null || r.elapsedMs < winner.elapsedMs) winner = r;
+            }
+            if (winner == null) return false;
+            winnerCalled.add(dk);
+            String key = epcRacer.get(epc);
+            if (key == null || !key.equals("b:" + winner.bib)) return false; // someone else was first
+            boolean female = BibVoice.isFemale(winner.gender);
+            String name = winner.name == null ? "" : winner.name.trim();
+            String text = distances.size() > 1 && !dk.isEmpty()
+                    ? getString(female ? R.string.winner_call_dist_f : R.string.winner_call_dist, dk, winner.bib, name)
+                    : getString(female ? R.string.winner_call_f : R.string.winner_call, winner.bib, name);
+            if (voice == null) voice = new BibVoice(this);
+            voice.announce(text, female);
+            return true;
+        } catch (RuntimeException e) {
+            return false; // never let the announcement get in the way of timing
+        }
+    }
+
     private int crossingCap(String distance) {
         Integer laps = lapCaps.get(distance == null ? "" : distance);
         if (laps != null && laps > 0) return laps;

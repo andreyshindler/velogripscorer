@@ -29,6 +29,9 @@ final class BibVoice {
     private volatile String first; // asked for before the engine was up
     private volatile boolean firstFemale;
     private final AtomicInteger waiting = new AtomicInteger();
+    /** An announcement (the winner) is being spoken: numbers wait for it. */
+    private volatile boolean announcing;
+    private final java.util.ArrayDeque<String> held = new java.util.ArrayDeque<>();
     private int seq;
     private final Prefs prefs;
     private String appliedVoice = null; // what the engine is set to, so a change is picked up
@@ -50,10 +53,14 @@ final class BibVoice {
             applyChoice(false);
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                 @Override public void onStart(String id) { }
-                @Override public void onDone(String id) { if (id.startsWith("b")) waiting.decrementAndGet(); }
-                @Override public void onError(String id) { if (id.startsWith("b")) waiting.decrementAndGet(); }
+                @Override public void onDone(String id) { finished(id); }
+                @Override public void onError(String id) { finished(id); }
             });
             ready = true;
+            afterWord = ctx.getApplicationContext().getString(R.string.winner_then);
+            String a = pendingAnnouncement;
+            pendingAnnouncement = null;
+            if (a != null) { applyChoice(pendingAnnouncementFemale); tts.speak(a, TextToSpeech.QUEUE_FLUSH, null, "w" + (++seq)); return; }
             String f = first;
             first = null;
             if (f != null) say(f, firstFemale);
@@ -97,6 +104,52 @@ final class BibVoice {
     boolean hasHebrew() { return hebrew; }
     boolean isReady() { return ready; }
 
+    private void finished(String id) {
+        if (id.startsWith("b")) waiting.decrementAndGet();
+        if (id.startsWith("w")) afterAnnouncement();
+    }
+
+    /**
+     * Say something that must not be talked over — the winner: whatever was
+     * queued is dropped and it is said at once. Numbers that cross while it is
+     * being said only beep; they are held and read together right after it,
+     * the newest three, as one quick line: "ואחריו: 80, 66".
+     */
+    synchronized void announce(String text, boolean female) {
+        if (text == null || text.trim().isEmpty()) return;
+        if (!ready) { first = null; } // the announcement supersedes a number waiting for the engine
+        try {
+            announcing = true;
+            announcedAt = System.currentTimeMillis();
+            held.clear();
+            waiting.set(0);
+            if (!ready) { pendingAnnouncement = text; pendingAnnouncementFemale = female; return; }
+            applyChoice(female);
+            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "w" + (++seq));
+        } catch (RuntimeException e) {
+            announcing = false;
+        }
+    }
+    private volatile long announcedAt;
+    private volatile String pendingAnnouncement;
+    private volatile boolean pendingAnnouncementFemale;
+
+    private synchronized void afterAnnouncement() {
+        announcing = false;
+        if (held.isEmpty()) return;
+        StringBuilder sb = new StringBuilder();
+        for (String b : held) { if (sb.length() > 0) sb.append(", "); sb.append(b); }
+        held.clear();
+        try {
+            applyChoice(false);
+            String line = afterWord + " " + sb;
+            waiting.incrementAndGet();
+            tts.speak(line, TextToSpeech.QUEUE_ADD, null, "b" + (++seq));
+        } catch (RuntimeException ignored) { }
+    }
+    /** "ואחריו": set from the app's strings by the service. */
+    private String afterWord = "ואחריו:";
+
     /** Women and men are each read in their own voice (the start list's gender). */
     static boolean isFemale(String g) {
         if (g == null) return false;
@@ -112,6 +165,14 @@ final class BibVoice {
      *  in the women's voice when `female`. */
     synchronized void say(String bib, boolean female) {
         if (bib == null || bib.trim().isEmpty()) return;
+        // An announcement the engine never reported done must not hold the
+        // numbers for the rest of the race.
+        if (announcing && System.currentTimeMillis() - announcedAt > 10_000) announcing = false;
+        if (announcing) { // the winner is being called: wait, newest three
+            held.addLast(bib.trim());
+            while (held.size() > 3) held.removeFirst();
+            return;
+        }
         if (!ready) { first = bib; firstFemale = female; return; }
         try {
             int mode = TextToSpeech.QUEUE_ADD;

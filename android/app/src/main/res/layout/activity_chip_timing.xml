@@ -172,6 +172,13 @@
             </LinearLayout>
 
             <LinearLayout
+                android:id="@+id/rowAnnounceWinner"
+                style="@style/ChipRow">
+                <TextView style="@style/ChipLabel" android:text="@string/announce_winner" />
+                <Switch android:id="@+id/swAnnounceWinner" style="@style/RacerSwitch" />
+            </LinearLayout>
+
+            <LinearLayout
                 android:id="@+id/rowVoice"
                 style="@style/ChipRow"
                 android:background="?android:attr/selectableItemBackground">

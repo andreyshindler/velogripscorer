@@ -39,6 +39,15 @@ public final class RaceEngine {
          *  mat and one who never turned up are otherwise both just "on course
          *  with 0 laps". False for a declared status or a wave not yet gunned. */
         public boolean seenSinceGun;
+        /** Laps for this racer's distance (0 = no target). */
+        public int lapTarget;
+        /** Leader rule (XCO): the leader of this racer's distance has finished. */
+        public boolean leaderDone;
+        /** Laps short of the full distance under the leader rule: a finisher
+         *  the leader's finish caught on their last lap, or — still on course
+         *  once the leader is in — what they will be short when they next cross
+         *  (that crossing finishes them). 0 = the full distance. */
+        public int lapsDown;
 
         Result(String bib, String name, String category, String wave, String distance, String gender,
                String status, int laps, long elapsedMs) {
@@ -118,10 +127,13 @@ public final class RaceEngine {
             group.add(racer);
         }
 
-        // Leader cutoff = the earliest wall-clock time any racer completes their
-        // target laps (first finisher ends it for the whole field). MAX_VALUE =
-        // nobody has finished the full distance yet, so the rule stays inert.
-        long cutoff = Long.MAX_VALUE;
+        // Leader cutoff per distance = the earliest wall-clock time any racer of
+        // that distance completes its target laps. Each distance is closed by
+        // its own leader: one race-wide cutoff let a 2-lap Sport winner end a
+        // 3-lap Elite race a lap early. Absent = nobody in that distance has
+        // finished yet, so the rule stays inert for it. server/race-results.js
+        // keys it the same way.
+        Map<String, Long> cutoffs = new HashMap<>();
         if (leaderEndsRace) {
             for (List<RaceStore.Racer> group : groups.values()) {
                 RaceStore.Racer racer = group.get(0);
@@ -132,7 +144,12 @@ public final class RaceEngine {
                 if (target == Integer.MAX_VALUE) continue;
                 List<Read> cr = buildCrossings(collectRaw(group, readsByEpc), gun, suppressMs, lapGapMs,
                         target, lateStartOf(group));
-                if (cr.size() >= target) cutoff = Math.min(cutoff, cr.get(target - 1).at);
+                if (cr.size() >= target) {
+                    String dk = distKey(racer.distance);
+                    long at = cr.get(target - 1).at;
+                    Long prevCut = cutoffs.get(dk);
+                    if (prevCut == null || at < prevCut) cutoffs.put(dk, at);
+                }
             }
         }
 
@@ -160,6 +177,8 @@ public final class RaceEngine {
             for (Read rd : raw) { if (rd.at >= gun) { seenSinceGun = true; break; } }
             int target = resolveTarget(recordLaps, lapTargets, raceLaps, racer.distance);
             List<Read> crossings = buildCrossings(raw, gun, suppressMs, lapGapMs, target, lateStartOf(group));
+            Long cutoffOf = cutoffs.get(distKey(racer.distance));
+            long cutoff = cutoffOf == null ? Long.MAX_VALUE : cutoffOf;
 
             // Leader rule: finish on the first crossing that reaches the target
             // OR falls at/after the cutoff (the current lap); drop the rest.
@@ -206,6 +225,15 @@ public final class RaceEngine {
             res.lapElapsed = splits;
             res.lapPassingId = ids;
             res.seenSinceGun = seenSinceGun;
+            res.lapTarget = unlimited ? 0 : target;
+            res.leaderDone = leaderEndsRace && cutoffOf != null && !unlimited;
+            if (res.leaderDone) {
+                if ("finished".equals(res.status) && cutByLeader && res.laps < target) {
+                    res.lapsDown = target - res.laps;
+                } else if ("on_course".equals(res.status)) {
+                    res.lapsDown = Math.max(0, target - (res.laps + 1)); // the next crossing ends it
+                }
+            }
             results.add(res);
         }
 
@@ -237,6 +265,8 @@ public final class RaceEngine {
         }
         return results;
     }
+
+    private static String distKey(String distance) { return distance == null ? "" : distance.trim(); }
 
     /** Organizer-declared status (DNS/DNF/DSQ) on any chip of a merged racer. */
     private static String declaredStatus(List<RaceStore.Racer> group) {

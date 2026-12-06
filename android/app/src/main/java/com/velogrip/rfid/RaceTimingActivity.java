@@ -78,6 +78,10 @@ public class RaceTimingActivity extends BaseActivity {
     private final java.util.LinkedHashSet<String> dnsReturns = new java.util.LinkedHashSet<>();
     private final java.util.Set<String> dnsReturnsSettled = new java.util.HashSet<>();
     private TextView dnsReturnBanner;
+    /** The winner of each distance, and (leader rule) how many will finish short. */
+    private TextView raceEndBanner;
+    /** Leader rule: racers still out who will finish short, and by how many laps. */
+    private final java.util.Map<String, Integer> shortByBib = new java.util.HashMap<>();
 
     // ---- start gate: who has been read since the gun, while the roll call decides ----
     private TextView startGateStrip;
@@ -171,6 +175,7 @@ public class RaceTimingActivity extends BaseActivity {
         pager.setOnPage(p -> { page = p; updateHint(); });
         resultsBox = findViewById(R.id.resultsBox);
         dnsReturnBanner = findViewById(R.id.dnsReturnBanner);
+        raceEndBanner = findViewById(R.id.raceEndBanner);
         startGateStrip = findViewById(R.id.startGateStrip);
         startGateStrip.setOnClickListener(v -> showGateMissing());
         android.graphics.drawable.Drawable gateIcon = getDrawable(R.drawable.ic_ctrl_flag);
@@ -629,13 +634,16 @@ public class RaceTimingActivity extends BaseActivity {
         java.util.Set<String> rollCallDnsBibs = new java.util.HashSet<>();
         // Laps completed so far per bib, for the "On lap X/Y" tiles.
         java.util.Map<String, Integer> lapsByBib = new java.util.HashMap<>();
+        java.util.Map<String, Integer> shortNow = new java.util.HashMap<>();
         int finishedCount = 0, outCount = 0; // out = DNS/DNF/DSQ, never going to finish
         for (RaceEngine.Result r : results) {
             if ("finished".equals(r.status)) { finishedBibs.add(bibKey(r.bib, "")); finishedCount++; }
             else if ("DNS".equals(r.status) || "DNF".equals(r.status) || "DSQ".equals(r.status)) {
                 outCount++;
                 if ("DNS".equals(r.status) && !r.bib.isEmpty()) rollCallDnsBibs.add(bibKey(r.bib, ""));
-            } else if ("on_course".equals(r.status) && r.laps > 0 && !r.bib.isEmpty()) {
+            }
+            if ("on_course".equals(r.status) && r.lapsDown > 0 && !r.bib.isEmpty()) shortNow.put(r.bib, r.lapsDown);
+            if ("on_course".equals(r.status) && r.laps > 0 && !r.bib.isEmpty()) {
                 lapsByBib.put(r.bib, r.laps);
             }
         }
@@ -653,6 +661,9 @@ public class RaceTimingActivity extends BaseActivity {
         rollCallDns.addAll(dnsNow);
         dnsReturns.removeAll(dnsNow); // marked DNS again: nothing left to ask
         updateDnsReturnBanner(results);
+        shortByBib.clear();
+        shortByBib.putAll(shortNow);
+        updateRaceEndBanner(results);
 
         // Finish counter: finished so far / racers still expected to finish
         // (start list minus DNS — incl. roll-call no-shows — minus DNF/DSQ).
@@ -1092,12 +1103,19 @@ public class RaceTimingActivity extends BaseActivity {
                 final boolean started = waveStartedFor(r);
                 // Gunned but not read since: the roll call will call them DNS.
                 final boolean notSeen = started && !waiting && gateNotSeen.contains(r.bib);
+                // Leader rule: their distance's leader is in, so their next
+                // crossing finishes them — this many laps short.
+                Integer shortBy = shortByBib.get(r.bib);
+                boolean willBeShort = started && !waiting && !notSeen && shortBy != null && shortBy > 0;
                 int bg = !started || notSeen ? 0xFF9AA0A6
-                        : waiting ? 0xFFEDE023 : (multiLap ? lapColor(currentLap) : 0xFF8DC63F);
+                        : waiting ? 0xFFEDE023
+                        : willBeShort ? 0xFFFFC46B
+                        : (multiLap ? lapColor(currentLap) : 0xFF8DC63F);
                 tile.setBackground(roundedTile(bg));
                 String status = !started ? getString(R.string.not_started_wave)
                         : notSeen ? getString(R.string.not_seen_yet)
                         : waiting ? getString(R.string.time_pending)
+                        : willBeShort ? getString(R.string.will_finish_short, shortBy, currentLap, target)
                         : multiLap ? getString(R.string.on_lap, currentLap, target)
                         : getString(R.string.tap_to_finish);
                 boolean tagWave = multiWave && r.wave != null && !r.wave.isEmpty();
@@ -1252,6 +1270,9 @@ public class RaceTimingActivity extends BaseActivity {
             } else {
                 final RaceEngine.Result r = row.result;
                 CharSequence label = row.lap > 0 ? r.name + " (" + row.lap + ")" : r.name;
+                if (r.lapsDown > 0 && "finished".equals(r.status) && (row.lap == 0 || row.lap == r.laps)) {
+                    label = label + " · " + getString(R.string.laps_short, r.lapsDown); // the leader closed their race
+                }
                 if (showDist) label = withDistance(label.toString(), r.distance);
                 View rv;
                 final long pid = row.passingId;
@@ -1360,6 +1381,42 @@ public class RaceTimingActivity extends BaseActivity {
     }
 
     /** Show the oldest unanswered return, or nothing. */
+    /**
+     * Gold strip: each distance's winner ("🏆 11 · Yariv · 1:12:28"), and, once
+     * the leader rule has closed a distance, how many racers still out will
+     * finish short. Gone until someone has finished the full distance.
+     */
+    private void updateRaceEndBanner(List<RaceEngine.Result> results) {
+        if (raceEndBanner == null) return;
+        java.util.LinkedHashMap<String, RaceEngine.Result> winners = new java.util.LinkedHashMap<>();
+        java.util.Map<String, Integer> shortCount = new java.util.HashMap<>();
+        for (RaceEngine.Result r : results) {
+            String d = r.distance == null ? "" : r.distance.trim();
+            if ("finished".equals(r.status) && (r.lapTarget == 0 || r.laps >= r.lapTarget)) {
+                RaceEngine.Result w = winners.get(d);
+                if (w == null || r.elapsedMs < w.elapsedMs) winners.put(d, r);
+            }
+            if ("on_course".equals(r.status) && r.lapsDown > 0) shortCount.merge(d, 1, Integer::sum);
+        }
+        if (winners.isEmpty()) { raceEndBanner.setVisibility(View.GONE); return; }
+        boolean many = winners.size() > 1;
+        StringBuilder sb = new StringBuilder();
+        int decimals = prefs.timingDecimals();
+        for (java.util.Map.Entry<String, RaceEngine.Result> e : winners.entrySet()) {
+            RaceEngine.Result w = e.getValue();
+            if (sb.length() > 0) sb.append('\n');
+            sb.append("🏆 ");
+            if (many && !e.getKey().isEmpty()) sb.append(e.getKey()).append(" · ");
+            sb.append(w.bib);
+            if (w.name != null && !w.name.trim().isEmpty()) sb.append(" ").append(w.name.trim());
+            sb.append(" · ").append(RaceEngine.formatElapsed(w.elapsedMs, decimals));
+            Integer n = shortCount.get(e.getKey());
+            if (n != null && n > 0) sb.append('\n').append(getString(R.string.leader_closed_short, n));
+        }
+        raceEndBanner.setText(sb.toString());
+        raceEndBanner.setVisibility(View.VISIBLE);
+    }
+
     private void updateDnsReturnBanner(List<RaceEngine.Result> results) {
         if (dnsReturnBanner == null) return;
         java.util.Iterator<String> it = dnsReturns.iterator();
