@@ -114,6 +114,16 @@
     </style>
 
     <!-- Labels stay one line so every bottom-bar cell is the same height. -->
+    <!-- Bottom-bar icon: a line icon on a softly tinted rounded tile. -->
+    <style name="NavIcon">
+        <item name="android:layout_width">36dp</item>
+        <item name="android:layout_height">36dp</item>
+        <item name="android:layout_marginBottom">3dp</item>
+        <item name="android:padding">7dp</item>
+        <item name="android:background">@drawable/bg_nav_icon</item>
+        <item name="android:scaleType">fitCenter</item>
+    </style>
+
     <style name="BottomText">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>

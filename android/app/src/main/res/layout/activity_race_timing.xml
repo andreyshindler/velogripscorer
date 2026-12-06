@@ -593,24 +593,24 @@
         android:orientation="horizontal"
         android:paddingVertical="6dp">
         <LinearLayout android:id="@+id/aSplits" style="@style/BottomAction">
-            <TextView style="@style/BottomIcon" android:text="🏃" />
-            <TextView android:id="@+id/aNamesLabel" style="@style/BottomText" android:text="@string/show_names" />
+            <ImageView style="@style/NavIcon" android:src="@drawable/ic_nav_names" android:tint="#6EA8FF" android:backgroundTint="#266EA8FF" android:contentDescription="@null" />
+            <TextView android:id="@+id/aNamesLabel" style="@style/BottomText" android:textColor="#C3CBE0" android:text="@string/show_names" />
         </LinearLayout>
         <LinearLayout android:id="@+id/aControl" style="@style/BottomAction">
-            <TextView style="@style/BottomIcon" android:text="⏹" android:textColor="#E74C3C" />
-            <TextView style="@style/BottomText" android:text="@string/race_control" />
+            <ImageView style="@style/NavIcon" android:src="@drawable/ic_nav_control" android:tint="#FF9F43" android:backgroundTint="#26FF9F43" android:contentDescription="@null" />
+            <TextView style="@style/BottomText" android:textColor="#C3CBE0" android:text="@string/race_control" />
         </LinearLayout>
         <LinearLayout android:id="@+id/bPause" style="@style/BottomAction">
-            <TextView style="@style/BottomIcon" android:text="📊" />
-            <TextView style="@style/BottomText" android:text="@string/progress" />
+            <ImageView style="@style/NavIcon" android:src="@drawable/ic_nav_progress" android:tint="#5CC96B" android:backgroundTint="#265CC96B" android:contentDescription="@null" />
+            <TextView style="@style/BottomText" android:textColor="#C3CBE0" android:text="@string/progress" />
         </LinearLayout>
         <LinearLayout android:id="@+id/aLeaders" style="@style/BottomAction">
-            <TextView style="@style/BottomIcon" android:text="🏆" />
-            <TextView style="@style/BottomText" android:text="@string/leaders" />
+            <ImageView style="@style/NavIcon" android:src="@drawable/ic_nav_leaders" android:tint="#FFD54A" android:backgroundTint="#26FFD54A" android:contentDescription="@null" />
+            <TextView style="@style/BottomText" android:textColor="#C3CBE0" android:text="@string/leaders" />
         </LinearLayout>
         <LinearLayout android:id="@+id/aMoreT" style="@style/BottomAction">
-            <TextView style="@style/BottomIcon" android:text="•••" />
-            <TextView style="@style/BottomText" android:text="@string/more" />
+            <ImageView style="@style/NavIcon" android:src="@drawable/ic_nav_more" android:tint="#C3CBE0" android:backgroundTint="#26C3CBE0" android:contentDescription="@null" />
+            <TextView style="@style/BottomText" android:textColor="#C3CBE0" android:text="@string/more" />
         </LinearLayout>
     </com.velogrip.rfid.SwipeBar>
 
@@ -625,20 +625,20 @@
         android:visibility="gone">
         <!-- The Normal / Fast-tap switch: replaced by the Grid / Finish list tabs. -->
         <LinearLayout android:id="@+id/aNormal" style="@style/BottomAction" android:visibility="gone">
-            <TextView style="@style/BottomIcon" android:text="▦" />
+            <ImageView style="@style/NavIcon" android:src="@drawable/ic_nav_grid" android:tint="#C3CBE0" android:backgroundTint="#26C3CBE0" android:contentDescription="@null" />
             <TextView android:id="@+id/aNormalLabel" style="@style/BottomText" android:text="@string/normal_view" />
         </LinearLayout>
         <LinearLayout android:id="@+id/aStartList" style="@style/BottomAction">
-            <TextView style="@style/BottomIcon" android:text="☰" />
-            <TextView style="@style/BottomText" android:text="@string/start_list_title" />
+            <ImageView style="@style/NavIcon" android:src="@drawable/ic_nav_list" android:tint="#4CC9F0" android:backgroundTint="#264CC9F0" android:contentDescription="@null" />
+            <TextView style="@style/BottomText" android:textColor="#C3CBE0" android:text="@string/start_list_title" />
         </LinearLayout>
         <LinearLayout android:id="@+id/bHide" style="@style/BottomAction">
-            <TextView style="@style/BottomIcon" android:text="⚙" />
-            <TextView style="@style/BottomText" android:text="@string/rc_settings_short" />
+            <ImageView style="@style/NavIcon" android:src="@drawable/ic_nav_settings" android:tint="#C3CBE0" android:backgroundTint="#26C3CBE0" android:contentDescription="@null" />
+            <TextView style="@style/BottomText" android:textColor="#C3CBE0" android:text="@string/rc_settings_short" />
         </LinearLayout>
         <LinearLayout android:id="@+id/bMoreT" style="@style/BottomAction">
-            <TextView style="@style/BottomIcon" android:text="•••" />
-            <TextView style="@style/BottomText" android:text="@string/more" />
+            <ImageView style="@style/NavIcon" android:src="@drawable/ic_nav_more" android:tint="#C3CBE0" android:backgroundTint="#26C3CBE0" android:contentDescription="@null" />
+            <TextView style="@style/BottomText" android:textColor="#C3CBE0" android:text="@string/more" />
         </LinearLayout>
     </com.velogrip.rfid.SwipeBar>
 </LinearLayout>
