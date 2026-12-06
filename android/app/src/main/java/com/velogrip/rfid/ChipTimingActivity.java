@@ -121,6 +121,30 @@ public class ChipTimingActivity extends BaseActivity {
             winnerSw.setChecked(prefs.announceWinner());
             winnerSw.setOnCheckedChangeListener((b, on) -> prefs.setAnnounceWinner(on));
         }
+        final android.widget.Switch onCourseSw = findViewById(R.id.swAnnounceOnCourse);
+        final TextView everyValue = findViewById(R.id.onCourseEveryValue);
+        if (onCourseSw != null && everyValue != null) {
+            onCourseSw.setChecked(prefs.announceOnCourse());
+            onCourseSw.setOnCheckedChangeListener((b, on) -> prefs.setAnnounceOnCourse(on));
+            everyValue.setText(OnCourseCall.everyLabel(this, prefs.onCourseEveryMin()));
+            findViewById(R.id.rowOnCourseEvery).setOnClickListener(v -> {
+                final int[] mins = {3, 5, 10};
+                String[] labels = new String[mins.length];
+                int checked = 1;
+                for (int i = 0; i < mins.length; i++) {
+                    labels[i] = OnCourseCall.everyLabel(this, mins[i]);
+                    if (mins[i] == prefs.onCourseEveryMin()) checked = i;
+                }
+                new android.app.AlertDialog.Builder(this)
+                        .setTitle(R.string.on_course_every_label)
+                        .setSingleChoiceItems(labels, checked, (d, which) -> {
+                            prefs.setOnCourseEveryMin(mins[which]);
+                            everyValue.setText(labels[which]);
+                            d.dismiss();
+                        })
+                        .show();
+            });
+        }
         setupVoice();
         beepVolumeLabel.setText(prefs.beepVolume() + "%");
         beepVolume.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {

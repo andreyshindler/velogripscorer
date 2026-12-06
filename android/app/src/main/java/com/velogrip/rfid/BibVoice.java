@@ -33,6 +33,7 @@ final class BibVoice {
     private volatile boolean announcing;
     private final java.util.ArrayDeque<String> held = new java.util.ArrayDeque<>();
     private int seq;
+    private volatile long lastSayAt;
     private final Prefs prefs;
     private String appliedVoice = null; // what the engine is set to, so a change is picked up
     private float appliedPitch = -1f;
@@ -138,6 +139,31 @@ final class BibVoice {
         }
     }
 
+    /**
+     * A plain call — how many riders are still out: no fanfare, the normal
+     * voice. It never cuts in: while numbers are being read or the winner is
+     * being called it returns false and the caller tries again shortly.
+     * Numbers crossing while it is said are held, as for the winner.
+     */
+    synchronized boolean announceInfo(String text) {
+        if (text == null || text.trim().isEmpty()) return true;
+        if (!ready) return false;
+        long now = System.currentTimeMillis();
+        if (announcing && now - announcedAt <= 15_000) return false;
+        if (waiting.get() > 0 && now - lastSayAt < 10_000) return false;
+        try {
+            announcing = true;
+            announcedAt = now;
+            held.clear();
+            waiting.set(0);
+            applyChoice(false);
+            tts.speak(text, TextToSpeech.QUEUE_ADD, null, "w" + (++seq));
+        } catch (RuntimeException e) {
+            announcing = false;
+        }
+        return true;
+    }
+
     /** Gap after the rider's own beep before the fanfare starts. */
     private static final int FANFARE_AFTER_BEEP_MS = 350;
 
@@ -223,6 +249,7 @@ final class BibVoice {
             if (waiting.get() >= MAX_WAITING) { mode = TextToSpeech.QUEUE_FLUSH; waiting.set(0); }
             applyChoice(female);
             int n = ++seq;
+            lastSayAt = System.currentTimeMillis();
             tts.playSilentUtterance(200, mode, "s" + n);
             waiting.incrementAndGet();
             tts.speak(bib.trim(), TextToSpeech.QUEUE_ADD, null, "b" + n);
@@ -246,6 +273,12 @@ final class BibVoice {
     static synchronized void announceShared(Context ctx, WinnerCall.Announcement a) {
         if (shared == null) shared = new BibVoice(ctx);
         shared.announce(a);
+    }
+
+    /** The console's call of riders on course (hand-timed races, no reader service). */
+    static synchronized boolean announceInfoShared(Context ctx, String text) {
+        if (shared == null) shared = new BibVoice(ctx);
+        return shared.announceInfo(text);
     }
 
     void shutdown() {

@@ -179,6 +179,26 @@
             </LinearLayout>
 
             <LinearLayout
+                android:id="@+id/rowAnnounceOnCourse"
+                style="@style/ChipRow">
+                <TextView style="@style/ChipLabel" android:text="@string/announce_on_course" />
+                <Switch android:id="@+id/swAnnounceOnCourse" style="@style/RacerSwitch" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/rowOnCourseEvery"
+                style="@style/ChipRow"
+                android:background="?android:attr/selectableItemBackground">
+                <TextView style="@style/ChipLabel" android:text="@string/on_course_every_label" />
+                <TextView
+                    android:id="@+id/onCourseEveryValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/velogrip_green"
+                    android:textSize="16sp" />
+            </LinearLayout>
+
+            <LinearLayout
                 android:id="@+id/rowVoice"
                 style="@style/ChipRow"
                 android:background="?android:attr/selectableItemBackground">
