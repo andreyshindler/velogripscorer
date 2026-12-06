@@ -1113,7 +1113,8 @@ public class RaceTimingActivity extends BaseActivity {
             row.addView(kpi(String.valueOf(results.size()), getString(R.string.kpi_riders)));
             row.addView(kpi(String.valueOf(Math.max(1, dists.size())), getString(R.string.kpi_distances)));
             row.addView(kpi(String.valueOf(maxLaps), getString(R.string.kpi_laps)));
-            row.addView(kpi(String.valueOf(Math.max(1, waves)), getString(R.string.kpi_waves)));
+            // Waves only for a wave start: a mass start has one gun, whatever the file calls its group.
+            if (multiWave) row.addView(kpi(String.valueOf(waves), getString(R.string.kpi_waves)));
             return;
         }
         int onCourse = 0, finished = 0, dns = 0;
