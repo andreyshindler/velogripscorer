@@ -97,7 +97,40 @@ final class LoudBeep {
 
     /** Play a synthesized sound on the alarm stream; returns its length in ms. */
     static int playSynth(Prefs prefs, int volume) {
-        short[] s = pcm(KEYS[index(prefs)], volume);
+        return play(pcm(KEYS[index(prefs)], volume));
+    }
+
+    private static short[] fanfare;
+
+    /** A rising "ta-ta-ta-taaa" (G C E G, then a held high C) for the winner:
+     *  brassy tones (a sine with a few harmonics), not the beep's square wave. */
+    private static synchronized short[] fanfarePcm() {
+        if (fanfare != null) return fanfare;
+        java.util.ArrayList<Short> out = new java.util.ArrayList<>();
+        double[] notes = {392.0, 523.25, 659.25, 783.99};
+        for (double f : notes) { brass(out, f, 130); silence(out, 25); }
+        brass(out, 1046.5, 520);
+        short[] s = new short[out.size()];
+        for (int i = 0; i < s.length; i++) s[i] = out.get(i);
+        return fanfare = s;
+    }
+
+    private static void brass(java.util.List<Short> out, double f, int ms) {
+        int n = RATE * ms / 1000, attack = RATE * 8 / 1000;
+        for (int i = 0; i < n; i++) {
+            double t = i / (double) RATE, w = 2 * Math.PI * f * t;
+            double v = Math.sin(w) + 0.5 * Math.sin(2 * w) + 0.3 * Math.sin(3 * w) + 0.15 * Math.sin(4 * w);
+            double env = Math.min(1.0, i / (double) attack)                 // quick attack
+                    * Math.min(1.0, (n - 1 - i) / (double) (RATE * 40 / 1000)); // soft release
+            out.add((short) Math.round(v / 1.95 * 32000 * env));
+        }
+    }
+
+    /** The winner's fanfare on the alarm stream; returns its length in ms. */
+    static int playFanfare() { return play(fanfarePcm()); }
+    static int fanfareMs() { return fanfarePcm().length * 1000 / RATE; }
+
+    private static int play(short[] s) {
         final android.media.AudioTrack track = new android.media.AudioTrack.Builder()
                 .setAudioAttributes(new android.media.AudioAttributes.Builder()
                         .setUsage(android.media.AudioAttributes.USAGE_ALARM)

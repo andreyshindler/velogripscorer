@@ -696,10 +696,10 @@
     <string name="pitch_lower">נמוך מאוד</string>
     <string name="voice_label_m">קול לגברים</string>
     <string name="voice_label_f">קול לנשים</string>
-    <string name="winner_call">המנצח: %1$s, %2$s</string>
-    <string name="winner_call_f">המנצחת: %1$s, %2$s</string>
-    <string name="winner_call_dist">המנצח ב%1$s: %2$s, %3$s</string>
-    <string name="winner_call_dist_f">המנצחת ב%1$s: %2$s, %3$s</string>
+    <string name="winner_call">ויש לנו מנצח! מספר %1$s, %2$s! כל הכבוד!</string>
+    <string name="winner_call_f">ויש לנו מנצחת! מספר %1$s, %2$s! כל הכבוד!</string>
+    <string name="winner_call_dist">ויש לנו מנצח ב%1$s! מספר %2$s, %3$s! כל הכבוד!</string>
+    <string name="winner_call_dist_f">ויש לנו מנצחת ב%1$s! מספר %2$s, %3$s! כל הכבוד!</string>
     <string name="winner_then">ואחריו:</string>
     <string name="announce_winner">הכרזת המנצח בשמו</string>
     <string name="will_finish_short">−%1$d · יסיים ב-%2$d/%3$d</string>

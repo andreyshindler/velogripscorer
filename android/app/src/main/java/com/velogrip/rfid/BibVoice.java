@@ -57,10 +57,10 @@ final class BibVoice {
                 @Override public void onError(String id) { finished(id); }
             });
             ready = true;
-            afterWord = ctx.getApplicationContext().getString(R.string.winner_then);
+            afterWord = WinnerCall.hebrew(ctx.getApplicationContext()).getString(R.string.winner_then);
             String a = pendingAnnouncement;
             pendingAnnouncement = null;
-            if (a != null) { applyChoice(pendingAnnouncementFemale); tts.speak(a, TextToSpeech.QUEUE_FLUSH, null, "w" + (++seq)); return; }
+            if (a != null) { sayWinner(a, pendingAnnouncementFemale); return; }
             String f = first;
             first = null;
             if (f != null) say(f, firstFemale);
@@ -124,11 +124,34 @@ final class BibVoice {
             held.clear();
             waiting.set(0);
             if (!ready) { pendingAnnouncement = text; pendingAnnouncementFemale = female; return; }
-            applyChoice(female);
-            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "w" + (++seq));
+            sayWinner(text, female);
         } catch (RuntimeException e) {
             announcing = false;
         }
+    }
+
+    /** Gap after the rider's own beep before the fanfare starts. */
+    private static final int FANFARE_AFTER_BEEP_MS = 350;
+
+    /**
+     * The fanfare, then the winner in an excited voice: higher and a touch
+     * quicker than the numbers. The engine takes pitch and rate when a line is
+     * queued, so they are put back at once for the numbers that follow.
+     */
+    private void sayWinner(String text, boolean female) {
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            try { LoudBeep.playFanfare(); } catch (RuntimeException ignored) { }
+        }, FANFARE_AFTER_BEEP_MS);
+        int n = ++seq;
+        tts.playSilentUtterance(FANFARE_AFTER_BEEP_MS + LoudBeep.fanfareMs() + 150, TextToSpeech.QUEUE_FLUSH, "s" + n);
+        applyChoice(female);
+        tts.setPitch(Math.min(2.0f, prefs.voicePitch(female) * 1.18f));
+        tts.setSpeechRate(1.15f);
+        tts.speak(text, TextToSpeech.QUEUE_ADD, null, "w" + n);
+        tts.setSpeechRate(1.1f);
+        appliedPitch = -1f; // the next number sets its own pitch again
+        // Numbers held during it must not be dropped as stale: the fanfare adds time.
+        announcedAt = System.currentTimeMillis() + FANFARE_AFTER_BEEP_MS + LoudBeep.fanfareMs();
     }
     private volatile long announcedAt;
     private volatile String pendingAnnouncement;

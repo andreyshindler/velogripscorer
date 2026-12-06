@@ -36,6 +36,19 @@ final class WinnerCall {
     /** A new race (no gun anywhere): forget the winners of the last one. */
     static void reset() { called.clear(); }
 
+    /** The app's strings in Hebrew, whatever language the app is set to: the
+     *  winner is always called in Hebrew, by the Hebrew voice. */
+    static Context hebrew(Context ctx) {
+        try {
+            android.content.res.Configuration c =
+                    new android.content.res.Configuration(ctx.getResources().getConfiguration());
+            c.setLocale(new java.util.Locale("iw"));
+            return ctx.createConfigurationContext(c);
+        } catch (RuntimeException e) {
+            return ctx;
+        }
+    }
+
     private static String dist(String d) { return d == null ? "" : d.trim(); }
     private static String group(RaceEngine.Result r) {
         return dist(r.distance) + "|" + (BibVoice.isFemale(r.gender) ? "F" : "M");
@@ -68,9 +81,10 @@ final class WinnerCall {
             boolean female = BibVoice.isFemale(winner.gender);
             String name = winner.name == null ? "" : winner.name.trim();
             String d = dist(winner.distance);
+            Context he = hebrew(ctx);
             String text = distances.size() > 1 && !d.isEmpty()
-                    ? ctx.getString(female ? R.string.winner_call_dist_f : R.string.winner_call_dist, d, winner.bib, name)
-                    : ctx.getString(female ? R.string.winner_call_f : R.string.winner_call, winner.bib, name);
+                    ? he.getString(female ? R.string.winner_call_dist_f : R.string.winner_call_dist, d, winner.bib, name)
+                    : he.getString(female ? R.string.winner_call_f : R.string.winner_call, winner.bib, name);
             return new Announcement(text, female);
         } catch (RuntimeException e) {
             return null; // never let the announcement get in the way of timing
