@@ -1133,24 +1133,28 @@ public class RaceTimingActivity extends BaseActivity {
         row.addView(kpi(leader < 0 ? "—" : RaceEngine.formatElapsed(leader, 1), getString(R.string.kpi_leader)));
     }
 
+    /** One number of the row under the clock: "59 Riders" on one line. */
     private View kpi(String value, String label) {
         LinearLayout k = new LinearLayout(this);
-        k.setOrientation(LinearLayout.VERTICAL);
-        k.setPadding(dp(11), dp(7), dp(8), dp(7));
-        k.setBackground(card(C_CARD, 0xFF1F2840, 14));
+        k.setOrientation(LinearLayout.HORIZONTAL);
+        k.setGravity(Gravity.CENTER_VERTICAL);
+        k.setPadding(dp(10), dp(7), dp(8), dp(7));
+        k.setBackground(card(C_CARD, 0xFF1F2840, 12));
         TextView v = new TextView(this);
         v.setText(value);
-        v.setTextSize(19);
+        v.setTextSize(17);
         v.setTypeface(null, android.graphics.Typeface.BOLD);
         v.setTextColor(0xFFE8ECF4);
         v.setSingleLine(true);
         TextView l = new TextView(this);
         l.setText(label);
-        l.setTextSize(11);
+        l.setTextSize(12.5f);
         l.setTextColor(C_MUTED);
         l.setSingleLine(true);
+        l.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        l.setPadding(dp(6), 0, 0, 0);
         k.addView(v);
-        k.addView(l);
+        k.addView(l, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         lp.setMargins(dp(4), 0, dp(4), 0);
         k.setLayoutParams(lp);
