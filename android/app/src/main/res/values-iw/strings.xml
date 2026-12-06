@@ -723,6 +723,15 @@
     <string name="pregun_clock_item">תיקון שעון: %1$s</string>
     <string name="start_race_first">קודם מזנקים את המרוץ</string>
     <string name="pregun_title">לפני הזינוק</string>
+    <string name="live_chip_on">LIVE פעיל</string>
+    <string name="live_chip_off">LIVE כבוי</string>
+    <string name="clock_chip">⏱ שעון %1$s</string>
+    <string name="live_badge_on">● LIVE</string>
+    <string name="live_badge_off">LIVE כבוי</string>
+    <string name="live_turn_on_q">להדליק תוצאות חיות? התוצאות יעלו לאתר כשהמתחרים מסיימים.</string>
+    <string name="live_turn_off_q">לכבות תוצאות חיות? הזמנים יישמרו בטאבלט ויעלו כשתדליק שוב.</string>
+    <string name="live_turn_on">הדלק</string>
+    <string name="live_turn_off">כבה</string>
     <!-- VeloGrip Next results -->
     <string name="rp_title">תוצאות</string>
     <string name="rp_publish">פרסום התוצאות</string>

@@ -723,6 +723,15 @@
     <string name="pregun_clock_item">Clock adjust: %1$s</string>
     <string name="start_race_first">Start the race first</string>
     <string name="pregun_title">Before the start</string>
+    <string name="live_chip_on">LIVE ON</string>
+    <string name="live_chip_off">LIVE OFF</string>
+    <string name="clock_chip">⏱ Clock %1$s</string>
+    <string name="live_badge_on">● LIVE</string>
+    <string name="live_badge_off">LIVE OFF</string>
+    <string name="live_turn_on_q">Turn live results on? Standings go to the website as riders finish.</string>
+    <string name="live_turn_off_q">Turn live results off? Times stay on this tablet and go up when you turn it back on.</string>
+    <string name="live_turn_on">Turn on</string>
+    <string name="live_turn_off">Turn off</string>
     <!-- VeloGrip Next results -->
     <string name="rp_title">Results</string>
     <string name="rp_publish">Publish results</string>

@@ -211,7 +211,14 @@ public class RaceTimingActivity extends BaseActivity {
         // Before the first gun this is the race's start button (mass) or the
         // first wave's gun; the classic Race start screen is folded in here.
         startWaveButton.setOnClickListener(v -> { if (multiWave) startNextWave(); else startMassRace(); });
-        findViewById(R.id.preGunOptions).setOnClickListener(v -> preGunOptionsDialog());
+        // Before the gun: Live results switches with one tap; the header badge
+        // shows it the whole race and asks before switching mid-race.
+        findViewById(R.id.liveChip).setOnClickListener(v -> {
+            prefs.setLiveResults(!prefs.liveResults());
+            updatePreGunOptions();
+        });
+        findViewById(R.id.clockChip).setOnClickListener(v -> pickClockAdjust());
+        findViewById(R.id.liveBadge).setOnClickListener(v -> confirmLiveToggle());
         waveFilterScroll = findViewById(R.id.waveFilterScroll);
         waveFilterRow = findViewById(R.id.waveFilterRow);
 
@@ -444,30 +451,79 @@ public class RaceTimingActivity extends BaseActivity {
     /** The line under the start bar before the first gun: clock adjustment
      *  (mass only — waves are gunned one by one) and live results. */
     private void updatePreGunOptions() {
-        TextView opts = findViewById(R.id.preGunOptions);
-        if (anyGun) { opts.setVisibility(View.GONE); return; }
-        String live = getString(prefs.liveResults() ? R.string.on : R.string.off);
-        opts.setText(multiWave ? getString(R.string.pregun_options_wave, live)
-                : getString(R.string.pregun_options, formatAdjust(prefs.clockAdjustMs()), live));
+        updateLiveBadge();
+        View opts = findViewById(R.id.preGunOptions);
+        if (anyGun) { opts.setVisibility(View.GONE); stopLiveDot(); return; }
+        boolean live = prefs.liveResults();
+        View chip = findViewById(R.id.liveChip);
+        chip.setBackground(pill(live ? 0xFF1F7A3A : 0xFF3A2020, live ? 0xFF39D26B : 0xFFC0392B));
+        ((TextView) findViewById(R.id.liveChipText)).setText(live ? R.string.live_chip_on : R.string.live_chip_off);
+        ((TextView) findViewById(R.id.liveChipText)).setTextColor(live ? 0xFFFFFFFF : 0xFFFFB3B3);
+        View dot = findViewById(R.id.liveDot);
+        android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
+        d.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        d.setColor(live ? 0xFF39FF7A : 0xFFE74C3C);
+        dot.setBackground(d);
+        if (live) startLiveDot(dot); else stopLiveDot();
+        TextView clock = findViewById(R.id.clockChip);
+        clock.setVisibility(multiWave ? View.GONE : View.VISIBLE); // waves are gunned one by one
+        clock.setText(getString(R.string.clock_chip, formatAdjust(prefs.clockAdjustMs())));
+        clock.setBackground(pill(0xFF2A3350, 0xFF3B4669));
         opts.setVisibility(View.VISIBLE);
     }
 
-    private void preGunOptionsDialog() {
-        String live = getString(prefs.liveResults() ? R.string.on : R.string.off);
-        java.util.List<String> items = new java.util.ArrayList<>();
-        items.add(getString(R.string.pregun_live_toggle, live));
-        if (!multiWave) items.add(getString(R.string.pregun_clock_item, formatAdjust(prefs.clockAdjustMs())));
+    private android.animation.ObjectAnimator liveDotPulse;
+
+    /** The green dot breathes while results go live, so "on" reads at a glance. */
+    private void startLiveDot(View dot) {
+        if (liveDotPulse != null && liveDotPulse.isRunning()) return;
+        liveDotPulse = android.animation.ObjectAnimator.ofFloat(dot, "alpha", 1f, 0.25f);
+        liveDotPulse.setDuration(700);
+        liveDotPulse.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        liveDotPulse.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+        liveDotPulse.start();
+    }
+
+    private void stopLiveDot() {
+        if (liveDotPulse != null) { liveDotPulse.cancel(); liveDotPulse = null; }
+        View dot = findViewById(R.id.liveDot);
+        if (dot != null) dot.setAlpha(1f);
+    }
+
+    /** "● LIVE" in red while results go to the website, grey "LIVE OFF" when held. */
+    private void updateLiveBadge() {
+        TextView badge = findViewById(R.id.liveBadge);
+        if (badge == null) return;
+        boolean live = prefs.liveResults();
+        badge.setText(live ? R.string.live_badge_on : R.string.live_badge_off);
+        badge.setTextColor(live ? 0xFFFFFFFF : 0xFFCBD5E0);
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(live ? 0xFFD62D2D : 0xFF4A5568);
+        bg.setCornerRadius(dp(12));
+        badge.setBackground(bg);
+    }
+
+    /** From the header badge: asks first, since mid-race this decides whether
+     *  the website follows the race. */
+    private void confirmLiveToggle() {
+        final boolean live = prefs.liveResults();
         new android.app.AlertDialog.Builder(this)
-                .setTitle(R.string.pregun_title)
-                .setItems(items.toArray(new String[0]), (d, which) -> {
-                    if (which == 0) {
-                        prefs.setLiveResults(!prefs.liveResults());
-                        updatePreGunOptions();
-                    } else {
-                        pickClockAdjust();
-                    }
+                .setMessage(live ? R.string.live_turn_off_q : R.string.live_turn_on_q)
+                .setPositiveButton(live ? R.string.live_turn_off : R.string.live_turn_on, (d, w) -> {
+                    prefs.setLiveResults(!live);
+                    updatePreGunOptions();
+                    scheduleRender();
                 })
+                .setNegativeButton(android.R.string.cancel, null)
                 .show();
+    }
+
+    private android.graphics.drawable.GradientDrawable pill(int fill, int stroke) {
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setColor(fill);
+        g.setStroke(dp(2), stroke);
+        g.setCornerRadius(dp(20));
+        return g;
     }
 
     private void pickClockAdjust() {
