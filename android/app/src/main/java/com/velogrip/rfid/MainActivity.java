@@ -132,7 +132,9 @@ public class MainActivity extends BaseActivity {
             l.title = prefs.contestTitle();
             l.riders = riders;
             List<RaceStore.Wave> waves = store.waves();
-            l.waves = waves.size();
+            // Named waves only: a mass gun is kept as a wave with no name.
+            l.waves = 0;
+            for (RaceStore.Wave w : waves) if (!w.name.isEmpty()) l.waves++;
             for (RaceStore.Wave w : waves) if (w.startedAtMs != null) l.started = true;
             l.finished = prefs.raceFinalized();
             return l;
