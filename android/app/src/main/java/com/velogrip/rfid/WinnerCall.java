@@ -1,0 +1,79 @@
+package com.velogrip.rfid;
+
+import android.content.Context;
+
+import com.velogrip.rfid.db.RaceStore;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Who to call out as a winner: the first man and the first woman to finish the
+ * full distance, in each distance — once each ("המנצח ב-10K: …", "המנצחת …").
+ * Riders with no gender on the start list count with the men (the overall).
+ * Shared by the reader service (chip reads) and the race console (riders
+ * marked by hand), which run in one process, so a winner is never called twice.
+ *
+ * Decided from the scored results, not from the crossing alone: after a
+ * restart mid-race the next finisher is checked against who really finished
+ * first, so the runner-up is never crowned.
+ */
+final class WinnerCall {
+
+    static final class Announcement {
+        final String text;
+        final boolean female;
+        Announcement(String text, boolean female) { this.text = text; this.female = female; }
+    }
+
+    /** distance|F and distance|M groups whose winner is known (called or not). */
+    private static final Set<String> called = ConcurrentHashMap.newKeySet();
+
+    private WinnerCall() { }
+
+    /** A new race (no gun anywhere): forget the winners of the last one. */
+    static void reset() { called.clear(); }
+
+    private static String dist(String d) { return d == null ? "" : d.trim(); }
+    private static String group(RaceEngine.Result r) {
+        return dist(r.distance) + "|" + (BibVoice.isFemale(r.gender) ? "F" : "M");
+    }
+
+    /** What to say if `bib` has just finished as the first of their distance
+     *  and gender, else null. Never throws. */
+    static Announcement check(Context ctx, Prefs prefs, RaceStore store, String bib) {
+        if (bib == null || bib.isEmpty() || !prefs.announceWinner()) return null;
+        try {
+            List<RaceEngine.Result> results = RaceResults.compute(store, prefs, false);
+            RaceEngine.Result me = null;
+            Set<String> distances = new HashSet<>();
+            for (RaceEngine.Result r : results) {
+                distances.add(dist(r.distance));
+                if (bib.equals(r.bib)) me = r;
+            }
+            if (me == null) return null;
+            String key = group(me);
+            if (called.contains(key)) return null;
+            RaceEngine.Result winner = null;
+            for (RaceEngine.Result r : results) {
+                if (!"finished".equals(r.status) || !key.equals(group(r))) continue;
+                if (r.lapTarget > 0 && r.laps < r.lapTarget) continue; // not the full distance
+                if (winner == null || r.elapsedMs < winner.elapsedMs) winner = r;
+            }
+            if (winner == null) return null;
+            called.add(key); // known now, whoever it is
+            if (!bib.equals(winner.bib)) return null; // someone else got there first
+            boolean female = BibVoice.isFemale(winner.gender);
+            String name = winner.name == null ? "" : winner.name.trim();
+            String d = dist(winner.distance);
+            String text = distances.size() > 1 && !d.isEmpty()
+                    ? ctx.getString(female ? R.string.winner_call_dist_f : R.string.winner_call_dist, d, winner.bib, name)
+                    : ctx.getString(female ? R.string.winner_call_f : R.string.winner_call, winner.bib, name);
+            return new Announcement(text, female);
+        } catch (RuntimeException e) {
+            return null; // never let the announcement get in the way of timing
+        }
+    }
+}
