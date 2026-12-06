@@ -427,7 +427,7 @@
             android:layout_weight="1"
             android:gravity="center"
             android:paddingVertical="8dp"
-            android:text="@string/tab_progress"
+            android:text="@string/tab_leaders"
             android:textSize="14sp"
             android:textStyle="bold" />
     </LinearLayout>

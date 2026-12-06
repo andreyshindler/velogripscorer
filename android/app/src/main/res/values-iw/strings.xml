@@ -862,4 +862,12 @@
     <string name="progress_frac">%1$d / %2$d סיימו</string>
     <string name="progress_out">DNS / DNF</string>
     <string name="progress_not_started">לא זינקו</string>
+    <string name="tab_leaders">🏆 מובילים</string>
+    <string name="leaders_laps_col">הקפות</string>
+    <string name="leaders_last_lap_col">הקפה אחרונה</string>
+    <string name="leaders_gap_col">פער</string>
+    <plurals name="leaders_laps_behind">
+        <item quantity="one">הקפה</item>
+        <item quantity="other">%d הקפות</item>
+    </plurals>
 </resources>

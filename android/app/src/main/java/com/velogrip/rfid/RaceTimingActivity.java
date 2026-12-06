@@ -1017,7 +1017,7 @@ public class RaceTimingActivity extends BaseActivity {
         renderPager(tiles, doneBibs, pendingBibs, lapsByBib);
 
         renderResults(results, pendingEntries);
-        if (prefs.consoleTab() == 2) renderProgress(results);
+        if (prefs.consoleTab() == 2) renderLeaders(results);
 
         racerTotalCache = store.racerCount();
         boolean waitingBib = oldestRacerPending() != null;
@@ -1280,118 +1280,189 @@ public class RaceTimingActivity extends BaseActivity {
     }
 
     /**
-     * Progress tab, inside the console: a card per distance with a bar
-     * (finished · on course · out · not started) and the four counts.
-     * Finished and On course open the list of those riders.
+     * Leaders tab: who leads each distance right now — by laps, then by the
+     * time of the latest crossing (the results' order), so it shows the race
+     * as it stands on the course, not only who has finished. Per row: place
+     * (gold, silver, bronze), bib, name, lap dots, the last lap's time and the
+     * gap to the leader (or how many laps behind). ✓ finished, −1 will finish short.
      */
-    private void renderProgress(List<RaceEngine.Result> results) {
+    private void renderLeaders(List<RaceEngine.Result> results) {
         LinearLayout box = findViewById(R.id.progressBox);
         box.removeAllViews();
-        java.util.Map<String, int[]> byDist = new java.util.LinkedHashMap<>(); // total, finished, on course, out, not started
+        java.util.Map<String, List<RaceEngine.Result>> byDist = new java.util.TreeMap<>(
+                (x, y) -> { int c = Long.compare(bibNum(x.isEmpty() ? "x" : x), bibNum(y.isEmpty() ? "x" : y));
+                            return c != 0 ? c : x.compareTo(y); });
+        java.util.Map<String, int[]> counts = new java.util.HashMap<>(); // finished, total (minus out)
         for (RaceEngine.Result r : results) {
             if (multiWave && waveFilter != null && !waveFilter.equals(r.wave)) continue;
             String d = r.distance == null ? "" : r.distance.trim();
-            int[] t = byDist.get(d);
-            if (t == null) { t = new int[5]; byDist.put(d, t); }
-            t[0]++;
-            if ("finished".equals(r.status)) t[1]++;
-            else if ("on_course".equals(r.status)) t[2]++;
-            else if ("not_started".equals(r.status)) t[4]++;
-            else t[3]++; // DNS / DNF / DSQ
+            int[] c = counts.get(d);
+            if (c == null) { c = new int[2]; counts.put(d, c); }
+            boolean out = "DNS".equals(r.status) || "DNF".equals(r.status) || "DSQ".equals(r.status);
+            if (!out) c[1]++;
+            if ("finished".equals(r.status)) c[0]++;
+            if (r.laps <= 0) continue;
+            if (!"finished".equals(r.status) && !"on_course".equals(r.status)) continue;
+            List<RaceEngine.Result> l = byDist.get(d);
+            if (l == null) { l = new ArrayList<>(); byDist.put(d, l); }
+            l.add(r);
         }
         if (byDist.isEmpty()) {
-            TextView none = line(getString(R.string.no_racers), 15, false, C_MUTED);
+            TextView none = line(getString(R.string.leaders_none), 15, false, C_MUTED);
             none.setPadding(dp(12), dp(24), dp(12), dp(24));
             box.addView(none);
             return;
         }
-        List<String> dists = new ArrayList<>(byDist.keySet());
-        java.util.Collections.sort(dists, (a, b) -> Long.compare(bibNum(a.isEmpty() ? "x" : a), bibNum(b.isEmpty() ? "x" : b)));
-        for (final String d : dists) {
-            int[] t = byDist.get(d);
-            LinearLayout cardV = new LinearLayout(this);
-            cardV.setOrientation(LinearLayout.VERTICAL);
-            cardV.setPadding(dp(14), dp(12), dp(14), dp(12));
-            cardV.setBackground(card(C_CARD, 0xFF1F2840, 16));
-            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            clp.bottomMargin = dp(10);
-            cardV.setLayoutParams(clp);
+        int dec = prefs.timingDecimals();
+        for (java.util.Map.Entry<String, List<RaceEngine.Result>> e : byDist.entrySet()) {
+            List<RaceEngine.Result> racing = e.getValue();
+            java.util.Collections.sort(racing, (a, b) -> a.laps != b.laps
+                    ? Integer.compare(b.laps, a.laps)
+                    : Long.compare(lastCrossing(a), lastCrossing(b)));
+            RaceEngine.Result lead = racing.get(0);
+            int target = lead.lapTarget;
 
             LinearLayout head = new LinearLayout(this);
             head.setGravity(Gravity.CENTER_VERTICAL);
-            TextView name = new TextView(this);
-            name.setText(d.isEmpty() ? getString(R.string.no_distance) : d);
-            name.setTextSize(17);
-            name.setTypeface(null, android.graphics.Typeface.BOLD);
-            name.setTextColor(0xFFE8ECF4);
-            head.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-            TextView frac = new TextView(this);
-            frac.setText(getString(R.string.progress_frac, t[1], t[0] - t[3]));
-            frac.setTextSize(14);
-            frac.setTextColor(C_MUTED);
-            head.addView(frac);
-            cardV.addView(head);
+            head.setPadding(dp(4), dp(6), dp(4), dp(6));
+            TextView dn = new TextView(this);
+            String dl = e.getKey().isEmpty() ? getString(R.string.no_distance) : e.getKey();
+            dn.setText((target > 1 ? dl + " · " + getString(R.string.sub_laps, target) : dl).toUpperCase(java.util.Locale.ROOT));
+            dn.setTextSize(12);
+            dn.setLetterSpacing(0.06f);
+            dn.setTypeface(null, android.graphics.Typeface.BOLD);
+            dn.setTextColor(0xFF7D889E);
+            head.addView(dn, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            int[] c = counts.get(e.getKey());
+            TextView fin = new TextView(this);
+            fin.setText("✓ " + c[0] + "/" + c[1]);
+            fin.setTextSize(13);
+            fin.setTypeface(null, android.graphics.Typeface.BOLD);
+            fin.setTextColor(0xFF8BE36B);
+            head.addView(fin);
+            box.addView(head);
 
-            // The bar: finished · on course · out · not started, by share.
-            LinearLayout bar = new LinearLayout(this);
-            android.graphics.drawable.GradientDrawable track = card(0xFF2B3550, 0, 6);
-            bar.setBackground(track);
-            bar.setClipToOutline(true);
-            int[] colors = {0xFF43B54F, 0xFF4CC9F0, 0xFF4A5570, 0x00000000};
-            for (int k = 0; k < 4; k++) {
-                int n = t[k + 1];
-                if (n <= 0) continue;
-                View seg = new View(this);
-                seg.setBackgroundColor(colors[k]);
-                bar.addView(seg, new LinearLayout.LayoutParams(0, dp(10), n));
-            }
-            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(10));
-            blp.topMargin = dp(10);
-            blp.bottomMargin = dp(10);
-            cardV.addView(bar, blp);
-
-            LinearLayout stats = new LinearLayout(this);
-            stats.addView(progressStat(t[1], getString(R.string.kpi_finished), 0xFF43B54F,
-                    () -> openProgressList(d, "finished")));
-            stats.addView(progressStat(t[2], getString(R.string.kpi_on_course), 0xFF4CC9F0,
-                    () -> openProgressList(d, "on_course")));
-            stats.addView(progressStat(t[3], getString(R.string.progress_out), 0xFF8B95AA, null));
-            stats.addView(progressStat(t[4], getString(R.string.progress_not_started), 0xFF8B95AA, null));
-            cardV.addView(stats);
-            box.addView(cardV);
+            LinearLayout tbl = new LinearLayout(this);
+            tbl.setOrientation(LinearLayout.VERTICAL);
+            tbl.setBackground(card(0xFF1F2840, 0, 14));
+            tbl.setClipToOutline(true);
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            tlp.bottomMargin = dp(12);
+            tbl.setLayoutParams(tlp);
+            tbl.addView(leaderRow(null, 0, null, dec, target));
+            int pos = 0;
+            for (RaceEngine.Result r : racing) tbl.addView(leaderRow(r, ++pos, lead, dec, target));
+            box.addView(tbl);
         }
     }
 
-    private View progressStat(int n, String label, int dot, Runnable onTap) {
-        LinearLayout k = new LinearLayout(this);
-        k.setOrientation(LinearLayout.VERTICAL);
-        k.setPadding(dp(10), dp(7), dp(8), dp(7));
-        k.setBackground(card(0xFF1A2234, 0xFF232C40, 12));
-        TextView v = new TextView(this);
-        v.setText(onTap != null ? n + "  ›" : String.valueOf(n));
-        v.setTextSize(19);
-        v.setTypeface(null, android.graphics.Typeface.BOLD);
-        v.setTextColor(0xFFE8ECF4);
-        TextView l = new TextView(this);
-        l.setText("● " + label);
-        l.setTextSize(11);
-        l.setTextColor(dot);
-        l.setSingleLine(true);
-        k.addView(v);
-        k.addView(l);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        lp.setMargins(dp(3), 0, dp(3), 0);
-        k.setLayoutParams(lp);
-        if (onTap != null) k.setOnClickListener(x -> onTap.run());
-        return k;
-    }
-
-    private void openProgressList(String distance, String status) {
-        startActivity(new Intent(this, ProgressListActivity.class)
-                .putExtra(ProgressListActivity.EXTRA_DISTANCE, distance)
-                .putExtra(ProgressListActivity.EXTRA_STATUS, status));
+    /** One Leaders row (r == null: the header). */
+    private View leaderRow(RaceEngine.Result r, int pos, RaceEngine.Result lead, int dec, int target) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(10), dp(9), dp(10), dp(9));
+        row.setBackgroundColor(r == null ? 0xFF182033 : 0xFF141B29);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rlp.bottomMargin = dp(1);
+        row.setLayoutParams(rlp);
+        if (r == null) {
+            String[] h = {"#", getString(R.string.bib_col), getString(R.string.name_col),
+                    getString(R.string.leaders_laps_col), getString(R.string.leaders_last_lap_col),
+                    getString(R.string.leaders_gap_col)};
+            int[] w = {38, 52, 0, 70, 78, 74};
+            for (int i = 0; i < h.length; i++) {
+                TextView t = new TextView(this);
+                t.setText(h[i].toUpperCase(java.util.Locale.ROOT));
+                t.setTextSize(11);
+                t.setTypeface(null, android.graphics.Typeface.BOLD);
+                t.setTextColor(0xFF7D889E);
+                t.setGravity(i == 2 ? Gravity.END : i >= 4 ? Gravity.END : Gravity.CENTER);
+                row.addView(t, w[i] == 0
+                        ? new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                        : new LinearLayout.LayoutParams(dp(w[i]), LinearLayout.LayoutParams.WRAP_CONTENT));
+            }
+            return row;
+        }
+        boolean finished = "finished".equals(r.status);
+        // place
+        TextView p = new TextView(this);
+        p.setText(String.valueOf(pos));
+        p.setGravity(Gravity.CENTER);
+        p.setTextSize(15);
+        p.setTypeface(null, android.graphics.Typeface.BOLD);
+        int[][] medal = {{0xFF3B3212, 0xFFFFE07A}, {0xFF2C3340, 0xFFDFE6F0}, {0xFF3A2716, 0xFFFFB77A}};
+        if (pos <= 3) { p.setBackground(card(medal[pos - 1][0], 0, 9)); p.setTextColor(medal[pos - 1][1]); }
+        else p.setTextColor(0xFFC3CBE0);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(dp(34), LinearLayout.LayoutParams.WRAP_CONTENT);
+        plp.setMarginEnd(dp(4));
+        row.addView(p, plp);
+        // bib
+        TextView b = darkChip(r.bib == null ? "" : r.bib, dp(48), 0xFF2B3550, 0xFFFFFFFF);
+        b.setTextSize(14);
+        row.addView(b);
+        // name (+ −1)
+        TextView n = new TextView(this);
+        String nm = r.name == null ? "" : r.name;
+        n.setText(r.lapsDown > 0 ? nm + "  −" + r.lapsDown : nm);
+        n.setTextSize(15);
+        n.setTextColor(0xFFE8ECF4);
+        n.setSingleLine(true);
+        n.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        n.setGravity(Gravity.END);
+        n.setPadding(dp(6), 0, dp(6), 0);
+        row.addView(n, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        // lap dots (or a count for long / unlimited races)
+        int t = r.lapTarget > 0 ? r.lapTarget : target;
+        if (t > 0 && t <= 6) {
+            LinearLayout dots = new LinearLayout(this);
+            dots.setGravity(Gravity.CENTER);
+            for (int i = 0; i < t; i++) {
+                View d = new View(this);
+                android.graphics.drawable.GradientDrawable o = new android.graphics.drawable.GradientDrawable();
+                o.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+                o.setColor(i < r.laps ? (finished ? 0xFF43B54F : 0xFF4CC9F0) : 0xFF2B3550);
+                d.setBackground(o);
+                LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(dp(9), dp(9));
+                dl.setMargins(dp(2), 0, dp(2), 0);
+                dots.addView(d, dl);
+            }
+            row.addView(dots, new LinearLayout.LayoutParams(dp(70), LinearLayout.LayoutParams.WRAP_CONTENT));
+        } else {
+            TextView lc = new TextView(this);
+            lc.setText(t > 0 ? r.laps + "/" + t : String.valueOf(r.laps));
+            lc.setGravity(Gravity.CENTER);
+            lc.setTextColor(0xFFC3CBE0);
+            row.addView(lc, new LinearLayout.LayoutParams(dp(70), LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
+        // last lap
+        int k = r.lapElapsed.length;
+        long last = k == 0 ? 0 : k == 1 ? r.lapElapsed[0] : r.lapElapsed[k - 1] - r.lapElapsed[k - 2];
+        TextView lt = new TextView(this);
+        lt.setText(k == 0 ? "—" : RaceEngine.formatElapsed(Math.max(0, last), dec));
+        lt.setTextSize(14);
+        lt.setTypeface(null, android.graphics.Typeface.BOLD);
+        lt.setTextColor(0xFFE8ECF4);
+        lt.setGravity(Gravity.END);
+        row.addView(lt, new LinearLayout.LayoutParams(dp(78), LinearLayout.LayoutParams.WRAP_CONTENT));
+        // gap: the leader's own time, +time on the same lap, or laps behind
+        TextView g = new TextView(this);
+        g.setTextSize(13);
+        g.setGravity(Gravity.END);
+        if (r == lead) {
+            g.setText((finished ? "✓ " : "") + RaceEngine.formatElapsed(lastCrossing(r), dec));
+            g.setTextColor(finished ? 0xFF5CC96B : 0xFFC3CBE0);
+        } else if (r.laps < lead.laps) {
+            int behind = lead.laps - r.laps;
+            g.setText(getResources().getQuantityString(R.plurals.leaders_laps_behind, behind, behind));
+            g.setTextColor(C_MUTED);
+        } else {
+            g.setText("+" + RaceEngine.formatElapsed(Math.max(0, lastCrossing(r) - lastCrossing(lead)), dec));
+            g.setTextColor(finished ? 0xFF5CC96B : C_MUTED);
+        }
+        row.addView(g, new LinearLayout.LayoutParams(dp(74), LinearLayout.LayoutParams.WRAP_CONTENT));
+        return row;
     }
 
     // ---- start gate counter ----
