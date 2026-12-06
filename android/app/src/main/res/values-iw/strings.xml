@@ -870,4 +870,5 @@
         <item quantity="one">הקפה</item>
         <item quantity="other">%d הקפות</item>
     </plurals>
+    <string name="kpi_men_women">גברים/נשים</string>
 </resources>

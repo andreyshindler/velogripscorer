@@ -1113,8 +1113,20 @@ public class RaceTimingActivity extends BaseActivity {
             row.addView(kpi(String.valueOf(results.size()), getString(R.string.kpi_riders)));
             row.addView(kpi(String.valueOf(Math.max(1, dists.size())), getString(R.string.kpi_distances)));
             row.addView(kpi(String.valueOf(maxLaps), getString(R.string.kpi_laps)));
-            // Waves only for a wave start: a mass start has one gun, whatever the file calls its group.
-            if (multiWave) row.addView(kpi(String.valueOf(waves), getString(R.string.kpi_waves)));
+            // Waves only for a wave start: a mass start has one gun, whatever the
+            // file calls its group. A mass start shows men / women instead
+            // (when the start list has genders).
+            if (multiWave) {
+                row.addView(kpi(String.valueOf(waves), getString(R.string.kpi_waves)));
+            } else {
+                int women = 0, men = 0;
+                for (RaceEngine.Result r : results) {
+                    String g = r.gender == null ? "" : r.gender.trim();
+                    if (g.isEmpty()) continue;
+                    if (BibVoice.isFemale(g)) women++; else men++;
+                }
+                if (women + men > 0) row.addView(kpi(men + "/" + women, getString(R.string.kpi_men_women)));
+            }
             return;
         }
         int onCourse = 0, finished = 0, dns = 0;

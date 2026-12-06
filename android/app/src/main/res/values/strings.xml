@@ -870,4 +870,5 @@
         <item quantity="one">1 lap</item>
         <item quantity="other">%d laps</item>
     </plurals>
+    <string name="kpi_men_women">Men/Women</string>
 </resources>
