@@ -1371,7 +1371,7 @@ public class RaceTimingActivity extends BaseActivity {
             String[] h = {"#", getString(R.string.bib_col), getString(R.string.name_col),
                     getString(R.string.leaders_laps_col), getString(R.string.leaders_last_lap_col),
                     getString(R.string.leaders_gap_col)};
-            int[] w = {38, 52, 0, 70, 78, 74};
+            int[] w = {50, 52, 0, 70, 78, 74};
             for (int i = 0; i < h.length; i++) {
                 TextView t = new TextView(this);
                 t.setText(h[i].toUpperCase(java.util.Locale.ROOT));
@@ -1386,16 +1386,24 @@ public class RaceTimingActivity extends BaseActivity {
             return row;
         }
         boolean finished = "finished".equals(r.status);
-        // place
+        // The podium: cycling puts the first five on it, running the first
+        // three. Those places carry a trophy and a lit row, so they read at a
+        // glance; a thicker line under the last one closes the podium.
+        int podium = prefs.winnersByGender() ? 3 : 5;
+        boolean onPodium = pos <= podium;
+        if (onPodium) row.setBackgroundColor(0xFF19233A);
+        if (pos == podium) rlp.bottomMargin = dp(3);
         TextView p = new TextView(this);
-        p.setText(String.valueOf(pos));
+        p.setText(onPodium ? "🏆" + pos : String.valueOf(pos));
         p.setGravity(Gravity.CENTER);
-        p.setTextSize(15);
+        p.setTextSize(onPodium ? 14 : 15);
         p.setTypeface(null, android.graphics.Typeface.BOLD);
-        int[][] medal = {{0xFF3B3212, 0xFFFFE07A}, {0xFF2C3340, 0xFFDFE6F0}, {0xFF3A2716, 0xFFFFB77A}};
-        if (pos <= 3) { p.setBackground(card(medal[pos - 1][0], 0, 9)); p.setTextColor(medal[pos - 1][1]); }
+        p.setPadding(0, dp(2), 0, dp(2));
+        int[][] medal = {{0xFF3B3212, 0xFFFFE07A}, {0xFF2C3340, 0xFFDFE6F0}, {0xFF3A2716, 0xFFFFB77A},
+                {0xFF1C2B4A, 0xFF8DB8FF}, {0xFF143238, 0xFF7FE0D6}};
+        if (onPodium) { p.setBackground(card(medal[pos - 1][0], 0, 9)); p.setTextColor(medal[pos - 1][1]); }
         else p.setTextColor(0xFFC3CBE0);
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(dp(34), LinearLayout.LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(dp(46), LinearLayout.LayoutParams.WRAP_CONTENT);
         plp.setMarginEnd(dp(4));
         row.addView(p, plp);
         // bib
