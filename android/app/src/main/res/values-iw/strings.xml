@@ -847,4 +847,16 @@
     <string name="sub_mass">זינוק המוני</string>
     <string name="sub_waves">%1$d גלים</string>
     <string name="fab_finish">🏁 סיום</string>
+    <string name="tab_reader">📡 קורא ותזמון</string>
+    <string name="tab_sounds">🔊 צלילים והכרזות</string>
+    <string name="rd_beeps">ביפים</string>
+    <string name="rd_voice">קול</string>
+    <string name="card_no_detect">בלי זיהוי אחרי הזינוק</string>
+    <string name="card_no_redetect">בלי זיהוי חוזר אחרי הקפה</string>
+    <string name="card_auto_dns">DNS אוטומטי אחרי</string>
+    <string name="card_chip_id_bib">מזהה שבב = מספר</string>
+    <string name="card_chips_per_racer">שבבים לרוכב</string>
+    <string name="card_antenna">עוצמת אנטנה</string>
+    <string name="timing_from_web_short">ⓘ מסונכרן עם האתר — השינוי האחרון קובע.</string>
+    <string name="rollcall_note_short">ⓘ DNS אוטומטי דורש קורא בקו הזינוק.</string>
 </resources>

@@ -847,4 +847,16 @@
     <string name="sub_mass">mass start</string>
     <string name="sub_waves">%1$d waves</string>
     <string name="fab_finish">🏁 Finish</string>
+    <string name="tab_reader">📡 Reader &amp; timing</string>
+    <string name="tab_sounds">🔊 Sounds &amp; voice</string>
+    <string name="rd_beeps">Beeps</string>
+    <string name="rd_voice">Voice</string>
+    <string name="card_no_detect">No detect after start</string>
+    <string name="card_no_redetect">No redetect after lap</string>
+    <string name="card_auto_dns">Auto-DNS no-shows after</string>
+    <string name="card_chip_id_bib">Chip ID = bib</string>
+    <string name="card_chips_per_racer">Chips per racer</string>
+    <string name="card_antenna">Antenna power</string>
+    <string name="timing_from_web_short">ⓘ Synced with the website — the latest change wins.</string>
+    <string name="rollcall_note_short">ⓘ Auto-DNS needs a reader at the start mat.</string>
 </resources>

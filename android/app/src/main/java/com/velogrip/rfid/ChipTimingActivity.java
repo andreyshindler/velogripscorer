@@ -56,6 +56,10 @@ public class ChipTimingActivity extends BaseActivity {
 
         WizardNav.attach(this, WizardNav.CHIP_TIMING);
         findViewById(R.id.backButton).setOnClickListener(v -> finish());
+        // Two tabs so neither scrolls: the reader and timing, and the sounds.
+        findViewById(R.id.tabReader).setOnClickListener(v -> showTab(0));
+        findViewById(R.id.tabSounds).setOnClickListener(v -> showTab(1));
+        showTab(lastTab);
         // Next opens the console, which holds Start race until the gun: the
         // start list is one tap away from there, not a step on the way.
         findViewById(R.id.readerNext).setOnClickListener(v -> {
@@ -243,7 +247,7 @@ public class ChipTimingActivity extends BaseActivity {
         if (heardFromService || probing) return;   // a running race owns the answer
         if (BridgeService.active) {                // timing runs: never take its reader
             readerStatus.setText(R.string.reader_in_use_by_console);
-            readerStatus.setTextColor(0xFF3F7A16);
+            readerStatus.setTextColor(0xFF5CC96B);
             return;
         }
         probing = true;
@@ -265,7 +269,7 @@ public class ChipTimingActivity extends BaseActivity {
                 : wifiReasonOr(message);
         if (clockState != null && !clockState.isEmpty()) text = text + "\n" + clockState;
         readerStatus.setText(text);
-        readerStatus.setTextColor(connected ? 0xFF3F7A16 : 0xFFC0392B);
+        readerStatus.setTextColor(connected ? 0xFF5CC96B : 0xFFFF8A80);
     }
 
     /** Why the reader did not answer, in the operator's terms.
@@ -613,5 +617,28 @@ public class ChipTimingActivity extends BaseActivity {
         } catch (NumberFormatException e) {
             return fallback;
         }
+    }
+
+    /** The tab last open, so coming back to this screen keeps it. */
+    private static int lastTab = 0;
+
+    private void showTab(int tab) {
+        lastTab = tab;
+        findViewById(R.id.pageReader).setVisibility(tab == 0 ? View.VISIBLE : View.GONE);
+        findViewById(R.id.pageSounds).setVisibility(tab == 1 ? View.VISIBLE : View.GONE);
+        paintTab(findViewById(R.id.tabReader), tab == 0);
+        paintTab(findViewById(R.id.tabSounds), tab == 1);
+    }
+
+    private void paintTab(TextView t, boolean on) {
+        if (on) {
+            android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
+            d.setColor(0xFF2B3550);
+            d.setCornerRadius(10 * getResources().getDisplayMetrics().density);
+            t.setBackground(d);
+        } else {
+            t.setBackground(null);
+        }
+        t.setTextColor(on ? 0xFFFFFFFF : getColor(R.color.text_muted));
     }
 }
