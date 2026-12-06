@@ -219,6 +219,13 @@ public final class Prefs {
     public boolean resultsPrivate() { return sp.getBoolean("resultsPrivate", false); }
     public void setResultsPrivate(boolean on) { sp.edit().putBoolean("resultsPrivate", on).apply(); }
     public String sport() { return sp.getString("sport", ""); }
+    /** Running and walking call (and show) a winner per gender — the first man
+     *  and the first woman; cycling only the overall winner of each distance.
+     *  The same running test the server uses (isTimeOnlySport). */
+    public boolean winnersByGender() {
+        return java.util.regex.Pattern.compile("run|walk", java.util.regex.Pattern.CASE_INSENSITIVE)
+                .matcher(sport()).find();
+    }
     public void setSport(String s) { sp.edit().putString("sport", s.trim()).apply(); }
     public boolean emailParticipants() { return sp.getBoolean("emailParticipants", false); }
     public void setEmailParticipants(boolean on) { sp.edit().putBoolean("emailParticipants", on).apply(); }
