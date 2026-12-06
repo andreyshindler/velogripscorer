@@ -1173,9 +1173,14 @@ public class RaceTimingActivity extends BaseActivity {
                 idxOf.put(r.lapPassingId[i], i);
             }
         }
+        // The last crossing, then the two riders before it — other riders,
+        // each once (not the same rider's earlier lap).
         List<RaceStore.Passing> counted = new ArrayList<>();
+        java.util.Set<String> bibsShown = new java.util.HashSet<>();
         for (RaceStore.Passing p : store.latestPassings(60)) {
-            if (!byPid.containsKey(p.id)) continue;
+            RaceEngine.Result pr = byPid.get(p.id);
+            if (pr == null) continue;
+            if (!bibsShown.add(pr.bib == null ? "" : pr.bib)) continue;
             counted.add(p);
             if (counted.size() == 3) break;
         }
@@ -1419,7 +1424,9 @@ public class RaceTimingActivity extends BaseActivity {
             return;
         }
         String pages = getString(R.string.page_counts, racerTotalCache, page + 1, totalPages);
-        if (lastTapText != null) {
+        if (findViewById(R.id.jcCard).getVisibility() == View.VISIBLE) {
+            hint.setText(pages); // who crossed is on the Just crossed card
+        } else if (lastTapText != null) {
             hint.setText(lastTapText + "   " + pages);
         } else {
             hint.setText(getString(R.string.timing_hint, racerTotalCache, page + 1, totalPages));

@@ -234,6 +234,8 @@
                 android:id="@+id/jcName"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:gravity="left"
+                android:textDirection="ltr"
                 android:ellipsize="end"
                 android:singleLine="true"
                 android:textColor="#E8ECF4"
@@ -434,8 +436,8 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
+        android:layout_marginHorizontal="8dp"
         android:fillViewport="true"
-        android:paddingHorizontal="8dp"
         android:paddingVertical="2dp">
 
         <LinearLayout
