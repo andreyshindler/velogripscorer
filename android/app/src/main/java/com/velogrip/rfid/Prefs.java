@@ -166,9 +166,11 @@ public final class Prefs {
     public void setOnCourseLastAt(long t) { sp.edit().putLong("onCourseLastAt", t).apply(); }
     public boolean onCourseDone() { return sp.getBoolean("onCourseDone", false); }
     public void setOnCourseDone(boolean on) { sp.edit().putBoolean("onCourseDone", on).apply(); }
+    public int onCourseLastCount() { return sp.getInt("onCourseLastCount", -1); }
+    public void setOnCourseLastCount(int n) { sp.edit().putInt("onCourseLastCount", n).apply(); }
     public void resetOnCourse(long gun) {
         sp.edit().putLong("onCourseGun", gun).putLong("onCourseSince", 0).putLong("onCourseLastAt", 0)
-                .putBoolean("onCourseDone", false).apply();
+                .putBoolean("onCourseDone", false).putInt("onCourseLastCount", -1).apply();
     }
     /** The text-to-speech voice for bib numbers ("" = the engine's default Hebrew voice). */
     public String voiceName() { return sp.getString("voiceName", ""); }

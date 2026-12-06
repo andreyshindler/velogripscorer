@@ -29,8 +29,9 @@ final class OnCourseCall {
 
     static final class Call {
         final String text;
+        final int count;    // riders still out when it was said
         final boolean last; // "everyone is in": said once, then the calls stop
-        Call(String text, boolean last) { this.text = text; this.last = last; }
+        Call(String text, int count) { this.text = text; this.count = count; this.last = count == 0; }
     }
 
     private OnCourseCall() { }
@@ -69,16 +70,20 @@ final class OnCourseCall {
                 return null;
             }
             Context he = WinnerCall.hebrew(ctx);
-            if (left == 0) return new Call(he.getString(R.string.oncourse_done), true);
-            if (now - prefs.onCourseLastAt() < prefs.onCourseEveryMin() * 60_000L) return null;
+            if (left == 0) return new Call(he.getString(R.string.oncourse_done), 0);
+            // The last three are called as each of them comes in ("נשארו 2…",
+            // "מתחרה אחרון…"), not on the interval; a count that doesn't
+            // change is repeated at the interval as a reminder.
+            boolean lastThreeChanged = left <= 3 && left != prefs.onCourseLastCount();
+            if (!lastThreeChanged && now - prefs.onCourseLastAt() < prefs.onCourseEveryMin() * 60_000L) return null;
 
-            if (left == 1 && bibs.size() == 1) return new Call(he.getString(R.string.oncourse_last, bibs.get(0)), false);
+            if (left == 1 && bibs.size() == 1) return new Call(he.getString(R.string.oncourse_last, bibs.get(0)), 1);
             if (left <= 3 && bibs.size() == left) {
                 bibs.sort((a, b) -> {
                     try { return Long.compare(Long.parseLong(a), Long.parseLong(b)); }
                     catch (NumberFormatException e) { return a.compareTo(b); }
                 });
-                return new Call(he.getString(R.string.oncourse_few, left, String.join(", ", bibs)), false);
+                return new Call(he.getString(R.string.oncourse_few, left, String.join(", ", bibs)), left);
             }
             String line = he.getString(R.string.oncourse_total, left);
             if (byDistance.size() > 1) {
@@ -88,7 +93,7 @@ final class OnCourseCall {
                         parts.add(he.getString(R.string.oncourse_part, e.getValue(), e.getKey()));
                 if (!parts.isEmpty()) line += ": " + String.join(", ", parts);
             }
-            return new Call(line, false);
+            return new Call(line, left);
         } catch (RuntimeException e) {
             return null; // never let the call get in the way of timing
         }
@@ -97,6 +102,7 @@ final class OnCourseCall {
     /** The call was said: the next one is an interval from now. */
     static void spoke(Prefs prefs, Call call, long now) {
         prefs.setOnCourseLastAt(now);
+        prefs.setOnCourseLastCount(call.count);
         if (call.last) prefs.setOnCourseDone(true);
     }
 
