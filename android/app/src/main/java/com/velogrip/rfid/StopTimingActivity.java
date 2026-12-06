@@ -15,7 +15,7 @@ public class StopTimingActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        new AlertDialog.Builder(this, R.style.AppDialog)
                 .setTitle(getString(R.string.stop_timing_title, getString(R.string.app_name)))
                 .setMessage(R.string.stop_timing_message)
                 .setPositiveButton(R.string.notif_stop_timing, (d, w) -> {

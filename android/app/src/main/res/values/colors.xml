@@ -30,4 +30,5 @@
     <color name="btn_bg">#1C2436</color>
     <color name="accent_go">#43B54F</color>
     <color name="accent_blue">#3F6FD1</color>
+    <color name="dialog_accent">#FF9F43</color>
 </resources>
