@@ -6,18 +6,18 @@
 
     <!-- Semantic colors — LIGHT values. values-night/colors.xml overrides them
          when the toggle (or system) selects dark. -->
-    <color name="app_bg">#F4F5F7</color>
+    <color name="app_bg">#F4F6FA</color>
     <color name="surface">#FFFFFF</color>
-    <color name="surface_alt">#F1F3F6</color>
-    <color name="text_primary">#111111</color>
-    <color name="text_secondary">#333333</color>
-    <color name="text_muted">#777777</color>
-    <color name="text_faint">#BFBFBF</color>
-    <color name="border">#BBBBBB</color>
-    <color name="divider">#DDDDDD</color>
-    <color name="menu_section_bg">#EDEDED</color>
-    <color name="menu_divider">#DDDDDD</color>
-    <color name="nav_bar_bg">#111111</color>
+    <color name="surface_alt">#EEF1F6</color>
+    <color name="text_primary">#141A26</color>
+    <color name="text_secondary">#3A4356</color>
+    <color name="text_muted">#6B7588</color>
+    <color name="text_faint">#B8C0CE</color>
+    <color name="border">#E3E7EF</color>
+    <color name="divider">#E3E7EF</color>
+    <color name="menu_section_bg">#EEF1F6</color>
+    <color name="menu_divider">#E3E7EF</color>
+    <color name="nav_bar_bg">#0F1420</color>
     <!-- Idle / finished bib tile (the vivid green/yellow/blue tiles are set in code). -->
     <color name="tile_idle_bg">#EDEDED</color>
     <color name="tile_idle_text">#9AA0A6</color>
@@ -26,4 +26,8 @@
     <color name="counter_bg">#E8F5E9</color>
     <color name="counter_text">#2E7D32</color>
     <color name="counter_stroke">#7BC67E</color>
+    <!-- Version 3 ("Race Control") shapes: header buttons, primary action. -->
+    <color name="btn_bg">#1C2436</color>
+    <color name="accent_go">#43B54F</color>
+    <color name="accent_blue">#3F6FD1</color>
 </resources>
