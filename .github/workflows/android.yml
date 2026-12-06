@@ -134,12 +134,13 @@ jobs:
           fi
 
           # Never mid-race: installing restarts the app, which stops the
-          # reader. The reader service is up whenever the timing screen was
-          # opened, race or not, so that alone doesn't hold the install: a
-          # race is live when the service is up AND a crossing (chip read or
-          # hand mark) was recorded in the last 15 minutes. The app keeps that
-          # time in its prefs (lastCrossingAt); the debug build lets run-as
-          # read them. Prefs that can't be read at all: hold, to be safe.
+          # reader. With no race running it always installs (the owner's
+          # standing call). A race is running when the app says so — raceLive
+          # in its prefs: gunned and not finished — and a crossing (chip read
+          # or hand mark) came in the last 30 minutes, so a test race left
+          # gunned does not hold installs for ever. An app too old to write
+          # raceLive falls back to: a crossing in the last 15 minutes. The
+          # debug build lets run-as read the prefs; unreadable prefs: hold.
           # A manual run with "force_install" skips the check (the operator asked).
           if [ "$FORCE_INSTALL" != "true" ] && timeout 20 adb -s "$TABLET" shell dumpsys activity services "$PKG" 2>/dev/null \
                | grep 'ServiceRecord' | grep -F " ${PKG}/" | grep -q 'BridgeService'; then
@@ -152,15 +153,21 @@ jobs:
             LAST="$(echo "$PREFS" | sed -n 's/.*name="lastCrossingAt" value="\([0-9]*\)".*/\1/p' | head -1)"
             TNOW="$(timeout 20 adb -s "$TABLET" shell date +%s 2>/dev/null | tr -d '\r' || true)"
             [ -n "$TNOW" ] || TNOW="$(date +%s)"
+            if echo "$PREFS" | grep -q 'name="raceLive"'; then
+              LIMIT=30
+              echo "$PREFS" | grep -q 'name="raceLive" value="true"' || LAST=""   # no race: install
+            else
+              LIMIT=15
+            fi
             if [ -n "$LAST" ]; then
               AGO=$(( (TNOW * 1000 - LAST) / 60000 ))
-              if [ "$AGO" -lt 15 ]; then
+              if [ "$AGO" -lt "$LIMIT" ]; then
                 tg "⏸ ${APP} (${SHORT}) לא הותקן: מרוץ חי, נרשמה חציה לפני ${AGO} דק'. הקובץ נשלח למעלה, התקן אחרי המרוץ."
                 adb disconnect "$TABLET" > /dev/null 2>&1 || true
                 exit 0
               fi
             fi
-            echo "reader service up but no crossing in 15 min: installing"
+            echo "reader service up but no race running: installing"
           fi
 
           # -r replaces the app and keeps its data (races, start lists, settings).

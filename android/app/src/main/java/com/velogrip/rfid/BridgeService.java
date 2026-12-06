@@ -461,6 +461,7 @@ public class BridgeService extends Service {
         // starts the instant the race does; while there's no gun (setup / after
         // a restart) the per-racer beeps are re-armed.
         boolean started = raceHasGun();
+        prefs.setRaceLive(started && !prefs.raceFinalized());
         // No gun anywhere means setup or a restart: forget what we have stored,
         // so a re-gunned race records its crossings from scratch.
         if (!started) { beepedRacers.clear(); crossingsByEpc.clear(); leaderDoneAt.clear(); WinnerCall.reset(); }

@@ -647,6 +647,7 @@ public class RaceTimingActivity extends BaseActivity {
         multiWave = named > 0 && RaceSetupActivity.TYPE_WAVE.equals(prefs.startType());
         anyGun = false;
         for (Long g : gunByWave.values()) if (g != null) anyGun = true;
+        prefs.setRaceLive(anyGun && !prefs.raceFinalized());
         updatePreGunOptions();
         if (!multiWave) {
             waveFilter = null;

@@ -72,6 +72,10 @@ public final class Prefs {
     /** The race console's tab: 0 = Grid, 1 = Finish list. */
     public int consoleTab() { return sp.getInt("consoleTab", 0); }
     public void setConsoleTab(int tab) { sp.edit().putInt("consoleTab", tab).apply(); }
+    /** A race is being timed on this tablet: gunned and not finished. The
+     *  build pipeline reads it over adb before installing a new version. */
+    public boolean raceLive() { return sp.getBoolean("raceLive", false); }
+    public void setRaceLive(boolean on) { if (raceLive() != on) sp.edit().putBoolean("raceLive", on).apply(); }
     public String contestTitle() { return sp.getString("contestTitle", ""); }
 
     public String accountEmail() { return sp.getString("accountEmail", DEFAULT_EMAIL); }
