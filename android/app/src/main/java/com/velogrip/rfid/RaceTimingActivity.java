@@ -472,22 +472,37 @@ public class RaceTimingActivity extends BaseActivity {
         opts.setVisibility(View.VISIBLE);
     }
 
-    private android.animation.ObjectAnimator liveDotPulse;
+    private android.animation.ValueAnimator liveDotPulse, liveBadgeBlink;
 
-    /** The green dot breathes while results go live, so "on" reads at a glance. */
+    /** A blink (full → faint → full, on repeat) over the given views. */
+    private static android.animation.ValueAnimator blink(View... views) {
+        android.animation.ValueAnimator a = android.animation.ValueAnimator.ofFloat(1f, 0.25f);
+        a.setDuration(600);
+        a.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        a.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+        a.addUpdateListener(v -> { for (View x : views) x.setAlpha((float) v.getAnimatedValue()); });
+        a.start();
+        return a;
+    }
+
+    /** "● LIVE ON" blinks while results go live, so "on" reads at a glance. */
     private void startLiveDot(View dot) {
         if (liveDotPulse != null && liveDotPulse.isRunning()) return;
-        liveDotPulse = android.animation.ObjectAnimator.ofFloat(dot, "alpha", 1f, 0.25f);
-        liveDotPulse.setDuration(700);
-        liveDotPulse.setRepeatCount(android.animation.ValueAnimator.INFINITE);
-        liveDotPulse.setRepeatMode(android.animation.ValueAnimator.REVERSE);
-        liveDotPulse.start();
+        liveDotPulse = blink(dot, findViewById(R.id.liveChipText));
     }
 
     private void stopLiveDot() {
         if (liveDotPulse != null) { liveDotPulse.cancel(); liveDotPulse = null; }
         View dot = findViewById(R.id.liveDot);
         if (dot != null) dot.setAlpha(1f);
+        View text = findViewById(R.id.liveChipText);
+        if (text != null) text.setAlpha(1f);
+    }
+
+    private void stopLiveBadge() {
+        if (liveBadgeBlink != null) { liveBadgeBlink.cancel(); liveBadgeBlink = null; }
+        View badge = findViewById(R.id.liveBadge);
+        if (badge != null) badge.setAlpha(1f);
     }
 
     /** "● LIVE" in red while results go to the website, grey "LIVE OFF" when held. */
@@ -501,6 +516,9 @@ public class RaceTimingActivity extends BaseActivity {
         bg.setColor(live ? 0xFFD62D2D : 0xFF4A5568);
         bg.setCornerRadius(dp(12));
         badge.setBackground(bg);
+        // Blinks the whole race while results are live; still when held.
+        if (!live) stopLiveBadge();
+        else if (liveBadgeBlink == null || !liveBadgeBlink.isRunning()) liveBadgeBlink = blink(badge);
     }
 
     /** From the header badge: asks first, since mid-race this decides whether
@@ -2800,6 +2818,8 @@ public class RaceTimingActivity extends BaseActivity {
     protected void onPause() {
         super.onPause();
         handler.removeCallbacks(ticker);
+        stopLiveDot();   // no animating a hidden screen; the next render restarts them
+        stopLiveBadge();
         handler.removeCallbacks(onCourseTick);
         handler.removeCallbacks(renderTask); // onResume re-renders fresh anyway
         handler.removeCallbacks(rollCallTick);
