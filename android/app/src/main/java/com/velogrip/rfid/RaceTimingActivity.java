@@ -233,8 +233,7 @@ public class RaceTimingActivity extends BaseActivity {
         findViewById(R.id.menuButton).setOnClickListener(v -> raceControl());
         findViewById(R.id.tabGrid).setOnClickListener(v -> { prefs.setConsoleTab(0); applyViewMode(); });
         findViewById(R.id.tabList).setOnClickListener(v -> { prefs.setConsoleTab(1); applyViewMode(); });
-        findViewById(R.id.tabProgress).setOnClickListener(v ->
-                startActivity(new Intent(this, RaceProgressActivity.class)));
+        findViewById(R.id.tabProgress).setOnClickListener(v -> { prefs.setConsoleTab(2); applyViewMode(); });
         findViewById(R.id.jcUndo).setOnClickListener(v -> undoJustCrossed());
 
         findViewById(R.id.homeButton).setOnClickListener(v -> {
@@ -321,15 +320,17 @@ public class RaceTimingActivity extends BaseActivity {
     /** Tabs: Grid shows only the tiles, filling the height (as many rows as
      *  fit); Finish list shows only the list. Progress opens its own screen. */
     private void applyViewMode() {
-        boolean grid = prefs.consoleTab() == 0;
-        fastTap = grid;
+        int tab = prefs.consoleTab();
+        boolean grid = tab == 0, list = tab == 1, progress = tab == 2;
+        fastTap = !list; // the grid fills the height whenever it is shown
         pager.setVisibility(grid ? View.VISIBLE : View.GONE);
         findViewById(R.id.pageNav).setVisibility(grid ? View.VISIBLE : View.INVISIBLE);
-        findViewById(R.id.resultsHeader).setVisibility(grid ? View.GONE : View.VISIBLE);
-        findViewById(R.id.resultsScroll).setVisibility(grid ? View.GONE : View.VISIBLE);
+        findViewById(R.id.resultsHeader).setVisibility(list ? View.VISIBLE : View.GONE);
+        findViewById(R.id.resultsScroll).setVisibility(list ? View.VISIBLE : View.GONE);
+        findViewById(R.id.progressScroll).setVisibility(progress ? View.VISIBLE : View.GONE);
         paintTab(R.id.tabGrid, grid);
-        paintTab(R.id.tabList, !grid);
-        paintTab(R.id.tabProgress, false);
+        paintTab(R.id.tabList, list);
+        paintTab(R.id.tabProgress, progress);
         lastPagerSig = "";            // page size changed -> force a rebuild
         pager.post(this::render);     // after layout, the pager height is known
     }
@@ -1016,6 +1017,7 @@ public class RaceTimingActivity extends BaseActivity {
         renderPager(tiles, doneBibs, pendingBibs, lapsByBib);
 
         renderResults(results, pendingEntries);
+        if (prefs.consoleTab() == 2) renderProgress(results);
 
         racerTotalCache = store.racerCount();
         boolean waitingBib = oldestRacerPending() != null;
@@ -1275,6 +1277,121 @@ public class RaceTimingActivity extends BaseActivity {
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
+    }
+
+    /**
+     * Progress tab, inside the console: a card per distance with a bar
+     * (finished · on course · out · not started) and the four counts.
+     * Finished and On course open the list of those riders.
+     */
+    private void renderProgress(List<RaceEngine.Result> results) {
+        LinearLayout box = findViewById(R.id.progressBox);
+        box.removeAllViews();
+        java.util.Map<String, int[]> byDist = new java.util.LinkedHashMap<>(); // total, finished, on course, out, not started
+        for (RaceEngine.Result r : results) {
+            if (multiWave && waveFilter != null && !waveFilter.equals(r.wave)) continue;
+            String d = r.distance == null ? "" : r.distance.trim();
+            int[] t = byDist.get(d);
+            if (t == null) { t = new int[5]; byDist.put(d, t); }
+            t[0]++;
+            if ("finished".equals(r.status)) t[1]++;
+            else if ("on_course".equals(r.status)) t[2]++;
+            else if ("not_started".equals(r.status)) t[4]++;
+            else t[3]++; // DNS / DNF / DSQ
+        }
+        if (byDist.isEmpty()) {
+            TextView none = line(getString(R.string.no_racers), 15, false, C_MUTED);
+            none.setPadding(dp(12), dp(24), dp(12), dp(24));
+            box.addView(none);
+            return;
+        }
+        List<String> dists = new ArrayList<>(byDist.keySet());
+        java.util.Collections.sort(dists, (a, b) -> Long.compare(bibNum(a.isEmpty() ? "x" : a), bibNum(b.isEmpty() ? "x" : b)));
+        for (final String d : dists) {
+            int[] t = byDist.get(d);
+            LinearLayout cardV = new LinearLayout(this);
+            cardV.setOrientation(LinearLayout.VERTICAL);
+            cardV.setPadding(dp(14), dp(12), dp(14), dp(12));
+            cardV.setBackground(card(C_CARD, 0xFF1F2840, 16));
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            clp.bottomMargin = dp(10);
+            cardV.setLayoutParams(clp);
+
+            LinearLayout head = new LinearLayout(this);
+            head.setGravity(Gravity.CENTER_VERTICAL);
+            TextView name = new TextView(this);
+            name.setText(d.isEmpty() ? getString(R.string.no_distance) : d);
+            name.setTextSize(17);
+            name.setTypeface(null, android.graphics.Typeface.BOLD);
+            name.setTextColor(0xFFE8ECF4);
+            head.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            TextView frac = new TextView(this);
+            frac.setText(getString(R.string.progress_frac, t[1], t[0] - t[3]));
+            frac.setTextSize(14);
+            frac.setTextColor(C_MUTED);
+            head.addView(frac);
+            cardV.addView(head);
+
+            // The bar: finished · on course · out · not started, by share.
+            LinearLayout bar = new LinearLayout(this);
+            android.graphics.drawable.GradientDrawable track = card(0xFF2B3550, 0, 6);
+            bar.setBackground(track);
+            bar.setClipToOutline(true);
+            int[] colors = {0xFF43B54F, 0xFF4CC9F0, 0xFF4A5570, 0x00000000};
+            for (int k = 0; k < 4; k++) {
+                int n = t[k + 1];
+                if (n <= 0) continue;
+                View seg = new View(this);
+                seg.setBackgroundColor(colors[k]);
+                bar.addView(seg, new LinearLayout.LayoutParams(0, dp(10), n));
+            }
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(10));
+            blp.topMargin = dp(10);
+            blp.bottomMargin = dp(10);
+            cardV.addView(bar, blp);
+
+            LinearLayout stats = new LinearLayout(this);
+            stats.addView(progressStat(t[1], getString(R.string.kpi_finished), 0xFF43B54F,
+                    () -> openProgressList(d, "finished")));
+            stats.addView(progressStat(t[2], getString(R.string.kpi_on_course), 0xFF4CC9F0,
+                    () -> openProgressList(d, "on_course")));
+            stats.addView(progressStat(t[3], getString(R.string.progress_out), 0xFF8B95AA, null));
+            stats.addView(progressStat(t[4], getString(R.string.progress_not_started), 0xFF8B95AA, null));
+            cardV.addView(stats);
+            box.addView(cardV);
+        }
+    }
+
+    private View progressStat(int n, String label, int dot, Runnable onTap) {
+        LinearLayout k = new LinearLayout(this);
+        k.setOrientation(LinearLayout.VERTICAL);
+        k.setPadding(dp(10), dp(7), dp(8), dp(7));
+        k.setBackground(card(0xFF1A2234, 0xFF232C40, 12));
+        TextView v = new TextView(this);
+        v.setText(onTap != null ? n + "  ›" : String.valueOf(n));
+        v.setTextSize(19);
+        v.setTypeface(null, android.graphics.Typeface.BOLD);
+        v.setTextColor(0xFFE8ECF4);
+        TextView l = new TextView(this);
+        l.setText("● " + label);
+        l.setTextSize(11);
+        l.setTextColor(dot);
+        l.setSingleLine(true);
+        k.addView(v);
+        k.addView(l);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        lp.setMargins(dp(3), 0, dp(3), 0);
+        k.setLayoutParams(lp);
+        if (onTap != null) k.setOnClickListener(x -> onTap.run());
+        return k;
+    }
+
+    private void openProgressList(String distance, String status) {
+        startActivity(new Intent(this, ProgressListActivity.class)
+                .putExtra(ProgressListActivity.EXTRA_DISTANCE, distance)
+                .putExtra(ProgressListActivity.EXTRA_STATUS, status));
     }
 
     // ---- start gate counter ----

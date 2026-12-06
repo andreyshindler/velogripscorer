@@ -490,6 +490,21 @@
             android:orientation="vertical" />
     </ScrollView>
 
+    <!-- Progress tab: per distance, finished / on course / out / not started -->
+    <ScrollView
+        android:id="@+id/progressScroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginHorizontal="12dp"
+        android:layout_weight="1"
+        android:visibility="gone">
+        <LinearLayout
+            android:id="@+id/progressBox"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+    </ScrollView>
+
     <!-- Page nav (grid tab) · Finish -->
     <LinearLayout
         android:id="@+id/actionRow"

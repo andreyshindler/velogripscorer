@@ -859,4 +859,7 @@
     <string name="card_antenna">Antenna power</string>
     <string name="timing_from_web_short">ⓘ Synced with the website — the latest change wins.</string>
     <string name="rollcall_note_short">ⓘ Auto-DNS needs a reader at the start mat.</string>
+    <string name="progress_frac">%1$d / %2$d finished</string>
+    <string name="progress_out">DNS / DNF</string>
+    <string name="progress_not_started">Not started</string>
 </resources>

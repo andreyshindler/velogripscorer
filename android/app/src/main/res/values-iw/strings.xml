@@ -859,4 +859,7 @@
     <string name="card_antenna">עוצמת אנטנה</string>
     <string name="timing_from_web_short">ⓘ מסונכרן עם האתר — השינוי האחרון קובע.</string>
     <string name="rollcall_note_short">ⓘ DNS אוטומטי דורש קורא בקו הזינוק.</string>
+    <string name="progress_frac">%1$d / %2$d סיימו</string>
+    <string name="progress_out">DNS / DNF</string>
+    <string name="progress_not_started">לא זינקו</string>
 </resources>
