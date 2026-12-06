@@ -71,3 +71,77 @@ jobs:
             -F caption="${CAPTION}" \
             "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendDocument" > /dev/null
           echo "APK sent to Telegram chat ${TG_CHAT_ID}."
+
+  # Installs the APK on the race tablet over Tailscale with ADB, from the VPS
+  # (the self-hosted runner deploy.yml uses), right after it is built. The
+  # Telegram message above still goes out with the file, so it can always be
+  # installed by hand. Best-effort: whatever happens here, the build stays
+  # green, and the bot says what happened. Set up once — see the repo variable
+  # TABLET_ADB (the tablet's Tailscale address, e.g. 100.x.y.z:5555); unset, the
+  # job does not run.
+  install-on-tablet:
+    name: Install on the tablet
+    needs: build
+    if: >-
+      github.event_name != 'pull_request' && vars.TABLET_ADB != '' &&
+      (github.ref_name == 'main' || github.ref_name == 'staging' || github.ref_name == 'android-next')
+    runs-on: self-hosted
+    timeout-minutes: 8
+    continue-on-error: true
+    env:
+      TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+      TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+      TABLET: ${{ vars.TABLET_ADB }}
+    steps:
+      - name: Fetch the APK just built
+        uses: actions/download-artifact@v4
+        with:
+          path: apk
+      - name: Install with ADB over Tailscale
+        run: |
+          set -uo pipefail
+          tg() {
+            [ -n "${TG_BOT_TOKEN:-}" ] || { echo "$1"; return 0; }
+            curl -sS --data-urlencode "chat_id=${TG_CHAT_ID}" --data-urlencode "text=$1" \
+              "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage" > /dev/null || true
+            echo "$1"
+          }
+          # The classic app and VeloGrip Next sit side by side on the tablet.
+          if [ "${GITHUB_REF_NAME}" = "android-next" ]; then PKG=com.velogrip.rfid.next; APP="VeloGrip Next"
+          else PKG=com.velogrip.rfid; APP="VeloGrip"; fi
+          SHORT="${GITHUB_SHA::7}"
+          APK="$(find apk -name '*.apk' | head -1)"
+          [ -n "$APK" ] || { echo "::warning::no APK artifact"; exit 0; }
+          if ! command -v adb > /dev/null; then
+            tg "⚠️ ${APP} (${SHORT}) לא הותקן בטאבלט: adb לא מותקן בשרת (sudo apt install -y adb)"; exit 0
+          fi
+
+          timeout 20 adb connect "$TABLET" || true
+          STATE="$(timeout 20 adb -s "$TABLET" get-state 2>&1 || true)"
+          if echo "$STATE" | grep -qi unauthorized; then
+            tg "⚠️ ${APP} (${SHORT}) לא הותקן: הטאבלט לא אישר את השרת. בטאבלט: אשר 'Allow USB debugging' (סמן 'תמיד לאפשר')."
+            exit 0
+          fi
+          if [ "$STATE" != "device" ]; then
+            tg "⚠️ ${APP} (${SHORT}) לא הותקן: הטאבלט לא מחובר (${TABLET}). בדוק ש-Tailscale דלוק בטאבלט. אם הטאבלט הופעל מחדש: חבר בכבל והרץ adb tcpip 5555."
+            exit 0
+          fi
+
+          # Never mid-race: installing restarts the app, which stops the
+          # reader. Timing running = the app's BridgeService is up.
+          if timeout 20 adb -s "$TABLET" shell dumpsys activity services "$PKG" 2>/dev/null \
+               | grep 'ServiceRecord' | grep -F " ${PKG}/" | grep -q 'BridgeService'; then
+            tg "⏸ ${APP} (${SHORT}) לא הותקן: תזמון רץ בטאבלט. הקובץ נשלח למעלה, התקן אחרי המרוץ."
+            adb disconnect "$TABLET" > /dev/null 2>&1 || true
+            exit 0
+          fi
+
+          # -r replaces the app and keeps its data (races, start lists, settings).
+          OUT="$(timeout 240 adb -s "$TABLET" install -r "$APK" 2>&1 || true)"
+          if echo "$OUT" | grep -q '^Success'; then
+            VCODE="$(timeout 20 adb -s "$TABLET" shell dumpsys package "$PKG" 2>/dev/null | sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' | head -1)"
+            tg "✅ ${APP} build ${VCODE:-?} הותקן בטאבלט (${GITHUB_REF_NAME} @ ${SHORT})"
+          else
+            tg "❌ ${APP} (${SHORT}) ההתקנה בטאבלט נכשלה: $(echo "$OUT" | tail -2 | tr '\n' ' ' | cut -c1-200)"
+          fi
+          adb disconnect "$TABLET" > /dev/null 2>&1 || true
