@@ -1624,11 +1624,12 @@ public class RaceTimingActivity extends BaseActivity {
         java.util.LinkedHashMap<String, RaceEngine.Result> winners = new java.util.LinkedHashMap<>();
         java.util.Map<String, Integer> shortCount = new java.util.HashMap<>();
         java.util.Set<String> distances = new java.util.LinkedHashSet<>();
+        boolean byGender = prefs.winnersByGender(); // cycling: the overall winner only
         for (RaceEngine.Result r : results) {
             String d = r.distance == null ? "" : r.distance.trim();
             distances.add(d);
             if ("finished".equals(r.status) && (r.lapTarget == 0 || r.laps >= r.lapTarget)) {
-                String k = d + "|" + (BibVoice.isFemale(r.gender) ? "F" : "M");
+                String k = d + "|" + (byGender && BibVoice.isFemale(r.gender) ? "F" : "M");
                 RaceEngine.Result w = winners.get(k);
                 if (w == null || r.elapsedMs < w.elapsedMs) winners.put(k, r);
             }

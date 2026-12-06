@@ -10,7 +10,8 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Who to call out as a winner: the first man and the first woman to finish the
+ * Who to call out as a winner (running: the first man and the first woman;
+ * cycling: the overall winner only — Prefs.winnersByGender) to finish the
  * full distance, in each distance — once each ("המנצח ב-10K: …", "המנצחת …").
  * Riders with no gender on the start list count with the men (the overall).
  * Shared by the reader service (chip reads) and the race console (riders
@@ -67,8 +68,10 @@ final class WinnerCall {
     }
 
     private static String dist(String d) { return d == null ? "" : d.trim(); }
-    private static String group(RaceEngine.Result r) {
-        return dist(r.distance) + "|" + (BibVoice.isFemale(r.gender) ? "F" : "M");
+    /** byGender (running): men and women each have a winner; otherwise
+     *  (cycling) one overall winner per distance, whoever it is. */
+    private static String group(RaceEngine.Result r, boolean byGender) {
+        return dist(r.distance) + "|" + (byGender && BibVoice.isFemale(r.gender) ? "F" : "M");
     }
 
     /** What to say if `bib` has just finished as the first of their distance
@@ -84,11 +87,12 @@ final class WinnerCall {
                 if (bib.equals(r.bib)) me = r;
             }
             if (me == null) return null;
-            String key = group(me);
+            boolean byGender = prefs.winnersByGender();
+            String key = group(me, byGender);
             if (called.contains(key)) return null;
             RaceEngine.Result winner = null;
             for (RaceEngine.Result r : results) {
-                if (!"finished".equals(r.status) || !key.equals(group(r))) continue;
+                if (!"finished".equals(r.status) || !key.equals(group(r, byGender))) continue;
                 if (r.lapTarget > 0 && r.laps < r.lapTarget) continue; // not the full distance
                 if (winner == null || r.elapsedMs < winner.elapsedMs) winner = r;
             }
