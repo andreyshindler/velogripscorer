@@ -1200,6 +1200,7 @@ public class RaceTimingActivity extends BaseActivity {
             // third line, inside the same tile.
             tile.setPadding(dp(showNames ? 3 : 8), dp(showNames ? 4 : 6), dp(showNames ? 3 : 8), dp(showNames ? 4 : 6));
 
+            int badgeLaps = 0; // the red "−1" corner tag of a rider the leader rule will finish short
             if (t instanceof String) { // No Bib / Unknown Racer
                 tile.setBackground(roundedTile(0xFF8A8F98));
                 tile.addView(line(getString(R.string.no_bib), 20, true, 0xFFFFFFFF));
@@ -1224,13 +1225,13 @@ public class RaceTimingActivity extends BaseActivity {
                 boolean willBeShort = started && !waiting && !notSeen && shortBy != null && shortBy > 0;
                 int bg = !started || notSeen ? 0xFF9AA0A6
                         : waiting ? 0xFFEDE023
-                        : willBeShort ? 0xFFFFC46B
-                        : (multiLap ? lapColor(currentLap) : 0xFF8DC63F);
+                        : (multiLap ? lapColor(currentLap) : 0xFF8DC63F); // short: their lap's colour, plus the tag
+                if (willBeShort) badgeLaps = shortBy;
                 tile.setBackground(roundedTile(bg));
                 String status = !started ? getString(R.string.not_started_wave)
                         : notSeen ? getString(R.string.not_seen_yet)
                         : waiting ? getString(R.string.time_pending)
-                        : willBeShort ? getString(R.string.will_finish_short, shortBy, currentLap, target)
+                        : willBeShort ? getString(R.string.will_finish_on, currentLap, target)
                         : multiLap ? getString(R.string.on_lap, currentLap, target)
                         : getString(R.string.tap_to_finish);
                 boolean tagWave = multiWave && r.wave != null && !r.wave.isEmpty();
@@ -1276,6 +1277,33 @@ public class RaceTimingActivity extends BaseActivity {
             lp.height = tileH;
             lp.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f);
             lp.setMargins(margin, margin, margin, margin);
+            if (badgeLaps > 0) {
+                // The tile keeps its lap colour; a red "−1" tag in the corner
+                // says this crossing ends their race short.
+                android.widget.FrameLayout holder = new android.widget.FrameLayout(this);
+                holder.setLayoutParams(lp);
+                holder.addView(tile, new android.widget.FrameLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+                TextView tag = new TextView(this);
+                tag.setText("−" + badgeLaps);
+                tag.setTextColor(0xFFFFFFFF);
+                tag.setTextSize(14);
+                tag.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                tag.setPadding(dp(7), dp(1), dp(7), dp(1));
+                android.graphics.drawable.GradientDrawable pill = new android.graphics.drawable.GradientDrawable();
+                pill.setColor(0xFFE0301E);
+                pill.setCornerRadius(dp(12));
+                pill.setStroke(dp(2), 0xFFFFFFFF);
+                tag.setBackground(pill);
+                tag.setClickable(false);
+                android.widget.FrameLayout.LayoutParams tlp = new android.widget.FrameLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                        Gravity.TOP | Gravity.START);
+                tlp.setMargins(dp(3), dp(3), 0, 0);
+                holder.addView(tag, tlp);
+                grid.addView(holder);
+                continue;
+            }
             tile.setLayoutParams(lp);
             grid.addView(tile);
         }
