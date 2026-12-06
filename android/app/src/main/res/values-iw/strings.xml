@@ -777,6 +777,14 @@
     <string name="winner_body_dist">במרחק %1$s: מספר %2$s, %3$s!</string>
     <string name="winner_bravo">כל הכבוד!</string>
     <string name="announce_winner">הכרזת המנצח בשמו</string>
+    <string name="announce_on_course">הכרזת מתחרים על המסלול</string>
+    <string name="on_course_every_label">הכרזת מתחרים על המסלול כל</string>
+    <string name="on_course_every_value">%1$d דקות</string>
+    <string name="oncourse_total">נשארו על המסלול %1$d מתחרים</string>
+    <string name="oncourse_part">%1$d ב%2$s</string>
+    <string name="oncourse_few">נשארו על המסלול %1$d מתחרים: מספרים %2$s</string>
+    <string name="oncourse_last">מתחרה אחרון על המסלול: מספר %1$s</string>
+    <string name="oncourse_done">כל המתחרים סיימו!</string>
     <string name="will_finish_short">−%1$d · יסיים ב-%2$d/%3$d</string>
     <string name="will_finish_on">יסיים ב-%1$d/%2$d</string>
     <string name="laps_short">−%1$d הקפה</string>

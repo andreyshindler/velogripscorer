@@ -106,6 +106,19 @@ public class RaceTimingActivity extends BaseActivity {
         @Override public void run() { tickClock(); handler.postDelayed(this, 100); }
     };
     private final Runnable renderTask = this::render;
+    /** Riders-on-course calls for a race timed by hand, with no reader service
+     *  running (the service makes them otherwise, screen off too). */
+    private final Runnable onCourseTick = new Runnable() {
+        @Override public void run() {
+            if (!bridgeRunning) {
+                long now = System.currentTimeMillis();
+                OnCourseCall.Call c = OnCourseCall.tick(RaceTimingActivity.this, prefs, store, now);
+                if (c != null && BibVoice.announceInfoShared(RaceTimingActivity.this, c.text))
+                    OnCourseCall.spoke(prefs, c, now);
+            }
+            handler.postDelayed(this, 3000);
+        }
+    };
     // Fires once when the roll-call window next closes, so no-shows flip to DNS
     // even if no further reads arrive.
     private final Runnable rollCallTick = this::scheduleRender;
@@ -2681,6 +2694,7 @@ public class RaceTimingActivity extends BaseActivity {
         super.onResume();
         render();
         handler.post(ticker);
+        handler.postDelayed(onCourseTick, 3000);
         registerReceiver(bridgeReceiver, new android.content.IntentFilter(BridgeService.ACTION_STATUS));
         // Timing was stopped from the notification while this race is still on:
         // back on the console means reading again.
@@ -2691,6 +2705,7 @@ public class RaceTimingActivity extends BaseActivity {
     protected void onPause() {
         super.onPause();
         handler.removeCallbacks(ticker);
+        handler.removeCallbacks(onCourseTick);
         handler.removeCallbacks(renderTask); // onResume re-renders fresh anyway
         handler.removeCallbacks(rollCallTick);
         unregisterReceiver(bridgeReceiver);

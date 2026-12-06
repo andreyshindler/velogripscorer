@@ -777,6 +777,14 @@
     <string name="winner_body_dist">In %1$s: number %2$s, %3$s!</string>
     <string name="winner_bravo">Well done!</string>
     <string name="announce_winner">Call out the winner by name</string>
+    <string name="announce_on_course">Call out riders still on course</string>
+    <string name="on_course_every_label">Call riders on course every</string>
+    <string name="on_course_every_value">%1$d min</string>
+    <string name="oncourse_total">%1$d riders still on course</string>
+    <string name="oncourse_part">%1$d in %2$s</string>
+    <string name="oncourse_few">%1$d riders still on course: numbers %2$s</string>
+    <string name="oncourse_last">Last rider on course: number %1$s</string>
+    <string name="oncourse_done">All riders are in!</string>
     <string name="will_finish_short">−%1$d · ends on %2$d/%3$d</string>
     <string name="will_finish_on">ends on %1$d/%2$d</string>
     <string name="laps_short">−%1$d lap</string>

@@ -153,6 +153,23 @@ public final class Prefs {
     /** Call out each distance's winner by name when they finish. */
     public boolean announceWinner() { return sp.getBoolean("announceWinner", true); }
     public void setAnnounceWinner(boolean on) { sp.edit().putBoolean("announceWinner", on).apply(); }
+    /** Say how many riders are still on course, every few minutes after the first finisher. */
+    public boolean announceOnCourse() { return sp.getBoolean("announceOnCourse", true); }
+    public void setAnnounceOnCourse(boolean on) { sp.edit().putBoolean("announceOnCourse", on).apply(); }
+    public int onCourseEveryMin() { return sp.getInt("onCourseEveryMin", 5); }
+    public void setOnCourseEveryMin(int m) { sp.edit().putInt("onCourseEveryMin", m).apply(); }
+    // OnCourseCall's state, for the race whose first gun is onCourseGun.
+    public long onCourseGun() { return sp.getLong("onCourseGun", 0); }
+    public long onCourseSince() { return sp.getLong("onCourseSince", 0); }
+    public void setOnCourseSince(long t) { sp.edit().putLong("onCourseSince", t).apply(); }
+    public long onCourseLastAt() { return sp.getLong("onCourseLastAt", 0); }
+    public void setOnCourseLastAt(long t) { sp.edit().putLong("onCourseLastAt", t).apply(); }
+    public boolean onCourseDone() { return sp.getBoolean("onCourseDone", false); }
+    public void setOnCourseDone(boolean on) { sp.edit().putBoolean("onCourseDone", on).apply(); }
+    public void resetOnCourse(long gun) {
+        sp.edit().putLong("onCourseGun", gun).putLong("onCourseSince", 0).putLong("onCourseLastAt", 0)
+                .putBoolean("onCourseDone", false).apply();
+    }
     /** The text-to-speech voice for bib numbers ("" = the engine's default Hebrew voice). */
     public String voiceName() { return sp.getString("voiceName", ""); }
     public void setVoiceName(String name) { sp.edit().putString("voiceName", name == null ? "" : name).apply(); }

@@ -677,6 +677,15 @@ public class BridgeService extends Service {
      *  race-wide lap count, or — when the race is not scored on laps at all —
      *  exactly one, the finish. An unknown lap count in a lap race is left
      *  uncapped rather than guessed at. Mirrors CheckpointActivity.maxTaps. */
+    /** "נשארו על המסלול …" every few minutes once the first rider is in. */
+    private void maybeCallOnCourse() {
+        long now = System.currentTimeMillis();
+        OnCourseCall.Call c = OnCourseCall.tick(this, prefs, store, now);
+        if (c == null) return;
+        if (voice == null) voice = new BibVoice(this);
+        if (voice.announceInfo(c.text)) OnCourseCall.spoke(prefs, c, now);
+    }
+
     /** The first man / first woman of their distance, called out by name
      *  (WinnerCall decides). Returns whether this crossing was announced. */
     private boolean maybeCallWinner(String epc) {
@@ -768,6 +777,7 @@ public class BridgeService extends Service {
         while (running.get()) {
             try {
                 Thread.sleep(UPLOAD_INTERVAL_MS);
+                if (!manualOnly && !checkpoint) maybeCallOnCourse();
                 // The finish device publishes its lap counts once, so checkpoints
                 // can cap taps. A manual checkpoint has none of its own to send.
                 // Settings the operator changed on this device ride along, and
