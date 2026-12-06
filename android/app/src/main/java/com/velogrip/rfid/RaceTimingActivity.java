@@ -1388,30 +1388,42 @@ public class RaceTimingActivity extends BaseActivity {
      */
     private void updateRaceEndBanner(List<RaceEngine.Result> results) {
         if (raceEndBanner == null) return;
+        // The first man (or rider with no gender) and the first woman of each
+        // distance, in finishing order of distance.
         java.util.LinkedHashMap<String, RaceEngine.Result> winners = new java.util.LinkedHashMap<>();
         java.util.Map<String, Integer> shortCount = new java.util.HashMap<>();
+        java.util.Set<String> distances = new java.util.LinkedHashSet<>();
         for (RaceEngine.Result r : results) {
             String d = r.distance == null ? "" : r.distance.trim();
+            distances.add(d);
             if ("finished".equals(r.status) && (r.lapTarget == 0 || r.laps >= r.lapTarget)) {
-                RaceEngine.Result w = winners.get(d);
-                if (w == null || r.elapsedMs < w.elapsedMs) winners.put(d, r);
+                String k = d + "|" + (BibVoice.isFemale(r.gender) ? "F" : "M");
+                RaceEngine.Result w = winners.get(k);
+                if (w == null || r.elapsedMs < w.elapsedMs) winners.put(k, r);
             }
             if ("on_course".equals(r.status) && r.lapsDown > 0) shortCount.merge(d, 1, Integer::sum);
         }
         if (winners.isEmpty()) { raceEndBanner.setVisibility(View.GONE); return; }
-        boolean many = winners.size() > 1;
+        boolean many = distances.size() > 1;
         StringBuilder sb = new StringBuilder();
         int decimals = prefs.timingDecimals();
-        for (java.util.Map.Entry<String, RaceEngine.Result> e : winners.entrySet()) {
-            RaceEngine.Result w = e.getValue();
-            if (sb.length() > 0) sb.append('\n');
-            sb.append("🏆 ");
-            if (many && !e.getKey().isEmpty()) sb.append(e.getKey()).append(" · ");
-            sb.append(w.bib);
-            if (w.name != null && !w.name.trim().isEmpty()) sb.append(" ").append(w.name.trim());
-            sb.append(" · ").append(RaceEngine.formatElapsed(w.elapsedMs, decimals));
-            Integer n = shortCount.get(e.getKey());
-            if (n != null && n > 0) sb.append('\n').append(getString(R.string.leader_closed_short, n));
+        for (String d : distances) {
+            for (String g : new String[]{"M", "F"}) {
+                RaceEngine.Result w = winners.get(d + "|" + g);
+                if (w == null) continue;
+                if (sb.length() > 0) sb.append('\n');
+                sb.append("🏆 ");
+                if (many && !d.isEmpty()) sb.append(d).append(" · ");
+                if ("F".equals(g)) sb.append(getString(R.string.winner_women_label)).append(" · ");
+                sb.append(w.bib);
+                if (w.name != null && !w.name.trim().isEmpty()) sb.append(" ").append(w.name.trim());
+                sb.append(" · ").append(RaceEngine.formatElapsed(w.elapsedMs, decimals));
+            }
+            Integer n = shortCount.get(d);
+            if (n != null && n > 0) {
+                if (sb.length() > 0) sb.append('\n');
+                sb.append(getString(R.string.leader_closed_short, n));
+            }
         }
         raceEndBanner.setText(sb.toString());
         raceEndBanner.setVisibility(View.VISIBLE);
@@ -1667,7 +1679,12 @@ public class RaceTimingActivity extends BaseActivity {
         prefs.setCrossingsEdited();
         LoudBeep.beep(this, prefs); // a hand-marked rider beeps like a chip read
         RaceStore.Racer r = racerOfEpc(epc); // ...and has their number read out
-        if (r != null) BibVoice.speak(this, prefs, r.bib, BibVoice.isFemale(r.gender));
+        if (r == null) return;
+        // The first man / woman of the distance, marked by hand, is called out
+        // as the winner instead of just the number.
+        WinnerCall.Announcement win = WinnerCall.check(this, prefs, store, r.bib);
+        if (win != null) BibVoice.announceShared(this, win.text, win.female);
+        else BibVoice.speak(this, prefs, r.bib, BibVoice.isFemale(r.gender));
     }
 
     private RaceStore.Racer racerOfEpc(String epc) {

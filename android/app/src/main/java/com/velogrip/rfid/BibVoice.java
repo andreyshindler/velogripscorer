@@ -198,6 +198,12 @@ final class BibVoice {
         shared.say(bib, female);
     }
 
+    /** A winner marked by hand, called out by the screens' shared voice. */
+    static synchronized void announceShared(Context ctx, String text, boolean female) {
+        if (shared == null) shared = new BibVoice(ctx);
+        shared.announce(text, female);
+    }
+
     void shutdown() {
         try { tts.stop(); tts.shutdown(); } catch (RuntimeException ignored) { }
     }
