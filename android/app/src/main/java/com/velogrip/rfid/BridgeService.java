@@ -685,7 +685,7 @@ public class BridgeService extends Service {
         WinnerCall.Announcement a = WinnerCall.check(this, prefs, store, key.substring(2));
         if (a == null) return false;
         if (voice == null) voice = new BibVoice(this);
-        voice.announce(a.text, a.female);
+        voice.announce(a);
         return true;
     }
 

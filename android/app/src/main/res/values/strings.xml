@@ -771,6 +771,11 @@
     <string name="winner_call_dist">The winner of %1$s: %2$s, %3$s</string>
     <string name="winner_call_dist_f">The winner of %1$s: %2$s, %3$s</string>
     <string name="winner_then">Then:</string>
+    <string name="winner_open">We have a winner!</string>
+    <string name="winner_open_f">We have a winner!</string>
+    <string name="winner_body">Number %1$s, %2$s!</string>
+    <string name="winner_body_dist">In %1$s: number %2$s, %3$s!</string>
+    <string name="winner_bravo">Well done!</string>
     <string name="announce_winner">Call out the winner by name</string>
     <string name="will_finish_short">−%1$d · ends on %2$d/%3$d</string>
     <string name="will_finish_on">ends on %1$d/%2$d</string>

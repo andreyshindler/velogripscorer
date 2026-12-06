@@ -1826,7 +1826,7 @@ public class RaceTimingActivity extends BaseActivity {
         // The first man / woman of the distance, marked by hand, is called out
         // as the winner instead of just the number.
         WinnerCall.Announcement win = WinnerCall.check(this, prefs, store, r.bib);
-        if (win != null) BibVoice.announceShared(this, win.text, win.female);
+        if (win != null) BibVoice.announceShared(this, win);
         else BibVoice.speak(this, prefs, r.bib, BibVoice.isFemale(r.gender));
     }
 

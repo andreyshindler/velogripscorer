@@ -58,9 +58,17 @@ final class BibVoice {
             });
             ready = true;
             afterWord = WinnerCall.hebrew(ctx.getApplicationContext()).getString(R.string.winner_then);
-            String a = pendingAnnouncement;
+            for (String clip : new String[] {"winner_m", "winner_f", "bravo_m", "bravo_f"}) {
+                try {
+                    Context app = ctx.getApplicationContext();
+                    int id = app.getResources().getIdentifier(clip, "raw", app.getPackageName());
+                    if (id != 0 && tts.addEarcon("[" + clip + "]", app.getPackageName(), id) == TextToSpeech.SUCCESS)
+                        clips.add(clip);
+                } catch (RuntimeException ignored) { }
+            }
+            WinnerCall.Announcement a = pendingAnnouncement;
             pendingAnnouncement = null;
-            if (a != null) { sayWinner(a, pendingAnnouncementFemale); return; }
+            if (a != null) { sayWinner(a); return; }
             String f = first;
             first = null;
             if (f != null) say(f, firstFemale);
@@ -115,16 +123,16 @@ final class BibVoice {
      * being said only beep; they are held and read together right after it,
      * the newest three, as one quick line: "ואחריו: 80, 66".
      */
-    synchronized void announce(String text, boolean female) {
-        if (text == null || text.trim().isEmpty()) return;
+    synchronized void announce(WinnerCall.Announcement a) {
+        if (a == null) return;
         if (!ready) { first = null; } // the announcement supersedes a number waiting for the engine
         try {
             announcing = true;
             announcedAt = System.currentTimeMillis();
             held.clear();
             waiting.set(0);
-            if (!ready) { pendingAnnouncement = text; pendingAnnouncementFemale = female; return; }
-            sayWinner(text, female);
+            if (!ready) { pendingAnnouncement = a; return; }
+            sayWinner(a);
         } catch (RuntimeException e) {
             announcing = false;
         }
@@ -133,12 +141,24 @@ final class BibVoice {
     /** Gap after the rider's own beep before the fanfare starts. */
     private static final int FANFARE_AFTER_BEEP_MS = 350;
 
+    /** The recorded clips the app has (registered with the engine as earcons,
+     *  so they play in its queue, in order with the spoken parts). */
+    private final java.util.Set<String> clips = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** A recorded clip if the app has it, else the same words in the tablet's voice. */
+    private void part(String clip, String words, String id) {
+        if (clips.contains(clip)) tts.playEarcon("[" + clip + "]", TextToSpeech.QUEUE_ADD, null, id);
+        else tts.speak(words, TextToSpeech.QUEUE_ADD, null, id);
+    }
+
     /**
-     * The fanfare, then the winner in an excited voice: higher and a touch
-     * quicker than the numbers. The engine takes pitch and rate when a line is
+     * The fanfare, the recorded "ויש לנו מנצח!", the number and name in the
+     * tablet's voice — a little higher and quicker than the numbers — and the
+     * recorded "כל הכבוד!". The engine takes pitch and rate when a line is
      * queued, so they are put back at once for the numbers that follow.
      */
-    private void sayWinner(String text, boolean female) {
+    private void sayWinner(WinnerCall.Announcement a) {
+        boolean female = a.female;
         new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
             try { LoudBeep.playFanfare(); } catch (RuntimeException ignored) { }
         }, FANFARE_AFTER_BEEP_MS);
@@ -147,15 +167,16 @@ final class BibVoice {
         applyChoice(female);
         tts.setPitch(Math.min(2.0f, prefs.voicePitch(female) * 1.18f));
         tts.setSpeechRate(1.15f);
-        tts.speak(text, TextToSpeech.QUEUE_ADD, null, "w" + n);
+        part(a.openClip, a.opener, "e" + n);
+        tts.speak(a.body, TextToSpeech.QUEUE_ADD, null, "e" + n);
+        part(a.closeClip, a.closer, "w" + n); // its end lets the held numbers go
         tts.setSpeechRate(1.1f);
         appliedPitch = -1f; // the next number sets its own pitch again
         // Numbers held during it must not be dropped as stale: the fanfare adds time.
         announcedAt = System.currentTimeMillis() + FANFARE_AFTER_BEEP_MS + LoudBeep.fanfareMs();
     }
     private volatile long announcedAt;
-    private volatile String pendingAnnouncement;
-    private volatile boolean pendingAnnouncementFemale;
+    private volatile WinnerCall.Announcement pendingAnnouncement;
 
     private synchronized void afterAnnouncement() {
         announcing = false;
@@ -190,7 +211,7 @@ final class BibVoice {
         if (bib == null || bib.trim().isEmpty()) return;
         // An announcement the engine never reported done must not hold the
         // numbers for the rest of the race.
-        if (announcing && System.currentTimeMillis() - announcedAt > 10_000) announcing = false;
+        if (announcing && System.currentTimeMillis() - announcedAt > 15_000) announcing = false;
         if (announcing) { // the winner is being called: wait, newest three
             held.addLast(bib.trim());
             while (held.size() > 3) held.removeFirst();
@@ -222,9 +243,9 @@ final class BibVoice {
     }
 
     /** A winner marked by hand, called out by the screens' shared voice. */
-    static synchronized void announceShared(Context ctx, String text, boolean female) {
+    static synchronized void announceShared(Context ctx, WinnerCall.Announcement a) {
         if (shared == null) shared = new BibVoice(ctx);
-        shared.announce(text, female);
+        shared.announce(a);
     }
 
     void shutdown() {

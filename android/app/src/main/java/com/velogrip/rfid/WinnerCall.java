@@ -22,10 +22,27 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 final class WinnerCall {
 
+    /**
+     * The call in three parts: a fixed opener and closer, recorded once by a
+     * real voice (res/raw/winner_m|f.mp3, bravo_m|f.mp3, looked up by name like
+     * StartSound's clips), and the number and name between them, which only
+     * the tablet's voice can say. A clip that isn't in the app is spoken by the
+     * tablet's voice instead.
+     */
     static final class Announcement {
-        final String text;
         final boolean female;
-        Announcement(String text, boolean female) { this.text = text; this.female = female; }
+        final String opener, body, closer;
+        final String openClip, closeClip;
+        Announcement(boolean female, String opener, String body, String closer) {
+            this.female = female;
+            this.opener = opener;
+            this.body = body;
+            this.closer = closer;
+            this.openClip = female ? "winner_f" : "winner_m";
+            this.closeClip = female ? "bravo_f" : "bravo_m";
+        }
+        /** The whole line, for the tablet's voice alone. */
+        String text() { return opener + " " + body + " " + closer; }
     }
 
     /** distance|F and distance|M groups whose winner is known (called or not). */
@@ -82,10 +99,12 @@ final class WinnerCall {
             String name = winner.name == null ? "" : winner.name.trim();
             String d = dist(winner.distance);
             Context he = hebrew(ctx);
-            String text = distances.size() > 1 && !d.isEmpty()
-                    ? he.getString(female ? R.string.winner_call_dist_f : R.string.winner_call_dist, d, winner.bib, name)
-                    : he.getString(female ? R.string.winner_call_f : R.string.winner_call, winner.bib, name);
-            return new Announcement(text, female);
+            String body = distances.size() > 1 && !d.isEmpty()
+                    ? he.getString(R.string.winner_body_dist, d, winner.bib, name)
+                    : he.getString(R.string.winner_body, winner.bib, name);
+            return new Announcement(female,
+                    he.getString(female ? R.string.winner_open_f : R.string.winner_open),
+                    body, he.getString(R.string.winner_bravo));
         } catch (RuntimeException e) {
             return null; // never let the announcement get in the way of timing
         }
