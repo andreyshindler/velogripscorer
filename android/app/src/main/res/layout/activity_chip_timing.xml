@@ -235,6 +235,16 @@
             </LinearLayout>
 
             <LinearLayout
+                android:id="@+id/rowAnnounceWinner"
+                style="@style/ChipRow"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_home_row"
+                android:paddingHorizontal="14dp">
+                <TextView style="@style/ChipLabel" android:text="@string/announce_winner" />
+                <Switch android:id="@+id/swAnnounceWinner" style="@style/RacerSwitch" />
+            </LinearLayout>
+
+            <LinearLayout
                 android:id="@+id/rowVoice"
                 style="@style/ChipRow"
                 android:layout_marginTop="6dp"

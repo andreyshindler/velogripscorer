@@ -91,6 +91,19 @@
         android:background="#F5821F"
         android:visibility="gone" />
 
+    <!-- Each distance's winner, and (leader rule) how many will finish short. -->
+    <TextView
+        android:id="@+id/raceEndBanner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:padding="8dp"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:textColor="#2A2000"
+        android:background="#FFD54A"
+        android:visibility="gone" />
+
     <!-- Clock row: ‹ prev · clock · next › -->
     <LinearLayout
         android:layout_width="match_parent"
