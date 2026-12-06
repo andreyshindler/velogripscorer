@@ -166,6 +166,9 @@ public final class Prefs {
     public void setOnCourseLastAt(long t) { sp.edit().putLong("onCourseLastAt", t).apply(); }
     public boolean onCourseDone() { return sp.getBoolean("onCourseDone", false); }
     public void setOnCourseDone(boolean on) { sp.edit().putBoolean("onCourseDone", on).apply(); }
+    /** The race (by its first gun) whose "everyone is in — close it?" was asked. */
+    public long closeOfferedGun() { return sp.getLong("closeOfferedGun", 0); }
+    public void setCloseOfferedGun(long g) { sp.edit().putLong("closeOfferedGun", g).apply(); }
     public int onCourseLastCount() { return sp.getInt("onCourseLastCount", -1); }
     public void setOnCourseLastCount(int n) { sp.edit().putInt("onCourseLastCount", n).apply(); }
     public void resetOnCourse(long gun) {

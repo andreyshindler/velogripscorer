@@ -756,6 +756,7 @@ public class RaceTimingActivity extends BaseActivity {
         updateSyncStatus();
         updateWaveUi();
         List<RaceEngine.Result> results = RaceResults.compute(store, prefs, prefs.raceFinalized());
+        maybeOfferClose(results);
 
         java.util.Set<String> finishedBibs = new java.util.HashSet<>();
         // Racers auto-marked DNS by the start-line roll call (computed, not stored).
@@ -2389,7 +2390,40 @@ public class RaceTimingActivity extends BaseActivity {
      *  finishers). Only riders who never crossed the line are still "out" — for
      *  those we ask whether to mark them DNS or DNF. Either way (or when nobody
      *  is left out) go to the results. */
-    private void finishRace() {
+    private void finishRace() { finishRace(false); }
+
+    private android.app.AlertDialog closeOffer;
+
+    /**
+     * The last rider is in: offer to close the race (the same as Finish race in
+     * the race controls). Asked once per race — "not now" keeps the console as
+     * it is, and Finish race is still there. Only once someone has finished and
+     * nobody is left on course or in a wave not yet gunned.
+     */
+    private void maybeOfferClose(List<RaceEngine.Result> results) {
+        if (prefs.raceFinalized() || (closeOffer != null && closeOffer.isShowing())) return;
+        long gun = 0;
+        for (RaceStore.Wave w : store.waves())
+            if (w.startedAtMs != null && (gun == 0 || w.startedAtMs < gun)) gun = w.startedAtMs;
+        if (gun == 0 || prefs.closeOfferedGun() == gun) return;
+        boolean someoneFinished = false;
+        for (RaceEngine.Result r : results) {
+            if ("on_course".equals(r.status) || "not_started".equals(r.status)) return;
+            if ("finished".equals(r.status)) someoneFinished = true;
+        }
+        if (!someoneFinished) return;
+        prefs.setCloseOfferedGun(gun);
+        closeOffer = new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.all_in_title)
+                .setMessage(R.string.all_in_close_q)
+                .setPositiveButton(R.string.all_in_close_yes, (d, w) -> finishRace(true))
+                .setNegativeButton(R.string.all_in_close_no, null)
+                .show();
+    }
+
+    /** @param confirmed the operator already said yes (the all-in offer): with
+     *  nobody left out there is nothing more to ask. */
+    private void finishRace(boolean confirmed) {
         // Preview with laps-down finalisation so partial-lap riders count as
         // finished; the only ones left "out" are those with no crossings at all.
         //
@@ -2409,6 +2443,11 @@ public class RaceTimingActivity extends BaseActivity {
         for (RaceEngine.Result r : results) {
             if ("on_course".equals(r.status) || "not_started".equals(r.status)) onCourse.add(r);
             else if ("DNS".equals(r.status) && r.bib != null && !r.bib.isEmpty()) noShows.add(r.bib);
+        }
+        if (onCourse.isEmpty() && confirmed) {
+            storeNoShows(noShows);
+            finalizeAndGoToResults();
+            return;
         }
         if (onCourse.isEmpty()) {
             new android.app.AlertDialog.Builder(this)

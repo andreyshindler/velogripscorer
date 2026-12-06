@@ -777,6 +777,10 @@
     <string name="winner_body_dist">במרחק %1$s: מספר %2$s, %3$s!</string>
     <string name="winner_bravo">כל הכבוד!</string>
     <string name="announce_winner">הכרזת המנצח בשמו</string>
+    <string name="all_in_title">🏁 כל המתחרים סיימו</string>
+    <string name="all_in_close_q">לסגור את המרוץ? הקורא ייעצר והתוצאות יהיו סופיות.</string>
+    <string name="all_in_close_yes">סגור מרוץ</string>
+    <string name="all_in_close_no">לא עכשיו</string>
     <string name="announce_on_course">הכרזת מתחרים על המסלול</string>
     <string name="on_course_every_label">הכרזת מתחרים על המסלול כל</string>
     <string name="on_course_every_value">%1$d דקות</string>
