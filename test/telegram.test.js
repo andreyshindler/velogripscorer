@@ -1199,3 +1199,56 @@ test('a racer saved with no distance is flagged, because no lap target can apply
   assert.match(warn, /no lap target applies/);
   assert.match(warn, /מקצה אופני הרים ארוך/, 'and it lists what the race uses');
 });
+
+test('a racer added to a league race can be added to the league races still to come', async () => {
+  const org = { Authorization: `Bearer ${organizer.token}` };
+  const admin = (await request(app).post('/api/auth/login')
+    .send({ email: 'admin@velogripscorer.local', password: 'change-me-please' })).body;
+  const adm = { Authorization: `Bearer ${admin.token}` };
+  const league = (await request(app).post('/api/leagues').set(adm).send({ name: 'Carry League', season: '2027' })).body.league;
+  const mk = async (title) => (await request(app).post('/api/contests').set(org)
+    .send({ kind: 'race', title, start_at: past, end_at: future })).body.id;
+  const r1 = await mk('Carry round 1'), r2 = await mk('Carry round 2'), r3 = await mk('Carry round 3'), r0 = await mk('Carry round 0');
+  for (const id of [r0, r1, r2, r3]) {
+    await request(app).post(`/api/leagues/${league.id}/races`).set(adm).send({ contest_id: id });
+  }
+  // round 0 is over: nobody is added to a finished race
+  await request(app).patch(`/api/contests/${r0}/status`).set(org).send({ status: 'finished' });
+  // round 3 already has bib 7701 (someone else's start list got there first)
+  await request(app).post(`/api/contests/${r3}/tags`).set(org)
+    .send({ epc: pad(7701), bib: '7701', participant: 'Already There' });
+
+  await text(ALLOWED, `/use ${r1}`);
+  send.reset();
+  await text(ALLOWED, '/add bib=7701 name=Late Rider cat=M40 dist=XCO gender=F team=Hawks');
+  const added = send.calls.find((m) => m.type === 'message' && /✅ Added/.test(m.text));
+  assert.ok(added, 'added to round 1');
+  assert.match(added.text, /other 2 races still to come/);
+  assert.doesNotMatch(added.text, /Carry round 0/, 'the finished round is not offered');
+  const btns = added.extra.reply_markup.inline_keyboard.flat().map((b) => b.callback_data);
+  assert.deepEqual(btns, ['lgadd:7701', 'lgno']);
+
+  send.reset();
+  await tap(ALLOWED, 'lgadd:7701');
+  const done = send.last('message').text;
+  assert.match(done, /added to:\n• Carry round 2/);
+  assert.match(done, /Carry round 3 — already there/);
+  const tags2 = (await request(app).get(`/api/contests/${r2}/tags`).set(org)).body.tags;
+  const t = tags2.find((x) => String(x.bib) === '7701');
+  assert.ok(t, 'copied into round 2');
+  assert.equal(t.participant, 'Late Rider');
+  assert.equal(t.category, 'M40');
+  assert.equal(t.distance, 'XCO');
+  assert.equal(t.team, 'Hawks');
+  const tags3 = (await request(app).get(`/api/contests/${r3}/tags`).set(org)).body.tags;
+  assert.equal(tags3.filter((x) => String(x.bib) === '7701').length, 1, 'no duplicate in round 3');
+  assert.equal(tags3.find((x) => String(x.bib) === '7701').participant, 'Already There');
+  const tags0 = (await request(app).get(`/api/contests/${r0}/tags`).set(org)).body.tags;
+  assert.ok(!tags0.some((x) => String(x.bib) === '7701'), 'the finished round is left alone');
+
+  // the racer card offers the same for an existing racer
+  send.reset();
+  await text(ALLOWED, '/edit 7701');
+  const card = send.last('message');
+  assert.ok(card.extra.reply_markup.inline_keyboard.flat().some((b) => b.callback_data === 'lgadd:7701'));
+});

@@ -123,6 +123,18 @@ function leagueRaceRows(leagueId) {
       WHERE lr.league_id = ? ORDER BY lr.round, datetime(c.start_at)`
   ).all(leagueId);
 }
+// The other races of this race's league(s) that are still to come (not
+// finished), in date order — where a racer added late should be added too.
+function otherLeagueRaces(contestId) {
+  return db.prepare(
+    `SELECT DISTINCT c.id, c.title, c.start_at
+       FROM league_races me
+       JOIN league_races lr ON lr.league_id = me.league_id
+       JOIN contests c ON c.id = lr.contest_id
+      WHERE me.contest_id = ? AND lr.contest_id != ? AND c.status != 'finished'
+      ORDER BY datetime(c.start_at), c.id`
+  ).all(contestId, contestId);
+}
 function leagueName(id) {
   const l = db.prepare('SELECT name FROM leagues WHERE id = ?').get(id);
   return l ? l.name : '';
@@ -739,7 +751,15 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
       waveId && `🚩${esc(waveName)}`,
       `🏷 ${esc(shortEpc(epc))}`,
     ].filter(Boolean);
-    await send.message(chatId, `✅ Added <b>#${esc(bib)}</b> ${esc(participant)} — ${parts.join(' · ')}`);
+    // A league race: offer, on the same message, to add them to the league's
+    // races still to come.
+    const others = bib ? otherLeagueRaces(contestId) : [];
+    const offer = others.length
+      ? `\n\nAdd them to the other ${others.length} race${others.length > 1 ? 's' : ''} still to come `
+        + `in this league too?\n${others.map((o) => `• ${esc(o.title)}`).join('\n')}`
+      : '';
+    await send.message(chatId, `✅ Added <b>#${esc(bib)}</b> ${esc(participant)} — ${parts.join(' · ')}${offer}`,
+      others.length ? { reply_markup: kb([[btn('➕ Add to all of them', `lgadd:${bib}`), btn('Only this race', 'lgno')]]) } : undefined);
     // A racer with no distance has no lap target, and the leader-ends-race
     // rule is keyed by distance — so in an XCO race this one cannot be scored.
     if (!distance) {
@@ -750,6 +770,43 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
           + `Set it with <code>/edit ${esc(bib)}</code> → Distance.`);
       }
     }
+  }
+
+  /**
+   * Copy a racer of the race being managed into every league race still to
+   * come: same name, chip(s), category, distance, team and gender; the wave by
+   * name when that race has one. A race that already has the bib is left alone
+   * (no duplicates), and a chip another rider holds there is reported, not taken.
+   */
+  async function addToLeagueRaces(chatId, bib) {
+    const c = await needRace(chatId);
+    if (!c) return;
+    const r = findRacer(await listRacers(c.id), bib);
+    if (!r) { await send.message(chatId, `No racer with bib #${esc(bib)} in this race.`); return; }
+    const others = otherLeagueRaces(c.id);
+    if (!others.length) { await send.message(chatId, 'No other races still to come in this league.'); return; }
+    const added = [], skipped = [];
+    for (const o of others) {
+      if (findRacer(await listRacers(o.id), bib)) { skipped.push(`${esc(o.title)} — already there`); continue; }
+      let waveId = null;
+      if (r.wave_name) {
+        const waves = ((await A('GET', `/contests/${o.id}/waves`)).json || {}).waves || [];
+        const w = waves.find((x) => String(x.name).toLowerCase() === String(r.wave_name).toLowerCase());
+        waveId = w ? w.id : null;
+      }
+      const res = await upsertRacer(o.id, { ...r, racer_status: '', wave_id: waveId }, { expectNew: true });
+      if (res.status === 409 && res.json && res.json.held_by_bib !== undefined) {
+        skipped.push(`${esc(o.title)} — chip already on #${esc(res.json.held_by_bib)} ${esc(res.json.held_by || '')}`);
+      } else if (res.status >= 400) {
+        skipped.push(`${esc(o.title)} — ${esc((res.json && res.json.error) || 'not added')}`);
+      } else {
+        added.push(esc(o.title));
+      }
+    }
+    const lines = [];
+    if (added.length) lines.push(`✅ <b>#${esc(bib)}</b> ${esc(r.participant || '')} added to:\n${added.map((t) => `• ${t}`).join('\n')}`);
+    if (skipped.length) lines.push(`⏭ Not added:\n${skipped.map((t) => `• ${t}`).join('\n')}`);
+    await send.message(chatId, lines.join('\n\n'));
   }
 
   async function cmdAdd(chatId, rest) {
@@ -784,15 +841,17 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
   /** The field picker for one racer — shown by /edit, and again after a save. */
   async function editPicker(chatId, r, prefix = 'Editing') {
     const bib = String(r.bib || '');
-    return send.message(chatId, `${prefix} ${racerLine(r)}\nChoose a field:`, {
-      reply_markup: kb([
-        [btn('Name', `ef:${bib}:participant`), btn('Bib', `ef:${bib}:bib`)],
-        [btn('Category', `ef:${bib}:category`), btn('Distance', `ef:${bib}:distance`)],
-        [btn('Team', `ef:${bib}:team`), btn('Gender', `ef:${bib}:gender`)],
-        [btn('Wave', `ef:${bib}:wave`), btn('Chip', `ef:${bib}:epc`)],
-        [btn('Status', `ef:${bib}:racer_status`), btn('🗑 Delete', `del:${bib}`)],
-      ]),
-    });
+    const rows = [
+      [btn('Name', `ef:${bib}:participant`), btn('Bib', `ef:${bib}:bib`)],
+      [btn('Category', `ef:${bib}:category`), btn('Distance', `ef:${bib}:distance`)],
+      [btn('Team', `ef:${bib}:team`), btn('Gender', `ef:${bib}:gender`)],
+      [btn('Wave', `ef:${bib}:wave`), btn('Chip', `ef:${bib}:epc`)],
+      [btn('Status', `ef:${bib}:racer_status`), btn('🗑 Delete', `del:${bib}`)],
+    ];
+    // A racer of a league race: copy them into the league's races still to come.
+    const c = await activeContest(chatId);
+    if (bib && c && otherLeagueRaces(c.id).length) rows.push([btn('➕ Add to the other league races', `lgadd:${bib}`)]);
+    return send.message(chatId, `${prefix} ${racerLine(r)}\nChoose a field:`, { reply_markup: kb(rows) });
   }
 
   /**
@@ -1601,6 +1660,8 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
     if (tag === 'edit') return cmdEdit(chatId, a);
     if (tag === 'del') return cmdDel(chatId, a);
     if (tag === 'delyes') return doDelete(chatId, a);
+    if (tag === 'lgadd') return addToLeagueRaces(chatId, a);
+    if (tag === 'lgno') return send.message(chatId, 'OK — only this race.');
     if (tag === 'delno') return send.message(chatId, 'Cancelled.');
     if (tag === 'eb') { // a racer picked from a name search
       const c = await activeContest(chatId);
