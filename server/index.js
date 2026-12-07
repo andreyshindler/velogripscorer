@@ -68,6 +68,27 @@ app.use('/api', leagues.router);
 
 app.get('/openapi.yaml', (_req, res) => res.sendFile(path.join(__dirname, '..', 'openapi.yaml')));
 app.use('/uploads', express.static(path.join(DATA_DIR, 'uploads')));
+// Staging wears blue in the browser tab (icon, manifest), production stays
+// orange: the two are otherwise the same site in two tabs.
+{
+  const { isStaging, stagingIcon, stagingManifest } = require('./staging-icon');
+  if (isStaging()) {
+    const fs = require('fs');
+    const pub = (f) => path.join(__dirname, '..', 'public', f);
+    app.get('/icon.svg', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
+      res.type('image/svg+xml').send(stagingIcon(fs.readFileSync(pub('icon.svg'), 'utf8')));
+    });
+    app.get('/icon-512.png', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
+      res.sendFile(pub('icon-512-staging.png'));
+    });
+    app.get('/manifest.webmanifest', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
+      res.type('application/manifest+json').send(stagingManifest(fs.readFileSync(pub('manifest.webmanifest'), 'utf8')));
+    });
+  }
+}
 app.use(
   express.static(path.join(__dirname, '..', 'public'), {
     setHeaders(res, filePath) {
