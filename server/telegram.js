@@ -135,6 +135,35 @@ function otherLeagueRaces(contestId) {
       ORDER BY datetime(c.start_at), c.id`
   ).all(contestId, contestId);
 }
+// Riders on any of a league's races who are missing from its races still to
+// come — a rider added to one round late, who the later rounds never got.
+// Races still to come with no start list at all are reported apart: they are
+// not ready yet, and filling them with the whole roster is not this.
+function leagueGaps(leagueId) {
+  const races = db.prepare(
+    `SELECT c.id, c.title, c.status FROM league_races lr JOIN contests c ON c.id = lr.contest_id
+      WHERE lr.league_id = ? ORDER BY datetime(c.start_at), c.id`
+  ).all(leagueId);
+  const bibsOf = new Map();
+  const riders = new Map(); // bib -> { bib, name, source } (latest race wins)
+  for (const r of races) {
+    const rows = db.prepare(
+      `SELECT TRIM(bib) AS bib, participant FROM tag_assignments WHERE contest_id = ? AND TRIM(bib) != ''`
+    ).all(r.id);
+    bibsOf.set(r.id, new Set(rows.map((x) => x.bib)));
+    for (const x of rows) riders.set(x.bib, { bib: x.bib, name: x.participant || '', source: r.id });
+  }
+  const toCome = races.filter((r) => r.status !== 'finished');
+  const upcoming = toCome.filter((r) => bibsOf.get(r.id).size > 0);
+  const empty = toCome.filter((r) => bibsOf.get(r.id).size === 0);
+  const gaps = [];
+  for (const rider of riders.values()) {
+    const missing = upcoming.filter((u) => !bibsOf.get(u.id).has(rider.bib));
+    if (missing.length) gaps.push({ ...rider, missing });
+  }
+  gaps.sort((a, b) => (Number(a.bib) || 0) - (Number(b.bib) || 0) || a.bib.localeCompare(b.bib));
+  return { gaps, upcoming, empty };
+}
 function leagueName(id) {
   const l = db.prepare('SELECT name FROM leagues WHERE id = ?').get(id);
   return l ? l.name : '';
@@ -781,12 +810,24 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
   async function addToLeagueRaces(chatId, bib) {
     const c = await needRace(chatId);
     if (!c) return;
-    const r = findRacer(await listRacers(c.id), bib);
-    if (!r) { await send.message(chatId, `No racer with bib #${esc(bib)} in this race.`); return; }
     const others = otherLeagueRaces(c.id);
     if (!others.length) { await send.message(chatId, 'No other races still to come in this league.'); return; }
+    const out = await copyRacer(c.id, bib, others);
+    if (!out) { await send.message(chatId, `No racer with bib #${esc(bib)} in this race.`); return; }
+    await send.message(chatId, copySummary(out));
+  }
+
+  /**
+   * Copy the racer with this bib from one race into others: same name, chip(s),
+   * category, distance, team and gender; the wave by name where that race has
+   * it. A race that already has the bib is left alone (no duplicates), and a
+   * chip another rider holds there is reported, not taken. null: no such racer.
+   */
+  async function copyRacer(srcContestId, bib, targets) {
+    const r = findRacer(await listRacers(srcContestId), bib);
+    if (!r) return null;
     const added = [], skipped = [];
-    for (const o of others) {
+    for (const o of targets) {
       if (findRacer(await listRacers(o.id), bib)) { skipped.push(`${esc(o.title)} — already there`); continue; }
       let waveId = null;
       if (r.wave_name) {
@@ -803,10 +844,63 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
         added.push(esc(o.title));
       }
     }
+    return { racer: r, added, skipped };
+  }
+
+  function copySummary({ racer, added, skipped }) {
     const lines = [];
-    if (added.length) lines.push(`✅ <b>#${esc(bib)}</b> ${esc(r.participant || '')} added to:\n${added.map((t) => `• ${t}`).join('\n')}`);
-    if (skipped.length) lines.push(`⏭ Not added:\n${skipped.map((t) => `• ${t}`).join('\n')}`);
-    await send.message(chatId, lines.join('\n\n'));
+    const who = `<b>#${esc(racer.bib)}</b> ${esc(racer.participant || '')}`;
+    if (added.length) lines.push(`✅ ${who} added to:\n${added.map((t) => `• ${t}`).join('\n')}`);
+    if (skipped.length) lines.push(`⏭ ${who} not added:\n${skipped.map((t) => `• ${t}`).join('\n')}`);
+    return lines.join('\n\n') || `${who}: nothing to do.`;
+  }
+
+  /** 🔎 League riders missing from the league's races still to come, with buttons to add them. */
+  async function leagueMissing(chatId, leagueId) {
+    const { gaps, upcoming, empty } = leagueGaps(Number(leagueId));
+    const emptyNote = empty.length
+      ? `\n\n⚠️ No start list yet (not checked): ${empty.map((r) => esc(r.title)).join(', ')}`
+      : '';
+    if (!upcoming.length) {
+      await send.message(chatId, `No races still to come with a start list in this league.${emptyNote}`);
+      return;
+    }
+    if (!gaps.length) {
+      await send.message(chatId, `✅ Every league rider is on the start lists of the races to come.${emptyNote}`);
+      return;
+    }
+    const lines = [`🔎 <b>Missing from races to come</b> — ${gaps.length} rider${gaps.length > 1 ? 's' : ''}`, ''];
+    for (const g of gaps) {
+      const line = `#${esc(g.bib)} ${esc(g.name)} — missing in: ${g.missing.map((m) => esc(m.title)).join(', ')}`;
+      if (lines.join('\n').length + line.length > 3300) { lines.push('…'); break; }
+      lines.push(line);
+    }
+    const rows = gaps.slice(0, 20).map((g) => [btn(`➕ #${g.bib} ${g.name}`.slice(0, 40), `lgfix:${leagueId}:${g.bib}`)]);
+    rows.push([btn(`➕ Add all ${gaps.length}`, `lgfixall:${leagueId}`)]);
+    await send.message(chatId, lines.join('\n') + emptyNote, { reply_markup: kb(rows) });
+  }
+
+  async function fixLeagueGap(chatId, leagueId, bib) {
+    const g = leagueGaps(Number(leagueId)).gaps.find((x) => x.bib === String(bib).trim());
+    if (!g) { await send.message(chatId, `#${esc(bib)} is already on every race to come.`); return; }
+    const out = await copyRacer(g.source, g.bib, g.missing);
+    await send.message(chatId, out ? copySummary(out) : `No racer with bib #${esc(bib)}.`);
+  }
+
+  async function fixAllLeagueGaps(chatId, leagueId) {
+    const { gaps } = leagueGaps(Number(leagueId));
+    if (!gaps.length) { await send.message(chatId, '✅ Nothing missing.'); return; }
+    let added = 0;
+    const problems = [];
+    for (const g of gaps) {
+      const out = await copyRacer(g.source, g.bib, g.missing);
+      if (!out) continue;
+      added += out.added.length;
+      for (const sk of out.skipped) problems.push(`#${esc(g.bib)} ${esc(g.name)}: ${sk}`);
+    }
+    let text = `✅ ${gaps.length} rider${gaps.length > 1 ? 's' : ''} — ${added} start-list entr${added === 1 ? 'y' : 'ies'} added.`;
+    if (problems.length) text += `\n\n⏭ Not added:\n${problems.slice(0, 40).map((t) => `• ${t}`).join('\n')}`;
+    await send.message(chatId, text);
   }
 
   async function cmdAdd(chatId, rest) {
@@ -1236,6 +1330,7 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
         [btn('📄 Individual CSV', `lgcsv:${id}:individual`), btn('📄 Team CSV', `lgcsv:${id}:team`)],
         [btn('📑 Individual PDF', `lgpdf:${id}:individual`), btn('📑 Team PDF', `lgpdf:${id}:team`)],
         [btn('📧 Email Individual', `emask:lg:${id}:individual`), btn('📧 Email Team', `emask:lg:${id}:team`)],
+        [btn('🔎 Missing from races to come', `lgmiss:${id}`)],
       ]),
     });
   }
@@ -1661,6 +1756,9 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
     if (tag === 'del') return cmdDel(chatId, a);
     if (tag === 'delyes') return doDelete(chatId, a);
     if (tag === 'lgadd') return addToLeagueRaces(chatId, a);
+    if (tag === 'lgmiss') return leagueMissing(chatId, a);
+    if (tag === 'lgfix') return fixLeagueGap(chatId, a, b);
+    if (tag === 'lgfixall') return fixAllLeagueGaps(chatId, a);
     if (tag === 'lgno') return send.message(chatId, 'OK — only this race.');
     if (tag === 'delno') return send.message(chatId, 'Cancelled.');
     if (tag === 'eb') { // a racer picked from a name search

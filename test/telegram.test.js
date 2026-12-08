@@ -1252,3 +1252,44 @@ test('a racer added to a league race can be added to the league races still to c
   const card = send.last('message');
   assert.ok(card.extra.reply_markup.inline_keyboard.flat().some((b) => b.callback_data === 'lgadd:7701'));
 });
+
+test('🔎 the league view finds riders missing from the races to come, and adds them', async () => {
+  const org = { Authorization: `Bearer ${organizer.token}` };
+  const admin = (await request(app).post('/api/auth/login')
+    .send({ email: 'admin@velogripscorer.local', password: 'change-me-please' })).body;
+  const adm = { Authorization: `Bearer ${admin.token}` };
+  const league = ((await request(app).get('/api/leagues').set(adm)).body.leagues || []).find((l) => l.name === 'Carry League');
+  assert.ok(league, 'the league from the test above');
+  const races = (await request(app).get(`/api/leagues/${league.id}`).set(adm)).body.races
+    || (await request(app).get(`/api/leagues/${league.id}/standings`).set(adm)).body.races;
+  const byTitle = (t) => races.find((r) => r.title === t);
+  const r1 = byTitle('Carry round 1').contest_id || byTitle('Carry round 1').id;
+  const r2 = byTitle('Carry round 2').contest_id || byTitle('Carry round 2').id;
+  // a rider added to round 1 only, and a round 5 with no start list yet
+  await request(app).post(`/api/contests/${r1}/tags`).set(org).send({ epc: pad(7702), bib: '7702', participant: 'Mid Season' });
+  const r5 = (await request(app).post('/api/contests').set(org)
+    .send({ kind: 'race', title: 'Carry round 5', start_at: past, end_at: future })).body.id;
+  await request(app).post(`/api/leagues/${league.id}/races`).set(adm).send({ contest_id: r5 });
+
+  send.reset();
+  await tap(ALLOWED, `lgmiss:${league.id}`);
+  const msg = send.last('message');
+  assert.match(msg.text, /#7702 Mid Season — missing in: Carry round 2, Carry round 3/);
+  assert.doesNotMatch(msg.text, /#7701/, '7701 is on every race to come');
+  assert.match(msg.text, /No start list yet \(not checked\): Carry round 5/);
+  const btns = msg.extra.reply_markup.inline_keyboard.flat().map((b) => b.callback_data);
+  assert.ok(btns.includes(`lgfix:${league.id}:7702`));
+  assert.ok(btns.includes(`lgfixall:${league.id}`));
+
+  send.reset();
+  await tap(ALLOWED, `lgfix:${league.id}:7702`);
+  assert.match(send.last('message').text, /added to:\n• Carry round 2\n• Carry round 3/);
+  const t2 = (await request(app).get(`/api/contests/${r2}/tags`).set(org)).body.tags;
+  assert.ok(t2.some((x) => String(x.bib) === '7702'));
+  const t5 = (await request(app).get(`/api/contests/${r5}/tags`).set(org)).body.tags;
+  assert.equal(t5.length, 0, 'the race with no start list is not filled');
+
+  send.reset();
+  await tap(ALLOWED, `lgmiss:${league.id}`);
+  assert.match(send.last('message').text, /Every league rider is on the start lists/);
+});
