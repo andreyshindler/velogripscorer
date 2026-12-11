@@ -15,6 +15,9 @@ services:
       TELEGRAM_RUNNER_BOT_TOKEN: ${TELEGRAM_RUNNER_BOT_TOKEN:-}
       # Optional public site URL; used for the results link in bot messages.
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+      # The fallback for it (https://DOMAIN/BASE_PATH). Caddy below reads the
+      # same value; without it here the bot's links came out empty.
+      DOMAIN: ${DOMAIN:-}
       # Optional email: the operator bot's 📧 Email buttons mail a results/
       # standings PDF to a predefined recipient. Leave SMTP_HOST empty to disable.
       # Editing these in .env requires recreating the container to take effect

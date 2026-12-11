@@ -72,7 +72,7 @@ jobs:
             echo "PUBLIC_BASE_URL=${DEFAULT_PUBLIC_BASE_URL}" >> .env
             echo "::notice::.env had no PUBLIC_BASE_URL; set it to ${DEFAULT_PUBLIC_BASE_URL}"
           else
-            echo "Public address: ${PUB_NOW:-https://${DOMAIN_NOW}${BASE_NOW}}"
+            echo "Public address: ${PUB_NOW:-https://${DOMAIN_NOW#*://}${BASE_NOW}}"
           fi
 
           git fetch origin main
