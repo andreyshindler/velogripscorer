@@ -39,6 +39,10 @@ jobs:
           # The path production is served at (nginx proxies it). Override in
           # repo Variables only if production really moves.
           EXPECTED_BASE_PATH: ${{ vars.EXPECTED_BASE_PATH || '/veloscorer' }}
+          # The site's public address, for the links the Telegram bot sends
+          # (live link, /link, race-day reminder). Written into .env only when
+          # .env has neither PUBLIC_BASE_URL nor DOMAIN; an existing value wins.
+          DEFAULT_PUBLIC_BASE_URL: ${{ vars.PUBLIC_BASE_URL || 'https://srv1515969.hstgr.cloud/veloscorer' }}
         run: |
           set -euo pipefail
           cd "${DEPLOY_DIR:-$HOME/projects/velogripscorer}"
@@ -54,6 +58,23 @@ jobs:
             echo "::error::.env has BASE_PATH='${BASE_NOW}' but production is served at '${EXPECTED_BASE_PATH}'. Fix: sed -i '/^BASE_PATH=/d' .env && echo 'BASE_PATH=${EXPECTED_BASE_PATH}' >> .env"
             exit 1
           fi
+
+          # Without a public address the bot's "🔴 הלייב התחיל!" message went
+          # out with no link ("PUBLIC_BASE_URL לא מוגדרת"). Fill it in when
+          # missing; `up` below recreates the container with the new value.
+          PUB_NOW="$(sed -n 's/^PUBLIC_BASE_URL=//p' .env 2>/dev/null | tail -1 | tr -d '"'"'"' \r' || true)"
+          DOMAIN_NOW="$(sed -n 's/^DOMAIN=//p' .env 2>/dev/null | tail -1 | tr -d '"'"'"' \r' || true)"
+          if [ -z "$PUB_NOW" ] && [ -z "$DOMAIN_NOW" ]; then
+            touch .env
+            sed -i '/^PUBLIC_BASE_URL=/d' .env
+            # Start on a fresh line even if .env doesn't end with a newline.
+            [ -s .env ] && [ "$(tail -c1 .env)" != "" ] && echo >> .env
+            echo "PUBLIC_BASE_URL=${DEFAULT_PUBLIC_BASE_URL}" >> .env
+            echo "::notice::.env had no PUBLIC_BASE_URL; set it to ${DEFAULT_PUBLIC_BASE_URL}"
+          else
+            echo "Public address: ${PUB_NOW:-https://${DOMAIN_NOW}${BASE_NOW}}"
+          fi
+
           git fetch origin main
           git reset --hard origin/main
           docker compose up -d --build
