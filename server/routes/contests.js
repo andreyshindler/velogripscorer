@@ -793,8 +793,8 @@ router.post('/contests/:id/duplicate', requireAuth, (req, res) => {
       waveMap.set(w.id, wi.lastInsertRowid);
     }
     const ins = db.prepare(
-      `INSERT INTO tag_assignments (contest_id, epc, bib, participant, user_id, wave_id, category, distance, team, gender, racer_status)
-       VALUES (?,?,?,?,?,?,?,?,?,?,'')`
+      `INSERT INTO tag_assignments (contest_id, epc, bib, participant, user_id, wave_id, category, distance, team, gender, racer_status, source)
+       VALUES (?,?,?,?,?,?,?,?,?,?,'','copy')`
     );
     for (const a of db.prepare('SELECT * FROM tag_assignments WHERE contest_id = ?').all(src.id)) {
       ins.run(newId, a.epc, a.bib, a.participant, a.user_id,

@@ -2137,6 +2137,25 @@ async function renderStartlist(box, c) {
 
 // ---------- manage tab (organizer): start list, app pairing, settings ----------
 
+// Where each racer came from (tag_assignments.source). The uploaded file is
+// the normal case and unmarked; so is '' (added before it was recorded).
+const SOURCE_MARK = { bot: '🤖', web: '✍️', copy: '📋', app: '📱' };
+function sourceMarkHtml(a) {
+  const m = SOURCE_MARK[a.source];
+  return m ? `<span title="${esc(t('src_' + a.source))}" style="margin-inline-end:4px">${m}</span>` : '';
+}
+// "· 📄 59 · 🤖 1" after the start-list count, with the words on hover.
+function sourceSummaryHtml(tags) {
+  const n = {};
+  for (const a of tags) if (a.source) n[a.source] = (n[a.source] || 0) + 1;
+  const known = Object.values(n).reduce((x, y) => x + y, 0);
+  if (!known) return '';
+  const parts = ['file', 'bot', 'web', 'copy', 'app'].filter((k) => n[k])
+    .map((k) => `<span title="${esc(t('src_' + k))}">${k === 'file' ? '📄' : SOURCE_MARK[k]} ${n[k]}</span>`);
+  if (tags.length > known) parts.push(`<span title="${esc(t('src_earlier'))}">… ${tags.length - known}</span>`);
+  return ` <span class="muted" style="font-weight:400;font-size:.85rem">· ${parts.join(' · ')}</span>`;
+}
+
 // Inline "edit every column" form for one racer in the Manage start list.
 function racerEditForm(a, waves) {
   const g = a.gender || '';
@@ -2321,7 +2340,7 @@ async function renderManage(box, c) {
 
     <div class="card mt">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-        <h3 style="margin:0">${t('tab_startlist')} <span class="muted" style="font-weight:400">(${tags.length} ${t('racers_count')})</span></h3>
+        <h3 style="margin:0">${t('tab_startlist')} <span class="muted" style="font-weight:400">(${tags.length} ${t('racers_count')})</span>${sourceSummaryHtml(tags)}</h3>
         <div>
           <input type="file" id="csv-file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
           <button class="btn small" id="import-csv" title="${t('csv_help')}">⬆ ${t('import_csv')}</button>
@@ -2347,7 +2366,7 @@ async function renderManage(box, c) {
         ${tags.map((a, i) => `
           <div class="comment racer-grid" id="racer-row-${i}">
             <strong>#${esc(a.bib || '—')}</strong>
-            <span>${esc(a.participant)}</span>
+            <span>${sourceMarkHtml(a)}${esc(a.participant)}</span>
             <span>${a.category ? `<span class="pill tag">${esc(a.category)}</span>` : ''}</span>
             <span>${a.distance ? `<span class="pill">${esc(a.distance)}</span>` : ''}</span>
             <span class="muted" style="font-size:.8rem">${esc(a.team || '')}</span>
@@ -2612,6 +2631,7 @@ async function renderManage(box, c) {
       await api(`/contests/${c.id}/tags`, { method: 'POST', body: {
         epc, epc2: form.epc2.value.trim(), bib: form.bib.value, participant: form.participant.value,
         category: form.category.value, wave_id: form.wave_id.value ? Number(form.wave_id.value) : null,
+        source: 'web',
       }});
       viewContest(c.id, 'manage');
     } catch (err) { toast(err.message, true); }
@@ -2664,6 +2684,9 @@ async function renderManage(box, c) {
             team: f.team.value.trim(), gender: f.gender.value,
             wave_id: f.wave_id.value ? Number(f.wave_id.value) : null,
             racer_status: f.racer_status.value,
+            // New chips re-create the row: it is still the same racer, from
+            // wherever it first came.
+            source: a.source || '',
           }});
           viewContest(c.id, 'manage');
         } catch (err) { toast(err.message, true); }

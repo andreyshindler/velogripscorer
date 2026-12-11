@@ -349,6 +349,7 @@ function racerLine(r) {
   const chips = (r.epcs && r.epcs.length ? r.epcs : [r.epc]).filter(Boolean);
   if (chips.length) bits.push(`🏷 ${chips.map((e) => esc(shortEpc(e))).join(' + ')}`);
   if (r.racer_status) bits.push(`[${esc(r.racer_status)}]`);
+  if (SOURCE_LABEL[r.source]) bits.push(`${SOURCE_MARK[r.source] || '📄'} from ${SOURCE_LABEL[r.source]}`);
   return bits.join(' — ');
 }
 
@@ -357,6 +358,27 @@ function bibNum(bib) {
   const n = parseInt(String(bib), 10);
   return Number.isFinite(n) ? n : Number.MAX_SAFE_INTEGER;
 }
+// Where a racer came from (tag_assignments.source). A racer from the uploaded
+// file is the normal case and carries no mark; '' is a racer added before the
+// source was recorded, also unmarked — unknown, not "from the file".
+const SOURCE_MARK = { bot: '🤖', web: '✍️', copy: '📋', app: '📱' };
+const SOURCE_LABEL = { file: 'file', bot: 'bot', web: 'web', copy: 'copied', app: 'app' };
+function sourceMark(r) {
+  const m = SOURCE_MARK[r && r.source];
+  return m ? `${m} ` : '';
+}
+/** "📄 59 file · 🤖 1 bot" — '' when no racer has a recorded source. */
+function sourceSummary(racers) {
+  const n = {};
+  for (const r of racers) if (SOURCE_LABEL[r.source]) n[r.source] = (n[r.source] || 0) + 1;
+  const order = ['file', 'bot', 'web', 'copy', 'app'];
+  const parts = order.filter((k) => n[k]).map((k) => `${k === 'file' ? '📄' : SOURCE_MARK[k]} ${n[k]} ${SOURCE_LABEL[k]}`);
+  const unknown = racers.length - Object.values(n).reduce((a, b) => a + b, 0);
+  if (!parts.length) return '';
+  if (unknown) parts.push(`${unknown} earlier`);
+  return parts.join(' · ');
+}
+
 // One compact line per rider: bib + name + category (+ status). Everything on a
 // single line; full details are one tap away via /edit <bib>.
 function racerCompact(r) {
@@ -366,7 +388,7 @@ function racerCompact(r) {
   // it is stored as. /list <bib> is how an operator looks one up at the mat.
   const chips = (r.epcs && r.epcs.length ? r.epcs : [r.epc]).filter(Boolean);
   const tag = chips.length ? `  🏷 ${chips.map((e) => esc(shortEpc(e))).join('+')}` : '';
-  return `<b>#${esc(r.bib || '?')}</b> ${esc(r.participant || '')}${cat}${tag}${status}`;
+  return `${sourceMark(r)}<b>#${esc(r.bib || '?')}</b> ${esc(r.participant || '')}${cat}${tag}${status}`;
 }
 // A one-glance breakdown: riders per distance/category, plus the gender split.
 function rosterSummary(racers) {
@@ -461,6 +483,9 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
       category: r.category || '', distance: r.distance || '',
       team: r.team || '', gender: r.gender || '',
       racer_status: r.racer_status || '', wave_id: r.wave_id || null,
+      // A racer read back from the server carries its own source and keeps it
+      // (an edit that re-creates the row); a new one is the bot's.
+      source: r.source !== undefined ? r.source : 'bot',
     };
     return A('POST', `/contests/${contestId}/tags`, body);
   }
@@ -588,7 +613,8 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
     const slice = racers.slice(p * PAGE_SIZE, p * PAGE_SIZE + PAGE_SIZE);
 
     const head = `📋 <b>${racers.length} racers</b>${q ? ` · “${esc(q)}”` : ''}${pageCount > 1 ? ` · page ${p + 1}/${pageCount}` : ''}`;
-    const text = [head, rosterSummary(racers), '', ...slice.map(racerCompact),
+    const src = sourceSummary(racers);
+    const text = [head, rosterSummary(racers), ...(src ? [src] : []), '', ...slice.map(racerCompact),
       '', '<i>edit: /edit &lt;bib&gt; · filter: /list &lt;text&gt;</i>'].join('\n');
 
     const nav = [];
@@ -835,7 +861,8 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
         const w = waves.find((x) => String(x.name).toLowerCase() === String(r.wave_name).toLowerCase());
         waveId = w ? w.id : null;
       }
-      const res = await upsertRacer(o.id, { ...r, racer_status: '', wave_id: waveId }, { expectNew: true });
+      // Added here by the operator, whatever the source race's copy came from.
+      const res = await upsertRacer(o.id, { ...r, racer_status: '', wave_id: waveId, source: 'bot' }, { expectNew: true });
       if (res.status === 409 && res.json && res.json.held_by_bib !== undefined) {
         skipped.push(`${esc(o.title)} — chip already on #${esc(res.json.held_by_bib)} ${esc(res.json.held_by || '')}`);
       } else if (res.status >= 400) {

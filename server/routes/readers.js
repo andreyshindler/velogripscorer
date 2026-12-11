@@ -559,6 +559,14 @@ router.get('/contests/:id/passings', requireAuth, (req, res) => {
 
 // ---- EPC → participant assignment ----
 
+// Where a racer came from — see tag_assignments.source. Anything else a caller
+// sends is dropped to '' (unknown) rather than stored.
+const RACER_SOURCES = new Set(['file', 'bot', 'web', 'copy', 'app']);
+function racerSource(v) {
+  const s = String(v || '').trim().toLowerCase();
+  return RACER_SOURCES.has(s) ? s : '';
+}
+
 // One entry per RACER: assignments sharing a non-empty bib (two-chip racers)
 // collapse into a single row whose `epcs` lists every chip.
 router.get('/contests/:id/tags', requireAuth, (req, res) => {
@@ -566,7 +574,7 @@ router.get('/contests/:id/tags', requireAuth, (req, res) => {
   if (!contest) return;
   const rows = db.prepare(
     `SELECT a.epc, a.bib, a.participant, a.user_id, a.category, a.distance, a.team, a.gender,
-            a.wave_id, a.racer_status, w.name AS wave_name
+            a.wave_id, a.racer_status, a.source, w.name AS wave_name
      FROM tag_assignments a LEFT JOIN waves w ON w.id = a.wave_id
      WHERE a.contest_id = ? ORDER BY CAST(a.bib AS INTEGER), a.bib, a.epc`
   ).all(contest.id);
@@ -578,6 +586,7 @@ router.get('/contests/:id/tags', requireAuth, (req, res) => {
     else {
       g.epcs.push(r.epc);
       if (!g.racer_status && r.racer_status) g.racer_status = r.racer_status;
+      if (!g.source && r.source) g.source = r.source;
     }
   }
   res.json({ tags: [...racers.values()] });
@@ -623,20 +632,31 @@ router.post('/contests/:id/tags', requireAuth, (req, res) => {
   const distance = String(req.body?.distance || '').trim();
   const team = String(req.body?.team || '').trim();
   const gender = String(req.body?.gender || '').trim();
+  // Who is adding the racer (the bot says 'bot', the Manage tab 'web'). An
+  // edit re-saves through here too, so an existing racer keeps the source it
+  // was created with — the conflict branch below never touches it.
+  const source = racerSource(req.body?.source);
   const upsert = db.prepare(
-    `INSERT INTO tag_assignments (contest_id, epc, bib, participant, user_id, wave_id, category, distance, team, gender, racer_status)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?)
+    `INSERT INTO tag_assignments (contest_id, epc, bib, participant, user_id, wave_id, category, distance, team, gender, racer_status, source)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
      ON CONFLICT (contest_id, epc) DO UPDATE SET bib = excluded.bib, participant = excluded.participant,
        user_id = excluded.user_id, wave_id = excluded.wave_id, category = excluded.category,
        distance = excluded.distance, team = excluded.team, gender = excluded.gender,
        racer_status = excluded.racer_status`
   );
+  // A second chip added to a racer who is already on the list is the same
+  // racer, not a new one from this caller.
+  const existing = bib
+    ? db.prepare(`SELECT source FROM tag_assignments WHERE contest_id = ? AND bib = ? AND source != '' LIMIT 1`)
+      .get(contest.id, bib)
+    : null;
+  const rowSource = existing ? existing.source : source;
   db.transaction(() => {
     upsert.run(contest.id, epc, bib, participant, req.body?.user_id ?? null,
-      waveId, category, distance, team, gender, racerStatus);
+      waveId, category, distance, team, gender, racerStatus, rowSource);
     if (epc2 && epc2 !== epc) {
       upsert.run(contest.id, epc2, bib, participant, req.body?.user_id ?? null,
-        waveId, category, distance, team, gender, racerStatus);
+        waveId, category, distance, team, gender, racerStatus, rowSource);
     }
     // status belongs to the racer, not the chip — keep every chip in sync
     if (bib) db.prepare('UPDATE tag_assignments SET racer_status = ? WHERE contest_id = ? AND bib = ?')
@@ -774,10 +794,10 @@ router.post('/contests/:id/chips', requireAuth, (req, res) => {
     }
     db.prepare(
       `INSERT INTO tag_assignments (contest_id, epc, bib, participant, user_id, wave_id,
-         category, distance, team, gender, racer_status)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?)`
+         category, distance, team, gender, racer_status, source)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`
     ).run(contest.id, epc, full.bib, full.participant, full.user_id, full.wave_id,
-      full.category, full.distance, full.team, full.gender, full.racer_status);
+      full.category, full.distance, full.team, full.gender, full.racer_status, full.source || '');
   })();
   auditLog(req.user.id, `chip.${mode}`, 'contest', contest.id, `bib ${bib}: ${epc}`);
   const epcs = db.prepare('SELECT epc FROM tag_assignments WHERE contest_id = ? AND bib = ? ORDER BY epc')
@@ -812,11 +832,13 @@ function importRacers(contest, racers, userId, { replace = false } = {}) {
     db.prepare('SELECT id, name FROM waves WHERE contest_id = ?').all(contest.id).map((w) => [w.name, w.id])
   );
   const upsert = db.prepare(
-    `INSERT INTO tag_assignments (contest_id, epc, bib, participant, wave_id, category, distance, team, gender, racer_status)
-     VALUES (?,?,?,?,?,?,?,?,?,'')
+    // A racer the file carries is a file racer, even one first added by hand:
+    // the list now comes from the file.
+    `INSERT INTO tag_assignments (contest_id, epc, bib, participant, wave_id, category, distance, team, gender, racer_status, source)
+     VALUES (?,?,?,?,?,?,?,?,?,'','file')
      ON CONFLICT (contest_id, epc) DO UPDATE SET bib = excluded.bib, participant = excluded.participant,
        wave_id = excluded.wave_id, category = excluded.category,
-       distance = excluded.distance, team = excluded.team, gender = excluded.gender`
+       distance = excluded.distance, team = excluded.team, gender = excluded.gender, source = 'file'`
   );
   const newWave = db.prepare('INSERT INTO waves (contest_id, name) VALUES (?, ?)');
 
@@ -1644,7 +1666,7 @@ router.post('/contests/:id/manual-read', requireAuth, (req, res) => {
     // Synthesize an EPC for bib-only racers: decimal digits are valid hex.
     const epc = 'AA' + bib.padStart(4, '0');
     db.prepare(
-      `INSERT INTO tag_assignments (contest_id, epc, bib, participant) VALUES (?,?,?,?)
+      `INSERT INTO tag_assignments (contest_id, epc, bib, participant, source) VALUES (?,?,?,?,'app')
        ON CONFLICT (contest_id, epc) DO NOTHING`
     ).run(contest.id, epc, bib, `Bib ${bib}`);
     assignment = db.prepare('SELECT * FROM tag_assignments WHERE contest_id = ? AND epc = ?').get(contest.id, epc);

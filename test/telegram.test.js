@@ -1293,3 +1293,57 @@ test('🔎 the league view finds riders missing from the races to come, and adds
   await tap(ALLOWED, `lgmiss:${league.id}`);
   assert.match(send.last('message').text, /Every league rider is on the start lists/);
 });
+
+test('each racer remembers where it came from: file, bot, web, copy — and keeps it through edits', async () => {
+  const org = { Authorization: `Bearer ${organizer.token}` };
+  const id = (await request(app).post('/api/contests').set(org)
+    .send({ kind: 'race', title: 'Source race', start_at: past, end_at: future })).body.id;
+  const srcOf = async (cid, bib) => ((await request(app).get(`/api/contests/${cid}/tags`).set(org))
+    .body.tags.find((x) => String(x.bib) === String(bib)) || {}).source;
+
+  // an earlier racer (no source recorded) stays unknown
+  await request(app).post(`/api/contests/${id}/tags`).set(org).send({ epc: pad(8800), bib: '8800', participant: 'Old Timer' });
+  assert.equal(await srcOf(id, '8800'), '');
+  // the uploaded start list
+  const imp = await request(app).post(`/api/contests/${id}/tags/bulk`).set(org)
+    .send({ racers: [{ bib: '8801', participant: 'File One' }, { bib: '8802', participant: 'File Two' }] });
+  assert.equal(imp.status, 200);
+  assert.equal(await srcOf(id, '8801'), 'file');
+  // the Manage tab
+  await request(app).post(`/api/contests/${id}/tags`).set(org).send({ epc: pad(8803), bib: '8803', participant: 'Web Hand', source: 'web' });
+  assert.equal(await srcOf(id, '8803'), 'web');
+  // nonsense is not stored
+  await request(app).post(`/api/contests/${id}/tags`).set(org).send({ epc: pad(8805), bib: '8805', participant: 'Odd', source: 'hacker' });
+  assert.equal(await srcOf(id, '8805'), '');
+  // the bot
+  await text(ALLOWED, `/use ${id}`);
+  await text(ALLOWED, '/add bib=8804 name=Bot Rider cat=M40');
+  assert.equal(await srcOf(id, '8804'), 'bot');
+
+  // edits keep the source: a bot edit of a file racer, a web re-save, a chip swap
+  await text(ALLOWED, '/edit 8801 name=File One Renamed');
+  assert.equal(await srcOf(id, '8801'), 'file');
+  await request(app).post(`/api/contests/${id}/tags`).set(org)
+    .send({ epc: pad(8804), bib: '8804', participant: 'Bot Rider', racer_status: 'DNS', source: 'web' });
+  assert.equal(await srcOf(id, '8804'), 'bot', 'a re-save does not take the racer over');
+  await text(ALLOWED, `/chip 8803 ${pad(98803)}`);
+  assert.equal(await srcOf(id, '8803'), 'web');
+
+  // /list marks the riders who did not come from the file, and sums it up
+  send.reset();
+  await text(ALLOWED, '/list');
+  const list = send.last('message').text;
+  assert.match(list, /🤖 <b>#8804<\/b>/);
+  assert.match(list, /✍️ <b>#8803<\/b>/);
+  assert.match(list, /(^|\n)<b>#8801<\/b>/, 'a file racer carries no mark');
+  assert.match(list, /📄 2 file · 🤖 1 bot · ✍️ 1 web · 2 earlier/);
+
+  // a duplicated race is all copies; adding to it from the bot is the bot's
+  const dup = (await request(app).post(`/api/contests/${id}/duplicate`).set(org).send({})).body.id;
+  assert.equal(await srcOf(dup, '8801'), 'copy');
+  assert.equal(await srcOf(dup, '8804'), 'copy');
+  // a re-imported file claims the racers it carries
+  await request(app).post(`/api/contests/${id}/tags/bulk`).set(org)
+    .send({ racers: [{ bib: '8804', participant: 'Bot Rider', epc: pad(8804) }] });
+  assert.equal(await srcOf(id, '8804'), 'file');
+});
