@@ -1316,7 +1316,7 @@ public class RaceTimingActivity extends BaseActivity {
                 // it a bib later.
                 resultsBox.addView(resultRow(String.valueOf(seq), "-", getString(R.string.select_a_bib),
                         time, true, () -> assignTimePending(p), () -> assignTimePending(p),
-                        () -> cancelNoBib(seq, p), () -> assignTimePending(p)));
+                        () -> cancelNoBib(seq, p), () -> assignTimePending(p), null));
                 lastTapText = getString(R.string.last_tap, ordinal(seq), time, gap, getString(R.string.no_bib));
             } else {
                 final RaceEngine.Result r = row.result;
@@ -1333,14 +1333,18 @@ public class RaceTimingActivity extends BaseActivity {
                     // that needs it most — there was no way to correct a time at
                     // all. The place number and the bib stay out of it: cancelling
                     // an entry or moving it to another racer is about the whole
-                    // racer, not about one of their laps.
+                    // racer, not about one of their laps. The gap is to the
+                    // first rider of the same wave and distance through this
+                    // lap — on the last lap, that is the winner.
                     rv = resultRow(String.valueOf(seq), r.bib, label, time, false,
-                            pid > 0 ? () -> editCrossing(pid) : null, () -> openRacerInfo(r.bib));
+                            pid > 0 ? () -> editCrossing(pid) : null, () -> openRacerInfo(r.bib),
+                            null, null, leadsGroup ? null : "+" + gap);
                 } else {
                     rv = resultRow(String.valueOf(seq), r.bib, label, time, false,
                             pid > 0 ? () -> editCrossing(pid) : () -> racerStatus(r.bib),
                             () -> openRacerInfo(r.bib),
-                            () -> cancelEntry(seq, r), () -> bibActions(seq, r));
+                            () -> cancelEntry(seq, r), () -> bibActions(seq, r),
+                            leadsGroup ? null : "+" + gap);
                 }
                 resultsBox.addView(rv);
                 if (scrollToBib != null && scrollToBib.equals(r.bib)) scrollTarget = rv;
@@ -1589,7 +1593,7 @@ public class RaceTimingActivity extends BaseActivity {
 
     private View resultRow(String place, String bib, CharSequence name, String time, boolean unassigned,
                            Runnable onTimeTap, Runnable onArrowTap) {
-        return resultRow(place, bib, name, time, unassigned, onTimeTap, onArrowTap, null, null);
+        return resultRow(place, bib, name, time, unassigned, onTimeTap, onArrowTap, null, null, null);
     }
 
     /** A racer's name with their distance trailing it, smaller and dimmer so the
@@ -1611,7 +1615,8 @@ public class RaceTimingActivity extends BaseActivity {
     }
 
     private View resultRow(String place, String bib, CharSequence name, String time, boolean unassigned,
-                           Runnable onTimeTap, Runnable onArrowTap, Runnable onSeqTap, Runnable onBibTap) {
+                           Runnable onTimeTap, Runnable onArrowTap, Runnable onSeqTap, Runnable onBibTap,
+                           CharSequence gap) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -1634,6 +1639,16 @@ public class RaceTimingActivity extends BaseActivity {
         row.addView(pl);
         row.addView(bibv);
         row.addView(nm);
+        // Behind the first of the same wave, distance and lap; null for that
+        // first rider, and for rows that are not crossings.
+        if (gap != null) {
+            TextView gv = new TextView(this);
+            gv.setText(gap);
+            gv.setTextSize(13);
+            gv.setTextColor(getColor(R.color.text_muted));
+            gv.setPadding(0, 0, dp(8), 0);
+            row.addView(gv);
+        }
         row.addView(tv);
         if (onArrowTap != null) {
             TextView chevron = new TextView(this);
