@@ -1284,7 +1284,12 @@ public class RaceTimingActivity extends BaseActivity {
 
         int place = 1;
         long prevElapsed = -1;
-        long leaderElapsed = -1;
+        // The gap is to the first crossing of the same wave, distance and lap.
+        // It used to be to the list's first row, whatever that was: with a 10K
+        // racer's first lap at the top, the 5K winner came out "+0:15.2"
+        // behind a rider who had not finished anything, and with waves the
+        // times it subtracted were not even measured from the same gun.
+        final java.util.Map<String, Long> leadByGroup = new java.util.HashMap<>();
         lastTapText = null;
         // bib -> that racer's line, so the strip can show whoever was read LAST
         // rather than whoever happens to sort last (the slowest finisher).
@@ -1298,8 +1303,12 @@ public class RaceTimingActivity extends BaseActivity {
             String time = RaceEngine.formatElapsed(Math.max(0, elapsed), decimals);
             if (prevElapsed >= 0) lastSplitMs = elapsed - prevElapsed;
             prevElapsed = elapsed;
-            if (leaderElapsed < 0) leaderElapsed = elapsed;
-            String gap = RaceEngine.formatElapsed(Math.max(0, elapsed - leaderElapsed), 1);
+            final String group = row.pending != null ? "\tno-bib"
+                    : row.result.wave + "\t" + row.result.distance + "\t" + row.lap;
+            Long groupLead = leadByGroup.get(group);
+            final boolean leadsGroup = groupLead == null;
+            if (leadsGroup) { groupLead = elapsed; leadByGroup.put(group, elapsed); }
+            String gap = RaceEngine.formatElapsed(Math.max(0, elapsed - groupLead), 1);
 
             if (row.pending != null) {
                 final RaceStore.Pending p = row.pending;
