@@ -2071,9 +2071,12 @@ public class RaceTimingActivity extends BaseActivity {
                     // that needs it most — there was no way to correct a time at
                     // all. The place number and the bib stay out of it: cancelling
                     // an entry or moving it to another racer is about the whole
-                    // racer, not about one of their laps.
+                    // racer, not about one of their laps. The gap is to the
+                    // first rider of the same wave and distance through this
+                    // lap — on the last lap, that is the winner.
                     rv = resultRow(String.valueOf(seq), r.bib, label, time, false,
-                            pid > 0 ? () -> editCrossing(pid) : null, () -> openRacerInfo(r.bib));
+                            pid > 0 ? () -> editCrossing(pid) : null, () -> openRacerInfo(r.bib),
+                            null, null, leadsGroup ? null : "+" + gap);
                 } else {
                     rv = resultRow(String.valueOf(seq), r.bib, label, time, false,
                             pid > 0 ? () -> editCrossing(pid) : () -> racerStatus(r.bib),
