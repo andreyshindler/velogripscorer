@@ -22,6 +22,25 @@ on:
         description: 'Install on the tablet even if a race looks live'
         type: boolean
         default: false
+      # Re-opening the tablet's ADB port without a cable. After a restart the
+      # tablet stops listening on 5555 ("Connection refused") and only
+      # `adb tcpip 5555` brings it back — which needed a USB cable and a
+      # computer with adb. Android's Wireless debugging can do the same over
+      # the network: on the tablet, Wireless debugging -> "Pair device with
+      # pairing code", and give the 6 digits, the port in that dialog, and the
+      # port shown under "IP address & Port" on the Wireless debugging screen.
+      pair_code:
+        description: 'Wireless debugging: 6-digit pairing code (leave empty normally)'
+        type: string
+        default: ''
+      pair_port:
+        description: 'Wireless debugging: port in the pairing dialog'
+        type: string
+        default: ''
+      connect_port:
+        description: 'Wireless debugging: port under "IP address & Port"'
+        type: string
+        default: ''
 
 jobs:
   build:
@@ -98,6 +117,9 @@ jobs:
       TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
       TABLET: ${{ vars.TABLET_ADB }}
       FORCE_INSTALL: ${{ inputs.force_install }}
+      PAIR_CODE: ${{ inputs.pair_code }}
+      PAIR_PORT: ${{ inputs.pair_port }}
+      CONNECT_PORT: ${{ inputs.connect_port }}
     steps:
       - name: Fetch the APK just built
         uses: actions/download-artifact@v4
@@ -122,6 +144,41 @@ jobs:
             tg "⚠️ ${APP} (${SHORT}) לא הותקן בטאבלט: adb לא מותקן בשרת (sudo apt install -y adb)"; exit 0
           fi
 
+          # Re-open port 5555 through Wireless debugging (see the pair_* inputs).
+          if [ -n "${PAIR_CODE:-}" ]; then
+            echo "::add-mask::${PAIR_CODE}"
+            HOST="${TABLET%:*}"
+            case "${PAIR_CODE}${PAIR_PORT:-x}${CONNECT_PORT:-x}" in
+              *[!0-9]*) tg "⚠️ ${APP}: קוד הצימוד והפורטים חייבים להיות מספרים בלבד."; exit 0 ;;
+            esac
+            # `adb pair` arrived in platform-tools 30. An older adb from the
+            # distro lacks it: fetch Google's current one for this run.
+            if ! adb help 2>&1 | grep -q 'pair HOST'; then
+              PT="$HOME/.cache/platform-tools"
+              if [ ! -x "$PT/adb" ]; then
+                mkdir -p "$HOME/.cache"
+                curl -fsSL -o "$HOME/.cache/pt.zip" https://dl.google.com/android/repository/platform-tools-latest-linux.zip \
+                  && python3 -m zipfile -e "$HOME/.cache/pt.zip" "$HOME/.cache/" && chmod +x "$PT/adb" || true
+              fi
+              if [ -x "$PT/adb" ]; then adb kill-server > /dev/null 2>&1 || true; export PATH="$PT:$PATH"; fi
+            fi
+            PAIR_OUT="$(timeout 30 adb pair "${HOST}:${PAIR_PORT}" "${PAIR_CODE}" 2>&1 || true)"
+            echo "$PAIR_OUT"
+            if ! echo "$PAIR_OUT" | grep -qi 'successfully paired'; then
+              tg "⚠️ ${APP}: הצימוד לטאבלט נכשל (${PAIR_OUT}). פתח שוב 'Pair device with pairing code' ושלח קוד ופורטים חדשים."
+              exit 0
+            fi
+            timeout 20 adb connect "${HOST}:${CONNECT_PORT}" || true
+            if [ "$(timeout 20 adb -s "${HOST}:${CONNECT_PORT}" get-state 2>&1 || true)" != "device" ]; then
+              tg "⚠️ ${APP}: הצימוד הצליח אבל החיבור ל-${HOST}:${CONNECT_PORT} נכשל. בדוק את הפורט שמתחת ל-'IP address & Port'."
+              exit 0
+            fi
+            timeout 20 adb -s "${HOST}:${CONNECT_PORT}" tcpip 5555 || true
+            adb disconnect "${HOST}:${CONNECT_PORT}" > /dev/null 2>&1 || true
+            sleep 4
+            echo "port 5555 re-opened through Wireless debugging"
+          fi
+
           timeout 20 adb connect "$TABLET" || true
           STATE="$(timeout 20 adb -s "$TABLET" get-state 2>&1 || true)"
           if echo "$STATE" | grep -qi unauthorized; then
@@ -129,7 +186,7 @@ jobs:
             exit 0
           fi
           if [ "$STATE" != "device" ]; then
-            tg "⚠️ ${APP} (${SHORT}) לא הותקן: הטאבלט לא מחובר (${TABLET}). בדוק ש-Tailscale דלוק בטאבלט. אם הטאבלט הופעל מחדש: חבר בכבל והרץ adb tcpip 5555."
+            tg "⚠️ ${APP} (${SHORT}) לא הותקן: הטאבלט לא מחובר (${TABLET}). בדוק ש-Tailscale דלוק בטאבלט. אם הטאבלט הופעל מחדש: בטאבלט Wireless debugging → Pair device with pairing code, ושלח את הקוד ושני הפורטים (או בכבל: adb tcpip 5555)."
             exit 0
           fi
 
