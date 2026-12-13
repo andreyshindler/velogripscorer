@@ -121,6 +121,12 @@ jobs:
       PAIR_PORT: ${{ inputs.pair_port }}
       CONNECT_PORT: ${{ inputs.connect_port }}
     steps:
+      # The self-hosted runner keeps its workspace between runs, and both apps
+      # build here: a classic run found Next's APK from an earlier run next to
+      # its own, `find | head -1` picked it, and "installed" that — so the
+      # classic app sat at the same build while every run reported success.
+      - name: Clear APKs left by earlier runs
+        run: rm -rf apk
       - name: Fetch the APK just built
         uses: actions/download-artifact@v4
         with:
