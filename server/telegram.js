@@ -540,13 +540,37 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
     const ungrouped = db.prepare(
       "SELECT COUNT(*) AS n FROM contests WHERE kind = 'race' AND id NOT IN (SELECT contest_id FROM league_races)").get().n;
     if (!leagues.length) return listRacesFlat(chatId, 'all'); // no leagues yet -> flat list
-    const rows = leagues.map((l) => [btn(`${l.is_test ? '🧪' : '🏆'} ${l.name}${l.season ? ` (${l.season})` : ''} — ${l.n}`.slice(0, 60), `rl:${l.id}`)]);
+    // The real leagues first, each its own button. The test leagues share one
+    // "🧪 Test leagues" button: listed one by one they took as much room as the
+    // leagues being raced, on the screen opened most.
+    const tests = leagues.filter((l) => l.is_test);
+    const rows = leagues.filter((l) => !l.is_test).map((l) => [btn(raceLeagueLabel(l), `rl:${l.id}`)]);
     if (ungrouped) rows.push([btn(`🏁 Races without a league (${ungrouped})`, 'rl:none')]);
     // Every race in one list, newest first. Without it the races are only ever
     // reachable a league at a time, which reads as "the bot has one race".
     const total = db.prepare("SELECT COUNT(*) AS n FROM contests WHERE kind = 'race'").get().n;
-    if (total) rows.push([btn(`🏁 All races (${total})`, 'rl:all')]);
+    const last = [];
+    if (tests.length) last.push(btn(`🧪 Test leagues (${tests.length})`, 'rltests'));
+    if (total) last.push(btn(`🏁 All races (${total})`, 'rl:all'));
+    if (last.length) rows.push(last);
     await send.message(chatId, 'Pick a league, or browse them all:', { reply_markup: kb(rows) });
+  }
+
+  function raceLeagueLabel(l) {
+    return `${l.is_test ? '🧪' : '🏆'} ${l.name}${l.season ? ` (${l.season})` : ''} — ${l.n}`.slice(0, 60);
+  }
+
+  /** The test leagues behind the one 🧪 button on /races. */
+  async function raceTestLeagues(chatId) {
+    const tests = db.prepare(
+      `SELECT l.id, l.name, l.season, l.is_test, COUNT(lr.contest_id) AS n
+         FROM leagues l JOIN league_races lr ON lr.league_id = l.id
+        WHERE l.status != 'archived' AND l.is_test = 1
+        GROUP BY l.id ORDER BY l.created_at DESC`).all();
+    if (!tests.length) { await send.message(chatId, 'No test leagues.'); return; }
+    const rows = tests.map((l) => [btn(raceLeagueLabel(l), `rl:${l.id}`)]);
+    rows.push([btn('🔙 Leagues', 'racesback')]);
+    await send.message(chatId, '🧪 Test leagues — pick one:', { reply_markup: kb(rows) });
   }
 
   // The races for one league (rl:<id>), the ungrouped ones (rl:none), or all of
@@ -1331,12 +1355,24 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
 
   // ---- league standings ----
 
-  async function cmdLeague(chatId) {
-    const rows = db.prepare(
+  // testsOnly: the list behind the one "🧪 Test leagues" button, as on /races.
+  async function cmdLeague(chatId, testsOnly = false) {
+    const all = db.prepare(
       "SELECT id, name, season, is_test FROM leagues WHERE status != 'archived' ORDER BY created_at DESC LIMIT 20").all();
-    if (!rows.length) { await send.message(chatId, 'No leagues yet — create one in the web admin.'); return; }
-    if (rows.length === 1) return showLeague(chatId, rows[0].id);
-    const buttons = rows.map((l) => [btn(`${l.is_test ? '🧪 ' : ''}${l.name}${l.season ? ` (${l.season})` : ''}`.slice(0, 60), `lg:${l.id}`)]);
+    if (!all.length) { await send.message(chatId, 'No leagues yet — create one in the web admin.'); return; }
+    if (all.length === 1) return showLeague(chatId, all[0].id);
+    const label = (l) => `${l.is_test ? '🧪 ' : ''}${l.name}${l.season ? ` (${l.season})` : ''}`.slice(0, 60);
+    if (testsOnly) {
+      const buttons = all.filter((l) => l.is_test).map((l) => [btn(label(l), `lg:${l.id}`)]);
+      buttons.push([btn('🔙 Leagues', 'go:league')]);
+      await send.message(chatId, '🧪 Test leagues — pick one:', { reply_markup: kb(buttons) });
+      return;
+    }
+    const real = all.filter((l) => !l.is_test);
+    const tests = all.length - real.length;
+    if (real.length === 1 && !tests) return showLeague(chatId, real[0].id);
+    const buttons = real.map((l) => [btn(label(l), `lg:${l.id}`)]);
+    if (tests) buttons.push([btn(`🧪 Test leagues (${tests})`, 'lgtests')]);
     await send.message(chatId, 'Pick a league:', { reply_markup: kb(buttons) });
   }
 
@@ -1780,6 +1816,8 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
     if (tag === 'opdel') return removeOperator(chatId, a);
     if (tag === 'rl') return listRacesFlat(chatId, a === 'none' ? 'none' : a);
     if (tag === 'racesback') return cmdRaces(chatId, '');
+    if (tag === 'rltests') return raceTestLeagues(chatId);
+    if (tag === 'lgtests') return cmdLeague(chatId, true);
     if (tag === 'lg') return showLeague(chatId, a);
     if (tag === 'lgcsv') return leagueCsv(chatId, a, b);
     if (tag === 'lgpdf') return leaguePdf(chatId, a, b);
@@ -2190,15 +2228,56 @@ function mimeFor(filename) {
   return 'application/octet-stream';
 }
 
+// A connection that drops ("fetch failed": reset, refused, DNS, connect
+// timeout) is retried a couple of times before the operator hears about it.
+// Twice in one afternoon an operator adding racers got "Something went wrong:
+// fetch failed" mid-wizard, from a single blip on the server's network. Not
+// retried: a reply that timed out (the request may well have been handled)
+// or any HTTP answer at all — those are real outcomes, not a lost connection.
+const CONNECT_CODES = new Set(['ECONNREFUSED', 'EAI_AGAIN', 'ENOTFOUND', 'UND_ERR_CONNECT_TIMEOUT', 'EHOSTUNREACH', 'ENETUNREACH']);
+const DROP_CODES = new Set([...CONNECT_CODES, 'ECONNRESET', 'EPIPE', 'UND_ERR_SOCKET', 'UND_ERR_CLOSED']);
+function netCode(err) {
+  return (err && err.cause && (err.cause.code || (err.cause.cause && err.cause.cause.code))) || '';
+}
+function isNetDrop(err, connectOnly) {
+  if (!err || err.name === 'AbortError' || err.name === 'TimeoutError') return false;
+  const code = netCode(err);
+  if (code) return (connectOnly ? CONNECT_CODES : DROP_CODES).has(code);
+  return !connectOnly && /fetch failed/i.test(String(err.message));
+}
+/**
+ * fetch with retries on a dropped connection. makeInit builds a fresh request
+ * each try (a timeout signal or a form body cannot be reused). connectOnly
+ * retries only when the connection was never made, for a call that must not
+ * run twice. The error that finally escapes names the host and the code.
+ */
+async function fetchRetry(url, makeInit, { tries = 3, connectOnly = false, waitMs = 500 } = {}) {
+  for (let i = 1; ; i++) {
+    try {
+      return await fetch(url, makeInit());
+    } catch (err) {
+      if (i < tries && isNetDrop(err, connectOnly)) {
+        await new Promise((r) => setTimeout(r, waitMs * i));
+        continue;
+      }
+      const code = netCode(err);
+      let host = '';
+      try { host = new URL(url).host.replace(/^api\.telegram\.org$/, 'Telegram'); } catch { /* ignore */ }
+      if (code || host) err.message = `${err.message}${code ? ` (${code})` : ''}${host ? ` — ${host}` : ''}${i > 1 ? `, after ${i} tries` : ''}`;
+      throw err;
+    }
+  }
+}
+
 function tgSender(botToken) {
   const base = `https://api.telegram.org/bot${botToken}`;
   const call = async (method, params) => {
-    const res = await fetch(`${base}/${method}`, {
+    const res = await fetchRetry(`${base}/${method}`, () => ({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(params),
       signal: AbortSignal.timeout(35000),
-    });
+    }));
     const json = await res.json().catch(() => ({}));
     // Telegram returns 200 with {ok:false} on API errors — log so a rejected
     // send (e.g. "message is too long") isn't a silent no-op.
@@ -2212,11 +2291,15 @@ function tgSender(botToken) {
     answerCallback: (id, text) => call('answerCallbackQuery', { callback_query_id: id, text: text || undefined }),
     async document(chatId, filename, content, caption) {
       // content is a CSV string or a PDF Buffer; Blob accepts both.
-      const form = new FormData();
-      form.append('chat_id', String(chatId));
-      if (caption) form.append('caption', caption);
-      form.append('document', new Blob([content], { type: mimeFor(filename) }), filename);
-      const res = await fetch(`${base}/sendDocument`, { method: 'POST', body: form, signal: AbortSignal.timeout(35000) });
+      const makeForm = () => {
+        const form = new FormData();
+        form.append('chat_id', String(chatId));
+        if (caption) form.append('caption', caption);
+        form.append('document', new Blob([content], { type: mimeFor(filename) }), filename);
+        return form;
+      };
+      const res = await fetchRetry(`${base}/sendDocument`,
+        () => ({ method: 'POST', body: makeForm(), signal: AbortSignal.timeout(35000) }));
       return res.json().catch(() => ({}));
     },
   };
@@ -2224,12 +2307,14 @@ function tgSender(botToken) {
 
 function localApi(apiBase) {
   return async (method, path, { token, body } = {}) => {
-    const res = await fetch(`${apiBase}${path}`, {
+    // A read is retried on any dropped connection; a write only when the
+    // connection was never made, so a racer is not saved twice.
+    const res = await fetchRetry(`${apiBase}${path}`, () => ({
       method,
       headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(15000),
-    });
+    }), { connectOnly: method !== 'GET' });
     // Binary responses (PDF) come back as a Buffer; text/JSON keep their path.
     const ctype = res.headers.get('content-type') || '';
     if (/application\/pdf|application\/octet-stream/.test(ctype)) {
@@ -2624,4 +2709,5 @@ module.exports = {
   startBot, createBotCore,
   pendingRaceReminders, raceReminderMessage, sendRaceReminders,
   pendingLiveLinks, liveLinkMessage, sendLiveLinks, publicRaceUrl,
+  fetchRetry,
 };

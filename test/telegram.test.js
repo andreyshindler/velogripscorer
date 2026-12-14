@@ -1396,3 +1396,44 @@ test('invisible direction marks from a Hebrew keyboard do not break a search', a
   const m = send.last('message').text;
   assert.match(m, /#410<\/b> Chip Lookup Rider/);
 });
+
+test('test leagues sit behind one 🧪 button on /races and /league', async () => {
+  const org = { Authorization: `Bearer ${organizer.token}` };
+  const admin = (await request(app).post('/api/auth/login')
+    .send({ email: 'admin@velogripscorer.local', password: 'change-me-please' })).body;
+  const adm = { Authorization: `Bearer ${admin.token}` };
+  const mk = async (title) => (await request(app).post('/api/contests').set(org)
+    .send({ kind: 'race', title, start_at: past, end_at: future })).body.id;
+  const real = (await request(app).post('/api/leagues').set(adm).send({ name: 'Real Season League' })).body.league;
+  const t1 = (await request(app).post('/api/leagues').set(adm).send({ name: 'Trial One', is_test: true })).body.league;
+  const t2 = (await request(app).post('/api/leagues').set(adm).send({ name: 'Trial Two', is_test: true })).body.league;
+  await request(app).post(`/api/leagues/${real.id}/races`).set(adm).send({ contest_id: await mk('Real round') });
+  await request(app).post(`/api/leagues/${t1.id}/races`).set(adm).send({ contest_id: await mk('Trial round 1') });
+  await request(app).post(`/api/leagues/${t2.id}/races`).set(adm).send({ contest_id: await mk('Trial round 2') });
+
+  const buttons = (m) => m.extra.reply_markup.inline_keyboard.flat();
+  send.reset();
+  await text(ALLOWED, '/races');
+  let b = buttons(send.last('message'));
+  assert.ok(b.some((x) => x.callback_data === `rl:${real.id}`), 'a real league has its own button');
+  assert.ok(!b.some((x) => x.callback_data === `rl:${t1.id}` || x.callback_data === `rl:${t2.id}`), 'test leagues are not listed one by one');
+  const testBtn = b.find((x) => x.callback_data === 'rltests');
+  assert.ok(testBtn && /🧪 Test leagues \(\d+\)/.test(testBtn.text));
+  send.reset();
+  await tap(ALLOWED, 'rltests');
+  b = buttons(send.last('message'));
+  assert.ok(b.some((x) => x.callback_data === `rl:${t1.id}`) && b.some((x) => x.callback_data === `rl:${t2.id}`));
+  assert.ok(!b.some((x) => x.callback_data === `rl:${real.id}`));
+  assert.ok(b.some((x) => x.callback_data === 'racesback'));
+
+  send.reset();
+  await text(ALLOWED, '/league');
+  b = buttons(send.last('message'));
+  assert.ok(b.some((x) => x.callback_data === `lg:${real.id}`));
+  assert.ok(!b.some((x) => x.callback_data === `lg:${t1.id}`));
+  assert.ok(b.some((x) => x.callback_data === 'lgtests'));
+  send.reset();
+  await tap(ALLOWED, 'lgtests');
+  b = buttons(send.last('message'));
+  assert.ok(b.some((x) => x.callback_data === `lg:${t1.id}`) && !b.some((x) => x.callback_data === `lg:${real.id}`));
+});
