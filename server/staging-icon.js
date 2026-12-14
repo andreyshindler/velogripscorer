@@ -2,15 +2,15 @@
 
 /**
  * Staging wears blue in the browser tab so it can't be mistaken for production:
- * the same icon and manifest, with the orange swapped for blue. Staging is the
+ * the same icon and manifest, with the VeloGrip green swapped for blue. Staging is the
  * deployment whose BASE_PATH says so (/veloscorer-staging, enforced by the
  * staging deploy), or one started with STAGING=1.
  */
 
 const BLUE = {
-  '#f5821f': '#3f6fd1', // gradient top
-  '#c2560a': '#1f3f9a', // gradient bottom (and accents)
-  '#ffdcbb': '#d6e2ff', // the needle's warm tint
+  '#84d444': '#3f6fd1', // gradient top
+  '#2e7d32': '#1f3f9a', // gradient bottom (and the hub)
+  '#e3f7cf': '#d6e2ff', // the needle's tint
 };
 
 function isStaging(env = process.env) {
@@ -19,7 +19,7 @@ function isStaging(env = process.env) {
 
 /** public/icon.svg recoloured blue; shapes untouched. */
 function stagingIcon(svg) {
-  return svg.replace(/#(f5821f|c2560a|ffdcbb)\b/gi, (m) => BLUE[m.toLowerCase()] || m);
+  return svg.replace(/#(84d444|2e7d32|e3f7cf)\b/gi, (m) => BLUE[m.toLowerCase()] || m);
 }
 
 /** The web manifest with a blue theme colour (address bar, installed app). */

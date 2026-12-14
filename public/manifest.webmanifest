@@ -4,8 +4,8 @@
   "description": "Online competition scoring and live results.",
   "start_url": ".",
   "display": "standalone",
-  "background_color": "#c2560a",
-  "theme_color": "#f5821f",
+  "background_color": "#2e7d32",
+  "theme_color": "#2e7d32",
   "icons": [
     { "src": "icon.svg", "type": "image/svg+xml", "sizes": "any", "purpose": "any" },
     { "src": "icon-512.png", "type": "image/png", "sizes": "512x512", "purpose": "any" },

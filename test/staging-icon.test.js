@@ -16,7 +16,7 @@ test('staging is the deployment whose BASE_PATH says so', () => {
 test('the staging icon is the same icon in blue', () => {
   const svg = fs.readFileSync(path.join(__dirname, '..', 'public', 'icon.svg'), 'utf8');
   const blue = stagingIcon(svg);
-  assert.doesNotMatch(blue, /#f5821f|#c2560a|#ffdcbb/i);
+  assert.doesNotMatch(blue, /#84d444|#2e7d32|#e3f7cf/i);
   assert.match(blue, /#3f6fd1/);
   // only colours change: the same shapes, the same length of markup
   assert.equal(blue.replace(/#[0-9a-f]{6}/gi, '#'), svg.replace(/#[0-9a-f]{6}/gi, '#'));
