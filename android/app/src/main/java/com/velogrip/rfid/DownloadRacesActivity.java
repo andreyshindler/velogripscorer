@@ -180,24 +180,47 @@ public class DownloadRacesActivity extends BaseActivity {
         return comma > 0 ? l.substring(0, comma).trim() : l;
     }
 
-    /** "MTB — Cross-country (XCO)" -> "🚵 XCO", "Running" -> "🏃 Running". */
-    private static String shortSport(String sport) {
+    private static final int SPORT_BIKE = 0xFF84D444, SPORT_RUN = 0xFF4FA3FF, SPORT_OTHER = 0xFFB48CFF;
+
+    /**
+     * The sport tag: its text and colour. Cycling is green, running blue,
+     * anything else purple. "MTB — Cross-country (XCO)" -> "🚵 MTB · XCO",
+     * "Running" -> "🏃 RUNNING". Null when the race has no sport.
+     */
+    private static Object[] sportTag(String sport) {
         String s = sport == null ? "" : sport.trim();
-        if (s.isEmpty()) return "";
-        String icon = s.toLowerCase(Locale.ROOT).matches(".*(run|walk|trail).*") ? "🏃 " : "🚵 ";
+        if (s.isEmpty()) return null;
+        String low = s.toLowerCase(Locale.ROOT);
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\(([^)]+)\\)").matcher(s);
-        return icon + (m.find() ? m.group(1) : s);
+        String code = m.find() ? m.group(1).trim() : "";
+        String first = s.split("[\\s—–(,-]+")[0].toUpperCase(Locale.ROOT);
+        if (low.matches(".*(run|walk|trail|ריצה|הליכה).*")) {
+            return new Object[]{"🏃 " + first, SPORT_RUN};
+        }
+        if (low.matches(".*(mtb|xco|xcm|bike|cycl|road|gravel|אופני).*")) {
+            return new Object[]{"🚵 " + first + (code.isEmpty() ? "" : " · " + code.toUpperCase(Locale.ROOT)), SPORT_BIKE};
+        }
+        return new Object[]{"🏅 " + first + (code.isEmpty() ? "" : " · " + code.toUpperCase(Locale.ROOT)), SPORT_OTHER};
     }
 
-    /** Place · riders · sport, the parts that exist. */
+    /** A rounded tag in the sport's colour, or null for a race with no sport. */
+    private TextView sportPill(JSONObject race) {
+        Object[] tag = sportTag(race.optString("sport"));
+        if (tag == null) return null;
+        int color = (Integer) tag[1];
+        TextView t = text((String) tag[0], 12, color, true);
+        t.setSingleLine(true);
+        t.setPadding(dp(9), dp(3), dp(9), dp(3));
+        t.setBackground(box((color & 0x00FFFFFF) | 0x26000000, 0, 20));
+        return t;
+    }
+
+    /** Place · riders, the parts that exist (the sport has its own tag). */
     private String details(JSONObject race) {
         StringBuilder b = new StringBuilder();
         String place = shortPlace(race.optString("location"));
-        if (!place.isEmpty()) b.append(place);
-        if (b.length() > 0) b.append(" · ");
+        if (!place.isEmpty()) b.append(place).append(" · ");
         b.append(getString(R.string.racers_n, race.optInt("racer_count")));
-        String sport = shortSport(race.optString("sport"));
-        if (!sport.isEmpty()) b.append(" · ").append(sport);
         return b.toString();
     }
 
@@ -225,9 +248,16 @@ public class DownloadRacesActivity extends BaseActivity {
         String when = days <= 0 ? getString(R.string.dl_next_today)
                 : days == 1 ? getString(R.string.dl_next_tomorrow)
                 : getString(R.string.dl_next_in_days, days);
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(android.view.Gravity.CENTER_VERTICAL);
         TextView k = text(when, 12, 0xFF84D444, true);
         k.setLetterSpacing(0.08f);
-        card.addView(k);
+        k.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        top.addView(k);
+        TextView pill = sportPill(race);
+        if (pill != null) top.addView(pill);
+        card.addView(top);
 
         TextView title = text(race.optString("title"), 24, getColor(R.color.text_primary), true);
         title.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
@@ -302,9 +332,24 @@ public class DownloadRacesActivity extends BaseActivity {
         mid.setOrientation(LinearLayout.VERTICAL);
         mid.setPadding(dp(12), 0, dp(8), 0);
         mid.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout line = new LinearLayout(this);
+        line.setOrientation(LinearLayout.HORIZONTAL);
+        line.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView pill = sportPill(race);
+        if (pill != null) {
+            LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            plp.rightMargin = dp(8);
+            pill.setLayoutParams(plp);
+            line.addView(pill);
+        }
         TextView title = text(race.optString("title"), 17, getColor(R.color.text_primary), true);
         title.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
-        mid.addView(title);
+        title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        title.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        line.addView(title);
+        mid.addView(line);
         String sub = details(race);
         if (dimmed) sub = sub + " · 🧪";
         mid.addView(text(sub, 13, getColor(R.color.text_muted), false));
