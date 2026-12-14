@@ -681,7 +681,8 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
       return;
     }
     const j = patch.json || {};
-    await send.message(chatId, `✅ ${confirm}.\n${show(j.lap_targets || {}, j.race_laps)}`);
+    const turnedOn = j.record_laps_turned_on ? '\n🔁 Lap recording turned on — a distance has 2 or more laps.' : '';
+    await send.message(chatId, `✅ ${confirm}.\n${show(j.lap_targets || {}, j.race_laps)}${turnedOn}`);
   }
 
   // Checkpoint operators (marshals): a registered user the organizer authorizes,

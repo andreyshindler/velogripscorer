@@ -2475,8 +2475,14 @@ async function renderManage(box, c) {
       if (Number.isInteger(v) && v >= 1) body.lap_targets[inp.dataset.distance] = v;
     });
     try {
-      await api(`/contests/${c.id}/lap-targets`, { method: 'PATCH', body });
-      toast(t('saved'));
+      const res = await api(`/contests/${c.id}/lap-targets`, { method: 'PATCH', body });
+      // A count of 2+ turns lap recording on (server side); show it here too.
+      if (res && res.record_laps_turned_on) {
+        c.record_laps = 1;
+        const box2 = $('#timing-settings') && $('#timing-settings').recordlaps;
+        if (box2) { box2.checked = true; box2.dispatchEvent(new Event('change')); }
+        toast(t('record_laps_auto_on'));
+      } else toast(t('saved'));
     } catch (err) { toast(err.message, true); }
   };
   box.querySelectorAll('.cp-copy').forEach((btn) => {

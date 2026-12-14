@@ -395,3 +395,40 @@ test('/my/races says which races sit in a test league, so the app can list them 
   assert.equal(flag(real), 0);
   assert.equal(flag(loose), 0);
 });
+
+test('a lap count of 2 or more turns lap recording on; a count of 1 does not', async () => {
+  const owner = await register('autolap@test.co', 'Auto Lap Org');
+  const authH = auth(owner);
+  const race = (await request(app).post('/api/contests').set(authH).send({
+    title: 'Two distances', kind: 'race', sport: 'Running', start_at: past, end_at: future,
+  })).body;
+  assert.equal(race.record_laps, 0, 'running starts with laps off');
+  const recordLaps = async () => (await request(app).get(`/api/contests/${race.id}/lap-targets`).set(authH)).body.record_laps;
+
+  // 5K at one lap is still a single-crossing race: nothing changes
+  let r = await request(app).patch(`/api/contests/${race.id}/lap-targets`).set(authH).send({ lap_targets: { '5K': 1 } });
+  assert.equal(r.body.record_laps_turned_on, false);
+  assert.equal(await recordLaps(), 0);
+
+  // 10K at two laps needs laps counted: recording comes on with it
+  r = await request(app).patch(`/api/contests/${race.id}/lap-targets`).set(authH).send({ lap_targets: { '5K': 1, '10K': 2 } });
+  assert.equal(r.body.record_laps_turned_on, true);
+  assert.equal(r.body.record_laps, 1);
+  assert.equal(await recordLaps(), 1);
+
+  // already on: said once, not again
+  r = await request(app).patch(`/api/contests/${race.id}/lap-targets`).set(authH).send({ lap_targets: { '5K': 1, '10K': 3 } });
+  assert.equal(r.body.record_laps_turned_on, false);
+  assert.equal(r.body.record_laps, 1);
+
+  // never turned off from here
+  r = await request(app).patch(`/api/contests/${race.id}/lap-targets`).set(authH).send({ lap_targets: { '5K': 1 } });
+  assert.equal(await recordLaps(), 1);
+
+  // a race-wide count of 2 does it too
+  const other = (await request(app).post('/api/contests').set(authH).send({
+    title: 'Race-wide laps', kind: 'race', sport: 'Running', start_at: past, end_at: future,
+  })).body;
+  r = await request(app).patch(`/api/contests/${other.id}/lap-targets`).set(authH).send({ race_laps: 2 });
+  assert.equal(r.body.record_laps_turned_on, true);
+});

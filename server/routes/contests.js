@@ -538,12 +538,27 @@ router.patch('/contests/:id/lap-targets', requireAuth, (req, res) => {
     raceLaps = Number.isInteger(n) && n >= 1 && n <= 999 ? n : null;
     db.prepare('UPDATE contests SET race_laps = ? WHERE id = ?').run(raceLaps, contest.id);
   }
+  const lapTargetsNow = clean !== undefined ? clean
+    : (() => { try { return JSON.parse(contest.lap_targets || '{}'); } catch { return {}; } })();
+  // A count of 2 or more is a lap race, and laps are only counted while lap
+  // recording is on: with it off the first crossing is the finish, so a 10K
+  // set to 2 laps would have finished everyone after one. Setting such a count
+  // turns recording on; it is never turned off from here, since a count of 1
+  // says nothing about the other distances.
+  let turnedOn = false;
+  const multiLap = Object.values(lapTargetsNow).some((n) => n >= 2) || (raceLaps || 0) >= 2;
+  if (multiLap && contest.record_laps === 0) {
+    db.prepare('UPDATE contests SET record_laps = 1 WHERE id = ?').run(contest.id);
+    turnedOn = true;
+  }
   auditLog(req.user.id, 'contest.lap-targets', 'contest', contest.id,
-    JSON.stringify({ lap_targets: clean, race_laps: raceLaps }));
+    JSON.stringify({ lap_targets: clean, race_laps: raceLaps, ...(turnedOn ? { record_laps: 1 } : {}) }));
   res.json({
     ok: true,
-    lap_targets: clean !== undefined ? clean : (() => { try { return JSON.parse(contest.lap_targets || '{}'); } catch { return {}; } })(),
+    lap_targets: lapTargetsNow,
     race_laps: raceLaps,
+    record_laps: turnedOn ? 1 : contest.record_laps,
+    record_laps_turned_on: turnedOn,
   });
 });
 
