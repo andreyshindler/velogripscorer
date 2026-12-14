@@ -104,6 +104,12 @@
     <string name="connecting">Connecting…</string>
     <string name="connected_as">Connected as %1$s</string>
     <string name="races_found">%1$d races found — tap one to load it</string>
+    <string name="dl_next_in_days">NEXT RACE · IN %1$d DAYS</string>
+    <string name="dl_next_tomorrow">NEXT RACE · TOMORROW</string>
+    <string name="dl_next_today">NEXT RACE · TODAY</string>
+    <string name="dl_load_race">Load this race</string>
+    <string name="dl_coming_up">COMING UP</string>
+    <string name="dl_test_races">TEST RACES</string>
     <string name="switch_race_confirm">Switch to \"%1$s\"? The previous race\'s start list and recorded passings on this phone will be cleared.</string>
 
     <string name="archive_title">Race archive</string>

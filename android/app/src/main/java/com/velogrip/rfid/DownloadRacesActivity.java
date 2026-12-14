@@ -120,83 +120,231 @@ public class DownloadRacesActivity extends BaseActivity {
         header.setText(getString(R.string.races_found, races.length()));
         header.setVisibility(View.VISIBLE);
 
-        // Group by league membership: races with no league first, then one
-        // section per league (sorted by name). league_names comes from the
-        // server (GROUP_CONCAT of the leagues a race is attached to).
-        java.util.LinkedHashMap<String, java.util.List<JSONObject>> groups = new java.util.LinkedHashMap<>();
-        String noLeague = getString(R.string.no_league_group);
-        groups.put(noLeague, new java.util.ArrayList<>());
-        java.util.TreeMap<String, java.util.List<JSONObject>> leagueGroups = new java.util.TreeMap<>();
+        // Next race first: the soonest race from today on, out of the real
+        // leagues, gets a card of its own with one button — it is nearly always
+        // the one being loaded. The rest follow by date, short; test-league
+        // races go last and dimmed. It used to be league sections in
+        // newest-first order, so the next race sat at the bottom of its league
+        // under races months away.
+        java.util.List<JSONObject> real = new java.util.ArrayList<>(), trial = new java.util.ArrayList<>();
         for (int i = 0; i < races.length(); i++) {
             JSONObject r = races.optJSONObject(i);
-            String league = r.optString("league_names").trim();
-            if (league.isEmpty()) groups.get(noLeague).add(r);
-            else leagueGroups.computeIfAbsent(league, k -> new java.util.ArrayList<>()).add(r);
+            (r.optInt("test_league") == 1 ? trial : real).add(r);
         }
-        groups.putAll(leagueGroups);
-
-        for (java.util.Map.Entry<String, java.util.List<JSONObject>> group : groups.entrySet()) {
-            if (group.getValue().isEmpty()) continue;
-            box.addView(groupHeader(group.getKey()));
-            for (JSONObject race : group.getValue()) {
-                box.addView(raceRow(race, email));
-                View divider = new View(this);
-                divider.setBackgroundColor(getColor(R.color.divider));
-                divider.setLayoutParams(new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT, 1));
-                box.addView(divider);
-            }
+        java.util.Comparator<JSONObject> byDate = (a, b) ->
+                a.optString("start_at").compareTo(b.optString("start_at"));
+        java.util.Collections.sort(real, byDate);
+        java.util.Collections.sort(trial, byDate);
+        String today = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new java.util.Date());
+        JSONObject next = null;
+        for (JSONObject r : real) {
+            if (day(r).compareTo(today) >= 0) { next = r; break; }
+        }
+        if (next != null) {
+            box.addView(heroCard(next, email));
+            real.remove(next);
+        }
+        if (!real.isEmpty()) {
+            box.addView(sectionHeader(getString(R.string.dl_coming_up), real.size()));
+            for (JSONObject r : real) box.addView(raceRow(r, email, false));
+        }
+        if (!trial.isEmpty()) {
+            box.addView(sectionHeader(getString(R.string.dl_test_races), trial.size()));
+            for (JSONObject r : trial) box.addView(raceRow(r, email, true));
         }
     }
 
-    /** A section header naming the league a group of races belongs to. */
-    private TextView groupHeader(String label) {
-        TextView h = new TextView(this);
-        h.setText(label);
-        h.setTextSize(13);
-        h.setTypeface(null, android.graphics.Typeface.BOLD);
-        h.setAllCaps(true);
-        h.setTextColor(getColor(R.color.text_muted));
-        h.setBackgroundColor(getColor(R.color.menu_section_bg));
-        h.setPadding(12, 14, 12, 6);
+    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+
+    private static String day(JSONObject r) {
+        String s = r.optString("start_at");
+        return s.length() >= 10 ? s.substring(0, 10) : s;
+    }
+
+    private android.graphics.drawable.GradientDrawable box(int fill, int stroke, int radiusDp) {
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setColor(fill);
+        if (stroke != 0) g.setStroke(dp(1), stroke);
+        g.setCornerRadius(dp(radiusDp));
+        return g;
+    }
+
+    /** "Meitar, Beersheba Subdistrict, South District" -> "Meitar". */
+    private static String shortPlace(String location) {
+        String l = location == null ? "" : location.trim();
+        int comma = l.indexOf(',');
+        return comma > 0 ? l.substring(0, comma).trim() : l;
+    }
+
+    /** "MTB — Cross-country (XCO)" -> "🚵 XCO", "Running" -> "🏃 Running". */
+    private static String shortSport(String sport) {
+        String s = sport == null ? "" : sport.trim();
+        if (s.isEmpty()) return "";
+        String icon = s.toLowerCase(Locale.ROOT).matches(".*(run|walk|trail).*") ? "🏃 " : "🚵 ";
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\(([^)]+)\\)").matcher(s);
+        return icon + (m.find() ? m.group(1) : s);
+    }
+
+    /** Place · riders · sport, the parts that exist. */
+    private String details(JSONObject race) {
+        StringBuilder b = new StringBuilder();
+        String place = shortPlace(race.optString("location"));
+        if (!place.isEmpty()) b.append(place);
+        if (b.length() > 0) b.append(" · ");
+        b.append(getString(R.string.racers_n, race.optInt("racer_count")));
+        String sport = shortSport(race.optString("sport"));
+        if (!sport.isEmpty()) b.append(" · ").append(sport);
+        return b.toString();
+    }
+
+    private TextView text(CharSequence s, float sp, int color, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(sp);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(null, android.graphics.Typeface.BOLD);
+        return t;
+    }
+
+    /** The next race: its own card, "in N days", and one button to load it. */
+    private View heroCard(final JSONObject race, final String email) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(14), dp(16), dp(16));
+        card.setBackground(box(0x2284D444, 0x6684D444, 18));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(12), 0, dp(6));
+        card.setLayoutParams(lp);
+
+        long days = daysUntil(day(race));
+        String when = days <= 0 ? getString(R.string.dl_next_today)
+                : days == 1 ? getString(R.string.dl_next_tomorrow)
+                : getString(R.string.dl_next_in_days, days);
+        TextView k = text(when, 12, 0xFF84D444, true);
+        k.setLetterSpacing(0.08f);
+        card.addView(k);
+
+        TextView title = text(race.optString("title"), 24, getColor(R.color.text_primary), true);
+        title.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+        title.setPadding(0, dp(6), 0, dp(2));
+        card.addView(title);
+
+        TextView when2 = text(longDate(day(race)) + "  ·  " + details(race), 14,
+                getColor(R.color.text_muted), false);
+        card.addView(when2);
+        String league = race.optString("league_names").trim();
+        if (!league.isEmpty()) {
+            TextView l = text(league, 13, getColor(R.color.text_muted), false);
+            l.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+            l.setPadding(0, dp(2), 0, 0);
+            card.addView(l);
+        }
+
+        TextView load = text(getString(R.string.dl_load_race), 18, 0xFF111111, true);
+        load.setGravity(android.view.Gravity.CENTER);
+        load.setBackgroundResource(R.drawable.bg_home_action);
+        load.setPadding(0, dp(13), 0, dp(13));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        blp.topMargin = dp(14);
+        load.setLayoutParams(blp);
+        load.setOnClickListener(v -> pickRace(race, email));
+        card.addView(load);
+        return card;
+    }
+
+    /** "COMING UP" with a count pill. */
+    private View sectionHeader(String label, int count) {
+        LinearLayout h = new LinearLayout(this);
+        h.setOrientation(LinearLayout.HORIZONTAL);
+        h.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        h.setPadding(dp(4), dp(18), dp(4), dp(8));
+        TextView t = text(label, 12, getColor(R.color.text_muted), true);
+        t.setLetterSpacing(0.06f);
+        t.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        h.addView(t);
+        TextView n = text(String.valueOf(count), 12, getColor(R.color.text_muted), true);
+        n.setPadding(dp(9), dp(1), dp(9), dp(1));
+        n.setBackground(box(getColor(R.color.surface_alt), 0, 10));
+        h.addView(n);
         return h;
     }
 
-    /** One tappable race row (title + date/location/sport/racers). */
-    private LinearLayout raceRow(final JSONObject race, final String email) {
+    /** One race: a date tile, the title, place · riders · sport, a chevron. */
+    private View raceRow(final JSONObject race, final String email, boolean dimmed) {
         LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.VERTICAL);
-        row.setPadding(8, 24, 8, 24);
-        android.util.TypedValue tv = new android.util.TypedValue();
-        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true);
-        row.setBackgroundResource(tv.resourceId);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(10), dp(10), dp(12), dp(10));
+        row.setBackground(box(getColor(R.color.surface), getColor(R.color.border), 14));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = dp(8);
+        row.setLayoutParams(lp);
+        if (dimmed) row.setAlpha(0.55f);
 
-        TextView title = new TextView(this);
-        title.setText(race.optString("title"));
-        title.setTextSize(18);
-        title.setTextColor(0xFF84D444);
-        title.setTypeface(null, android.graphics.Typeface.BOLD);
-        TextView sub = new TextView(this);
-        StringBuilder line = new StringBuilder(fmtDate(race.optString("start_at")));
-        if (!race.optString("location").isEmpty()) line.append(" · ").append(race.optString("location"));
-        if (!race.optString("sport").isEmpty()) line.append(" · ").append(race.optString("sport"));
-        line.append(" · ").append(getString(R.string.racers_n, race.optInt("racer_count")));
-        sub.setText(line);
-        sub.setTextSize(14);
-        row.addView(title);
-        row.addView(sub);
+        LinearLayout tile = new LinearLayout(this);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setGravity(android.view.Gravity.CENTER);
+        tile.setBackground(box(getColor(R.color.surface_alt), 0, 10));
+        tile.setLayoutParams(new LinearLayout.LayoutParams(dp(54), dp(54)));
+        String[] dm = dayMonth(day(race));
+        tile.addView(text(dm[0], 20, getColor(R.color.text_primary), true));
+        tile.addView(text(dm[1], 11, getColor(R.color.text_muted), false));
+        row.addView(tile);
+
+        LinearLayout mid = new LinearLayout(this);
+        mid.setOrientation(LinearLayout.VERTICAL);
+        mid.setPadding(dp(12), 0, dp(8), 0);
+        mid.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView title = text(race.optString("title"), 17, getColor(R.color.text_primary), true);
+        title.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+        mid.addView(title);
+        String sub = details(race);
+        if (dimmed) sub = sub + " · 🧪";
+        mid.addView(text(sub, 13, getColor(R.color.text_muted), false));
+        row.addView(mid);
+
+        row.addView(text("❯", 16, getColor(R.color.text_muted), false));
         row.setOnClickListener(v -> pickRace(race, email));
         return row;
     }
 
-    private static String fmtDate(String iso) {
+    private static java.util.Date parseDay(String ymd) throws java.text.ParseException {
+        return new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(ymd);
+    }
+
+    /** Whole days from today to that date (negative when it has passed). */
+    private static long daysUntil(String ymd) {
         try {
-            java.text.SimpleDateFormat in =
-                    new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US);
-            java.util.Date d = in.parse(iso.substring(0, 10));
-            return java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(d);
+            java.util.Date d = parseDay(ymd);
+            java.util.Date t = parseDay(new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US)
+                    .format(new java.util.Date()));
+            return Math.round((d.getTime() - t.getTime()) / 86400000.0);
         } catch (Exception e) {
-            return iso;
+            return 0;
+        }
+    }
+
+    /** {"25", "DEC"} for the date tile. */
+    private static String[] dayMonth(String ymd) {
+        try {
+            java.util.Date d = parseDay(ymd);
+            return new String[]{
+                    new java.text.SimpleDateFormat("d", Locale.US).format(d),
+                    new java.text.SimpleDateFormat("MMM", Locale.US).format(d).toUpperCase(Locale.US)};
+        } catch (Exception e) {
+            return new String[]{"—", ""};
+        }
+    }
+
+    /** "Fri 25 Dec 2026" on the next race's card. */
+    private static String longDate(String ymd) {
+        try {
+            return new java.text.SimpleDateFormat("EEE d MMM yyyy", Locale.US).format(parseDay(ymd));
+        } catch (Exception e) {
+            return ymd;
         }
     }
 

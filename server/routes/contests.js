@@ -372,7 +372,10 @@ router.get('/my/races', requireAuth, (req, res) => {
         (SELECT token FROM readers r WHERE r.contest_id = c.id AND r.role = 'primary' ORDER BY r.id LIMIT 1) AS app_token,
         (SELECT GROUP_CONCAT(l.name, ', ') FROM league_races lr
            JOIN leagues l ON l.id = lr.league_id WHERE lr.contest_id = c.id) AS league_names,
-        (SELECT lr.league_id FROM league_races lr WHERE lr.contest_id = c.id LIMIT 1) AS league_id
+        (SELECT lr.league_id FROM league_races lr WHERE lr.contest_id = c.id LIMIT 1) AS league_id,
+        -- 1 when the race is in a test league: the app lists those apart, dimmed
+        (SELECT COALESCE(MAX(l.is_test), 0) FROM league_races lr
+           JOIN leagues l ON l.id = lr.league_id WHERE lr.contest_id = c.id) AS test_league
        FROM contests c WHERE c.organizer_id = ? AND c.kind = 'race'
        ORDER BY c.start_at DESC LIMIT 100`
     )

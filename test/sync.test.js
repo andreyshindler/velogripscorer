@@ -377,3 +377,21 @@ test('a time typed on the website is already server time and is not offset again
   row = res.body.results.find((r) => r.bib === '1101');
   assert.equal(row.elapsed, '5:30.0', 'the typed time is taken as given');
 });
+
+test('/my/races says which races sit in a test league, so the app can list them apart', async () => {
+  const admin = (await request(app).post('/api/auth/login')
+    .send({ email: process.env.ADMIN_EMAIL, password: process.env.ADMIN_PASSWORD })).body;
+  const mk = async (title) => (await request(app).post('/api/contests').set(auth(admin))
+    .send({ kind: 'race', title, start_at: past, end_at: future })).body.id;
+  const real = await mk('Real league race'), trial = await mk('Trial league race'), loose = await mk('No league race');
+  const realL = (await request(app).post('/api/leagues').set(auth(admin)).send({ name: 'Real L' })).body.league;
+  const testL = (await request(app).post('/api/leagues').set(auth(admin)).send({ name: 'Trial L', is_test: true })).body.league;
+  await request(app).post(`/api/leagues/${realL.id}/races`).set(auth(admin)).send({ contest_id: real });
+  await request(app).post(`/api/leagues/${testL.id}/races`).set(auth(admin)).send({ contest_id: trial });
+
+  const races = (await request(app).get('/api/my/races').set(auth(admin))).body.races;
+  const flag = (id) => races.find((r) => r.id === id).test_league;
+  assert.equal(flag(trial), 1);
+  assert.equal(flag(real), 0);
+  assert.equal(flag(loose), 0);
+});
