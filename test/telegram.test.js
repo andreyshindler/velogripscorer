@@ -1347,3 +1347,13 @@ test('each racer remembers where it came from: file, bot, web, copy — and keep
     .send({ racers: [{ bib: '8804', participant: 'Bot Rider', epc: pad(8804) }] });
   assert.equal(await srcOf(id, '8804'), 'file');
 });
+
+test('an unexpected failure tells the operator what failed, not only "Something went wrong"', async () => {
+  const failing = makeSend();
+  const boom = async () => { throw new Error('Bad Request: message is too long'); };
+  const { handleUpdate: hu } = createBotCore({ api: boom, send: failing });
+  await hu({ update_id: 999001, message: { from: { id: ALLOWED }, chat: { id: ALLOWED }, text: '/list' } });
+  const m = failing.last('message');
+  assert.ok(m, 'the operator hears back');
+  assert.match(m.text, /Something went wrong: <code>Bad Request: message is too long<\/code>/);
+});

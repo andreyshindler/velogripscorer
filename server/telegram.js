@@ -2146,7 +2146,14 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
       return await handleRunner(chatId, from, t);
     } catch (err) {
       console.error('telegram handleUpdate error:', err);
-      try { await send.message(chatId, '⚠️ Something went wrong.'); } catch { /* ignore */ }
+      // Say what failed. "Something went wrong" alone could not be traced: the
+      // server log is not where the operator is, and the step that broke (the
+      // save, or Telegram refusing the reply) is different every time.
+      const reason = String((err && (err.description || err.message)) || err || '').replace(/\s+/g, ' ').slice(0, 200);
+      try { logActivity('bot', from.id, 'error', reason); } catch { /* ignore */ }
+      try {
+        await send.message(chatId, `⚠️ Something went wrong${reason ? `: <code>${esc(reason)}</code>` : '.'}\nSend a screenshot of this to the developer.`);
+      } catch { /* ignore */ }
     }
     return undefined;
   }
