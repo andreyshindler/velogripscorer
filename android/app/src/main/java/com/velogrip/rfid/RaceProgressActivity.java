@@ -141,7 +141,7 @@ public class RaceProgressActivity extends BaseActivity {
         if (chevron) {
             TextView ch = new TextView(this);
             ch.setText("❯");
-            ch.setTextColor(0xFFF5821F);
+            ch.setTextColor(0xFF84D444);
             ch.setTextSize(15);
             ch.setTypeface(null, android.graphics.Typeface.BOLD);
             ch.setBackgroundResource(R.drawable.bg_chevron);

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#C2560A</color>
-    <color name="velogrip_green">#F5821F</color>
-    <color name="velogrip_dark">#6B3A12</color>
+    <color name="ic_launcher_background">#2E7D32</color>
+    <color name="velogrip_green">#84D444</color>
+    <color name="velogrip_dark">#1F4D24</color>
 
     <!-- Semantic colors — LIGHT values. values-night/colors.xml overrides them
          when the toggle (or system) selects dark. -->
@@ -30,5 +30,5 @@
     <color name="btn_bg">#1C2436</color>
     <color name="accent_go">#43B54F</color>
     <color name="accent_blue">#3F6FD1</color>
-    <color name="dialog_accent">#FF9F43</color>
+    <color name="dialog_accent">#84D444</color>
 </resources>

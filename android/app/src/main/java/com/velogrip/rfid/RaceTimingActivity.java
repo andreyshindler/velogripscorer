@@ -1052,7 +1052,7 @@ public class RaceTimingActivity extends BaseActivity {
 
     // ---- Race Control: clock card, header line, KPI row, Just crossed ----
 
-    /** Orange while racing, slate before the gun; "N waiting" for banked times. */
+    /** VeloGrip green while racing, slate before the gun; "N waiting" for banked times. */
     private void updateClockCard(int banked) {
         View cardV = findViewById(R.id.clockButton);
         TextView title = findViewById(R.id.clockTitle), badge = findViewById(R.id.clockBadge);
@@ -1060,13 +1060,13 @@ public class RaceTimingActivity extends BaseActivity {
         boolean racing = gun != null;
         android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                racing ? new int[]{0xFFFFAD33, 0xFFFF6B35} : new int[]{0xFF2A3350, 0xFF222A40});
+                racing ? new int[]{0xFFA6E35F, 0xFF46A846} : new int[]{0xFF2A3350, 0xFF222A40});
         g.setCornerRadius(dp(22));
         cardV.setBackground(g);
-        int fg = racing ? 0xFF1D0F00 : 0xFFE8ECF4;
+        int fg = racing ? 0xFF0B1F0B : 0xFFE8ECF4;
         clockText.setTextColor(fg);
-        clockSub.setTextColor(racing ? 0xFF3A1E00 : 0xFFAEB7CA);
-        title.setTextColor(racing ? 0xCC1D0F00 : C_MUTED);
+        clockSub.setTextColor(racing ? 0xFF173A17 : 0xFFAEB7CA);
+        title.setTextColor(racing ? 0xCC0B1F0B : C_MUTED);
         title.setText(racing
                 ? getString(R.string.clock_elapsed,
                     new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date(gun)))
