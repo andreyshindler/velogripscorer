@@ -2945,12 +2945,16 @@ async function viewLeagues() {
     </div>
     ${state.user && state.user.role === 'admin' ? `<div style="text-align:center;margin:0 0 18px">
       <a class="btn secondary" href="#/myleagues">➕ ${t('my_leagues_title')}</a></div>` : ''}
-    ${leagues.length ? `<div class="grid">${leagues.map((l) => {
+    ${leagues.length ? (() => {
+      // Real leagues first; the test ones in a section of their own below,
+      // each card marked (dashed frame, stripes, ribbon) — they used to sit
+      // among the real leagues, told apart only by a small pill.
+      const card = (l) => {
       const allRacesDone = l.race_count > 0 && l.finished_race_count === l.race_count;
       const isFinished = l.status === 'finished' || allRacesDone;
       const canDelete = state.user && (state.user.role === 'admin' || l.created_by === state.user.id);
       return `
-      <a class="card contest-card" href="#/league/${l.id}" style="color:inherit;text-decoration:none">
+      <a class="card contest-card${l.is_test ? ' league-test' : ''}" href="#/league/${l.id}" style="color:inherit;text-decoration:none">
         <div class="card-head">
           <div class="card-pills">
             ${l.preset
@@ -2971,8 +2975,16 @@ async function viewLeagues() {
           <span>👥 ${l.racer_count} ${t('racers')}</span>
           <span>🏳️ ${t('organized_by')}: ${esc(l.organizer || 'VeloGrip')}</span>
         </div>
+        ${l.is_test ? `<div class="league-test-ribbon">🧪 ${t('league_test_pill')}</div>` : ''}
       </a>`;
-    }).join('')}</div>` : `<p class="muted">${t('league_no_leagues')}</p>`}`;
+      };
+      const real = leagues.filter((l) => !l.is_test);
+      const tests = leagues.filter((l) => l.is_test);
+      return `${real.length ? `<div class="grid">${real.map(card).join('')}</div>` : ''}
+        ${tests.length ? `<h3 class="league-test-head">🧪 ${t('league_test_section', { n: tests.length })}</h3>
+          <p class="muted league-test-note">${t('league_test_note')}</p>
+          <div class="grid">${tests.map(card).join('')}</div>` : ''}`;
+    })() : `<p class="muted">${t('league_no_leagues')}</p>`}`;
 
   // The manage/delete buttons live inside the card link — intercept their
   // clicks so they act instead of following the card to the standings page.
@@ -3616,6 +3628,8 @@ async function renderLeagueManager(box, scope, refresh) {
   let details;
   try {
     details = await Promise.all(leagues.map((row) => api(`/leagues/${row.id}`)));
+    // test leagues after the real ones, as on the Leagues page
+    details.sort((a, b) => (a.league.is_test ? 1 : 0) - (b.league.is_test ? 1 : 0));
   } catch (err) {
     list.innerHTML = `<div class="card mt"><p class="muted">${t('league_load_failed')} ${esc(err.message)}</p>
       <button class="btn small secondary" id="lg-retry2">${t('league_retry')}</button></div>`;
@@ -3652,7 +3666,7 @@ async function renderLeagueManager(box, scope, refresh) {
     const s = league.settings;
     const presetVal = league.preset || 'running';
     const card = document.createElement('div');
-    card.className = 'card mt';
+    card.className = `card mt${league.is_test ? ' league-test' : ''}`;
     card.innerHTML = `
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <input data-f="name" value="${esc(league.name)}" aria-label="${t('league_name')}" maxlength="80"
@@ -3704,7 +3718,11 @@ async function renderLeagueManager(box, scope, refresh) {
       </details>`;
 
     card.querySelector('[data-f="is_test"]').onchange = async (e) => {
-      try { await api(`/leagues/${league.id}`, { method: 'PATCH', body: { is_test: e.target.checked } }); toast(t('league_saved')); }
+      try {
+        await api(`/leagues/${league.id}`, { method: 'PATCH', body: { is_test: e.target.checked } });
+        card.classList.toggle('league-test', e.target.checked);
+        toast(t('league_saved'));
+      }
       catch (err) { e.target.checked = !e.target.checked; toast(err.message, true); }
     };
     card.querySelector('[data-f="status"]').onchange = async (e) => {

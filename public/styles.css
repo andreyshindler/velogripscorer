@@ -173,6 +173,21 @@ label { display: block; font-weight: 600; margin: 12px 0 4px; font-size: var(--f
 /* Cards keep a sensible width (never stretch edge-to-edge) and the row is
    centered, so 1-3 cards don't cluster on the leading side in RTL. */
 .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(260px, 330px)); justify-content: center; }
+/* A test league: its own section on the Leagues page, and a card that cannot
+   be mistaken for a real one — dashed amber frame, faint stripes, a ribbon. */
+.league-test-head { margin: 30px 0 4px; color: #c8952e; }
+:root[data-theme="dark"] .league-test-head { color: #d6a84a; }
+.league-test-note { margin: 0 0 12px; font-size: .85rem; }
+.league-test {
+  position: relative; overflow: hidden;
+  border: 2px dashed #d6a84a !important;
+  background: repeating-linear-gradient(135deg, rgba(214, 168, 74, .08) 0 14px, transparent 14px 28px), var(--surface);
+}
+.league-test-ribbon {
+  position: absolute; bottom: 18px; left: -34px; transform: rotate(45deg);
+  background: #d6a84a; color: #1a1300; font-weight: 800; font-size: 12px; padding: 4px 40px;
+  pointer-events: none; white-space: nowrap;
+}
 
 .contest-card { display: flex; flex-direction: column; gap: 8px; transition: transform 0.12s ease, box-shadow 0.12s ease; }
 .contest-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
