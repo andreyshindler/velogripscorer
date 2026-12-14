@@ -624,7 +624,15 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
     const nav = [];
     if (p > 0) nav.push(btn('◀ Prev', `lp:${p - 1}`));
     if (p < pageCount - 1) nav.push(btn('Next ▶', `lp:${p + 1}`));
-    return out(text, nav.length ? { reply_markup: kb([nav]) } : {});
+    const rows = nav.length ? [nav] : [];
+    // A search that lands on one racer is nearly always about that racer:
+    // offer what is done next straight away, instead of /edit <bib> typed out.
+    const one = q && racers.length === 1 ? racers[0] : null;
+    if (one && one.bib) {
+      rows.push([btn('✏️ Edit', `edit:${one.bib}`)]);
+      if (otherLeagueRaces(c.id).length) rows.push([btn('➕ Add to the other league races', `lgadd:${one.bib}`)]);
+    }
+    return out(text, rows.length ? { reply_markup: kb(rows) } : {});
   }
 
   // Number of laps for the selected race — bound to that race. A bare number is

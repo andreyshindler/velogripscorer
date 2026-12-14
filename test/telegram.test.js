@@ -1251,6 +1251,12 @@ test('a racer added to a league race can be added to the league races still to c
   await text(ALLOWED, '/edit 7701');
   const card = send.last('message');
   assert.ok(card.extra.reply_markup.inline_keyboard.flat().some((b) => b.callback_data === 'lgadd:7701'));
+
+  // and so does a /list search that finds just them
+  send.reset();
+  await text(ALLOWED, '/list 7701');
+  const found = send.last('message');
+  assert.ok(found.extra.reply_markup.inline_keyboard.flat().some((b) => b.callback_data === 'lgadd:7701'));
 });
 
 test('🔎 the league view finds riders missing from the races to come, and adds them', async () => {
@@ -1365,9 +1371,22 @@ test('/list finds a racer by the number on their chip, not only by bib', async (
   } });
   send.reset();
   await text(ALLOWED, '/list 7642');
-  const m = send.last('message').text;
+  const msg = send.last('message');
+  const m = msg.text;
   assert.match(m, /#410<\/b> Chip Lookup Rider/);
   assert.match(m, /1 racers/);
+  // one racer found: the next step is a button away
+  const data = msg.extra.reply_markup.inline_keyboard.flat().map((b) => b.callback_data);
+  assert.ok(data.includes('edit:410'));
+  send.reset();
+  await tap(ALLOWED, 'edit:410');
+  assert.match(send.last('message').text, /Chip Lookup Rider/);
+  // a search with several hits gets no per-racer buttons
+  send.reset();
+  await text(ALLOWED, '/list Rider');
+  const many = send.last('message');
+  const manyData = ((many.extra && many.extra.reply_markup && many.extra.reply_markup.inline_keyboard) || []).flat().map((b) => b.callback_data);
+  assert.ok(!manyData.some((d) => /^edit:|^lgadd:/.test(d)));
 });
 
 test('invisible direction marks from a Hebrew keyboard do not break a search', async () => {
