@@ -25,8 +25,12 @@ npm test             # integration test suite (node:test + supertest)
 Deploying to a server? See **[DEPLOY.md](DEPLOY.md)** — Docker Compose with
 automatic HTTPS via Caddy, persistent SQLite volume, updates and backups.
 
-Default admin account is seeded on first boot: `admin@velogripscorer.local` /
-`change-me-please` — override with `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
+An administrator account is created on first boot from `ADMIN_EMAIL` /
+`ADMIN_PASSWORD`. For local development only, if they are unset it falls back
+to `admin@velogripscorer.local` with a placeholder password (see
+`server/index.js`). A production deployment must set `ADMIN_PASSWORD` in `.env`
+— Docker Compose refuses to start without it — and the value is read only when
+the account is first created, so change it later from the account itself.
 
 Environment variables:
 
