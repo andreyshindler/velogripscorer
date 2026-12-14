@@ -30,6 +30,20 @@ public class RaceSetupActivity extends BaseActivity {
     public static final String TYPE_MASS = "mass";
     public static final String TYPE_WAVE = "wave";
 
+    /**
+     * The start type in force. The operator's choice when there is one; with
+     * none yet — every freshly loaded race, since loading resets the setup —
+     * it follows the start list: two or more named waves is a wave start, one
+     * or none a mass start. Loading a race with wave1 and wave2 used to open
+     * as a mass start, to be switched by hand every time.
+     */
+    public static String startType(Prefs prefs, int namedWaves) {
+        String chosen = prefs.startType();
+        if (TYPE_WAVE.equals(chosen)) return namedWaves > 0 ? TYPE_WAVE : TYPE_MASS;
+        if (TYPE_MASS.equals(chosen)) return TYPE_MASS;
+        return namedWaves >= 2 ? TYPE_WAVE : TYPE_MASS;
+    }
+
     private static final int MAX_LAPS = 50;
 
     private Prefs prefs;
@@ -84,7 +98,7 @@ public class RaceSetupActivity extends BaseActivity {
             }
             selectStart(TYPE_WAVE);
         });
-        selectStart(TYPE_WAVE.equals(prefs.startType()) && waveCount > 0 ? TYPE_WAVE : TYPE_MASS);
+        selectStart(startType(prefs, waveCount));
 
         // Options. Marking timing dirty is what lets this device upload the
         // switch; without it a tablet that has not re-synced could push a
