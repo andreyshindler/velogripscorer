@@ -314,6 +314,10 @@ for (const stmt of [
   // 'web' (Manage tab), 'copy' (duplicated race), 'app' (bib tapped in with
   // no racer behind it). '' = added before this was recorded.
   `ALTER TABLE tag_assignments ADD COLUMN source TEXT NOT NULL DEFAULT ''`,
+  // Kept from the start-list file so the Excel export gives back what came in.
+  // Nothing scores on them.
+  `ALTER TABLE tag_assignments ADD COLUMN age TEXT NOT NULL DEFAULT ''`,
+  `ALTER TABLE tag_assignments ADD COLUMN email TEXT NOT NULL DEFAULT ''`,
   `ALTER TABLE tag_reads ADD COLUMN antenna INTEGER`,
   // Operator taps from the app/web: exempt from the start-suppression window.
   `ALTER TABLE tag_reads ADD COLUMN manual INTEGER NOT NULL DEFAULT 0`,

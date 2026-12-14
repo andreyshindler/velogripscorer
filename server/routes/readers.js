@@ -6,7 +6,7 @@ const { db, auditLog } = require('../db');
 const { requireAuth, requireAdmin } = require('../auth');
 const { sseBroadcast } = require('../events');
 const multer = require('multer');
-const { parseXlsxSheets } = require('../xlsx');
+const { parseXlsxSheets, writeXlsx } = require('../xlsx');
 const { getContest, isOrganizer, canView } = require('./contests');
 const { computeRaceResults, formatElapsed, isFemaleG, isMaleG, genderLabelG } = require('../race-results');
 const { normalizeSettings, computeLeagueStandings, scoreRace } = require('../league-scoring');
@@ -574,7 +574,7 @@ router.get('/contests/:id/tags', requireAuth, (req, res) => {
   if (!contest) return;
   const rows = db.prepare(
     `SELECT a.epc, a.bib, a.participant, a.user_id, a.category, a.distance, a.team, a.gender,
-            a.wave_id, a.racer_status, a.source, w.name AS wave_name
+            a.wave_id, a.racer_status, a.source, a.age, a.email, w.name AS wave_name
      FROM tag_assignments a LEFT JOIN waves w ON w.id = a.wave_id
      WHERE a.contest_id = ? ORDER BY CAST(a.bib AS INTEGER), a.bib, a.epc`
   ).all(contest.id);
@@ -590,6 +590,59 @@ router.get('/contests/:id/tags', requireAuth, (req, res) => {
     }
   }
   res.json({ tags: [...racers.values()] });
+});
+
+// The start list as an Excel file in the Webscorer layout it is imported from
+// (the same 17 columns, in the same order), so it can be opened, corrected and
+// uploaded again with "Replace list". It is the list as it stands now: racers
+// added in the bot or on the site, edits and chip swaps included. Info 2-5 are
+// not kept, so they come out empty; a bib-derived chip id is not a real chip
+// and is left out, as it was in the file.
+const EXPORT_HEADER = ['Name', 'First name', 'Last name', 'Team name', 'Gender', 'Category', 'Age',
+  'Distance', 'Wave', 'Bib', 'Chip ID', 'Chip ID2', 'Info 2', 'Info 3', 'Info 4', 'Info 5', 'Email'];
+router.get('/contests/:id/startlist.xlsx', requireAuth, (req, res) => {
+  const contest = organizerContest(req, res);
+  if (!contest) return;
+  const rows = db.prepare(
+    `SELECT a.epc, a.bib, a.participant, a.category, a.distance, a.team, a.gender, a.age, a.email,
+            w.name AS wave_name
+       FROM tag_assignments a LEFT JOIN waves w ON w.id = a.wave_id
+      WHERE a.contest_id = ? ORDER BY a.rowid`
+  ).all(contest.id);
+  const racers = new Map();
+  for (const r of rows) {
+    const key = r.bib ? `b:${r.bib}` : `e:${r.epc}`;
+    const g = racers.get(key);
+    if (!g) racers.set(key, { ...r, epcs: [r.epc] });
+    else {
+      g.epcs.push(r.epc);
+      for (const f of ['age', 'email']) if (!g[f] && r[f]) g[f] = r[f];
+    }
+  }
+  const num = (s) => (/^\d{1,9}$/.test(String(s || '')) ? Number(s) : String(s || ''));
+  const list = [...racers.values()].sort((a, b) => {
+    const na = /^\d+$/.test(a.bib) ? Number(a.bib) : Infinity;
+    const nb = /^\d+$/.test(b.bib) ? Number(b.bib) : Infinity;
+    return na - nb || String(a.bib).localeCompare(String(b.bib)) || String(a.participant).localeCompare(String(b.participant));
+  });
+  const out = [EXPORT_HEADER];
+  for (const r of list) {
+    const synthetic = r.bib && /^\d{1,10}$/.test(r.bib) ? 'AA' + r.bib.padStart(4, '0') : null;
+    const chips = r.epcs.filter((e) => e && e !== synthetic);
+    const name = String(r.participant || '').trim();
+    const sp = name.indexOf(' ');
+    out.push([
+      name, sp > 0 ? name.slice(0, sp) : name, sp > 0 ? name.slice(sp + 1).trim() : '',
+      r.team || '', r.gender || '', r.category || '', num(r.age),
+      r.distance || '', r.wave_name || '', num(r.bib),
+      chips[0] || '', chips[1] || '', '', '', '', '', r.email || '',
+    ]);
+  }
+  const file = `start-list-${contest.id}.xlsx`;
+  const nice = `${String(contest.title || 'start list').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80)} - start list.xlsx`;
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="${file}"; filename*=UTF-8''${encodeURIComponent(nice)}`);
+  res.send(writeXlsx(out));
 });
 
 router.post('/contests/:id/tags', requireAuth, (req, res) => {
@@ -637,12 +690,14 @@ router.post('/contests/:id/tags', requireAuth, (req, res) => {
   // was created with — the conflict branch below never touches it.
   const source = racerSource(req.body?.source);
   const upsert = db.prepare(
-    `INSERT INTO tag_assignments (contest_id, epc, bib, participant, user_id, wave_id, category, distance, team, gender, racer_status, source)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+    `INSERT INTO tag_assignments (contest_id, epc, bib, participant, user_id, wave_id, category, distance, team, gender, racer_status, source, age, email)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
      ON CONFLICT (contest_id, epc) DO UPDATE SET bib = excluded.bib, participant = excluded.participant,
        user_id = excluded.user_id, wave_id = excluded.wave_id, category = excluded.category,
        distance = excluded.distance, team = excluded.team, gender = excluded.gender,
-       racer_status = excluded.racer_status`
+       racer_status = excluded.racer_status,
+       age = CASE WHEN excluded.age != '' THEN excluded.age ELSE tag_assignments.age END,
+       email = CASE WHEN excluded.email != '' THEN excluded.email ELSE tag_assignments.email END`
   );
   // A second chip added to a racer who is already on the list is the same
   // racer, not a new one from this caller.
@@ -651,12 +706,16 @@ router.post('/contests/:id/tags', requireAuth, (req, res) => {
       .get(contest.id, bib)
     : null;
   const rowSource = existing ? existing.source : source;
+  // Age and e-mail come from the start-list file; an edit that does not send
+  // them (the bot, the Manage form) leaves them as they are.
+  const age = String(req.body?.age ?? '').trim().slice(0, 10);
+  const email = String(req.body?.email ?? '').trim().slice(0, 200);
   db.transaction(() => {
     upsert.run(contest.id, epc, bib, participant, req.body?.user_id ?? null,
-      waveId, category, distance, team, gender, racerStatus, rowSource);
+      waveId, category, distance, team, gender, racerStatus, rowSource, age, email);
     if (epc2 && epc2 !== epc) {
       upsert.run(contest.id, epc2, bib, participant, req.body?.user_id ?? null,
-        waveId, category, distance, team, gender, racerStatus, rowSource);
+        waveId, category, distance, team, gender, racerStatus, rowSource, age, email);
     }
     // status belongs to the racer, not the chip — keep every chip in sync
     if (bib) db.prepare('UPDATE tag_assignments SET racer_status = ? WHERE contest_id = ? AND bib = ?')
@@ -794,10 +853,11 @@ router.post('/contests/:id/chips', requireAuth, (req, res) => {
     }
     db.prepare(
       `INSERT INTO tag_assignments (contest_id, epc, bib, participant, user_id, wave_id,
-         category, distance, team, gender, racer_status, source)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`
+         category, distance, team, gender, racer_status, source, age, email)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
     ).run(contest.id, epc, full.bib, full.participant, full.user_id, full.wave_id,
-      full.category, full.distance, full.team, full.gender, full.racer_status, full.source || '');
+      full.category, full.distance, full.team, full.gender, full.racer_status, full.source || '',
+      full.age || '', full.email || '');
   })();
   auditLog(req.user.id, `chip.${mode}`, 'contest', contest.id, `bib ${bib}: ${epc}`);
   const epcs = db.prepare('SELECT epc FROM tag_assignments WHERE contest_id = ? AND bib = ? ORDER BY epc')
@@ -834,11 +894,12 @@ function importRacers(contest, racers, userId, { replace = false } = {}) {
   const upsert = db.prepare(
     // A racer the file carries is a file racer, even one first added by hand:
     // the list now comes from the file.
-    `INSERT INTO tag_assignments (contest_id, epc, bib, participant, wave_id, category, distance, team, gender, racer_status, source)
-     VALUES (?,?,?,?,?,?,?,?,?,'','file')
+    `INSERT INTO tag_assignments (contest_id, epc, bib, participant, wave_id, category, distance, team, gender, racer_status, source, age, email)
+     VALUES (?,?,?,?,?,?,?,?,?,'','file',?,?)
      ON CONFLICT (contest_id, epc) DO UPDATE SET bib = excluded.bib, participant = excluded.participant,
        wave_id = excluded.wave_id, category = excluded.category,
-       distance = excluded.distance, team = excluded.team, gender = excluded.gender, source = 'file'`
+       distance = excluded.distance, team = excluded.team, gender = excluded.gender, source = 'file',
+       age = excluded.age, email = excluded.email`
   );
   const newWave = db.prepare('INSERT INTO waves (contest_id, name) VALUES (?, ?)');
 
@@ -875,10 +936,12 @@ function importRacers(contest, racers, userId, { replace = false } = {}) {
       const distance = String(row?.distance ?? '').trim();
       const team = String(row?.team ?? '').trim();
       const gender = normalizeGender(row?.gender);
-      upsert.run(contest.id, epc, bib, participant, waveId, category, distance, team, gender);
+      const age = String(row?.age ?? '').trim().slice(0, 10);
+      const email = String(row?.email ?? '').trim().slice(0, 200);
+      upsert.run(contest.id, epc, bib, participant, waveId, category, distance, team, gender, age, email);
       imported++;
       if (epc2 && EPC_RE.test(epc2) && epc2 !== epc) {
-        upsert.run(contest.id, epc2, bib, participant, waveId, category, distance, team, gender);
+        upsert.run(contest.id, epc2, bib, participant, waveId, category, distance, team, gender, age, email);
       }
     });
   });
@@ -904,6 +967,8 @@ const FILE_HEADERS = {
   distance: ['distance', 'מרחק'],
   team: ['team', 'team name', 'קבוצה', 'שם קבוצה', 'מפעל', 'שם המפעל', 'שם מפעל'],
   gender: ['gender', 'sex', 'מין', 'מגדר'],
+  age: ['age', 'גיל'],
+  email: ['email', 'e-mail', 'mail', 'אימייל', 'מייל', 'דוא"ל', 'דואל', 'דוא״ל'],
 };
 
 // Canonical 'Male' / 'Female' / '' from the many spellings seen in start lists.
@@ -951,6 +1016,7 @@ function rowsToRacers(rows, allowPositional = true) {
       bib: get('bib'), participant: get('participant'), category: get('category'),
       wave: get('wave'), epc: get('epc'), epc2: get('epc2'),
       distance: get('distance'), team: get('team'), gender: get('gender'),
+      age: get('age'), email: get('email'),
     };
   }).filter((r) => r.participant || r.bib);
 }

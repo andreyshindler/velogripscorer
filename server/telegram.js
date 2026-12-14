@@ -483,6 +483,7 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
       category: r.category || '', distance: r.distance || '',
       team: r.team || '', gender: r.gender || '',
       racer_status: r.racer_status || '', wave_id: r.wave_id || null,
+      age: r.age || '', email: r.email || '',
       // A racer read back from the server carries its own source and keeps it
       // (an edit that re-creates the row); a new one is the bot's.
       source: r.source !== undefined ? r.source : 'bot',

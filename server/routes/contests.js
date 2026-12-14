@@ -811,12 +811,13 @@ router.post('/contests/:id/duplicate', requireAuth, (req, res) => {
       waveMap.set(w.id, wi.lastInsertRowid);
     }
     const ins = db.prepare(
-      `INSERT INTO tag_assignments (contest_id, epc, bib, participant, user_id, wave_id, category, distance, team, gender, racer_status, source)
-       VALUES (?,?,?,?,?,?,?,?,?,?,'','copy')`
+      `INSERT INTO tag_assignments (contest_id, epc, bib, participant, user_id, wave_id, category, distance, team, gender, racer_status, source, age, email)
+       VALUES (?,?,?,?,?,?,?,?,?,?,'','copy',?,?)`
     );
     for (const a of db.prepare('SELECT * FROM tag_assignments WHERE contest_id = ?').all(src.id)) {
       ins.run(newId, a.epc, a.bib, a.participant, a.user_id,
-        a.wave_id ? (waveMap.get(a.wave_id) || null) : null, a.category, a.distance, a.team, a.gender);
+        a.wave_id ? (waveMap.get(a.wave_id) || null) : null, a.category, a.distance, a.team, a.gender,
+        a.age || '', a.email || '');
     }
     // The copy starts with NO league assignment — the organizer picks a league
     // for it explicitly (a duplicated list is often reused for a different event).

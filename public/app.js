@@ -2343,6 +2343,7 @@ async function renderManage(box, c) {
         <h3 style="margin:0">${t('tab_startlist')} <span class="muted" style="font-weight:400">(${tags.length} ${t('racers_count')})</span>${sourceSummaryHtml(tags)}</h3>
         <div>
           <input type="file" id="csv-file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+          <button class="btn small secondary" id="export-xlsx" title="${t('export_xlsx_hint')}">⬇ ${t('export_xlsx')}</button>
           <button class="btn small" id="import-csv" title="${t('csv_help')}">⬆ ${t('import_csv')}</button>
           <button class="btn small secondary" id="replace-csv" title="${t('replace_csv_hint')}">⇄ ${t('replace_csv')}</button>
           <input type="file" id="results-file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
@@ -2626,6 +2627,10 @@ async function renderManage(box, c) {
     } catch (err) { toast(err.message, true); }
     resultsFile.value = '';
   };
+
+  const exportBtn = $('#export-xlsx');
+  if (exportBtn) exportBtn.onclick = () => downloadAuthed(`/contests/${c.id}/startlist.xlsx`,
+    `${String(c.title || 'start list').replace(/[\\/:*?"<>|]+/g, ' ').trim()} - start list.xlsx`);
 
   $('#tag-form').onsubmit = async (e) => {
     e.preventDefault();

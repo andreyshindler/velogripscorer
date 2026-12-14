@@ -432,3 +432,52 @@ test('a lap count of 2 or more turns lap recording on; a count of 1 does not', a
   r = await request(app).patch(`/api/contests/${other.id}/lap-targets`).set(authH).send({ race_laps: 2 });
   assert.equal(r.body.record_laps_turned_on, true);
 });
+
+test('the start list exports to Excel in the Webscorer layout, and imports back the same', async () => {
+  const { parseXlsx } = require('../server/xlsx');
+  const owner = await register('xlsx-export@test.co', 'Export Org');
+  const h = auth(owner);
+  const c = (await request(app).post('/api/contests').set(h)
+    .send({ kind: 'race', title: 'Export race', sport: 'Running', start_at: past, end_at: future })).body;
+  await request(app).post(`/api/contests/${c.id}/tags/bulk`).set(h).send({ racers: [
+    { bib: '101', participant: 'עמיחי פרידמן', team: 'רותם אמפרט', gender: 'Male', category: 'גברים עד 44',
+      distance: '5K', wave: 'wave1', epc: '000000000000000000007702', age: '35', email: 'a@example.test' },
+    { bib: '100', participant: 'קובי אמסלם', team: 'רותם אמפרט', gender: 'Male', category: 'גברים עד 44',
+      distance: '10K', wave: 'wave2', epc: '000000000000000000007701', epc2: '000000000000000000007799', age: '40' },
+    { bib: '102', participant: 'Bib Only', distance: '5K' }, // no chip: a bib-derived id
+  ] });
+  // an edit that does not send age or e-mail keeps them
+  await request(app).post(`/api/contests/${c.id}/tags`).set(h)
+    .send({ epc: '000000000000000000007702', bib: '101', participant: 'עמיחי פרידמן', racer_status: 'DNS' });
+
+  const res = await request(app).get(`/api/contests/${c.id}/startlist.xlsx`).set(h)
+    .buffer(true).parse((r, cb) => { const b = []; r.on('data', (d) => b.push(d)); r.on('end', () => cb(null, Buffer.concat(b))); });
+  assert.equal(res.status, 200);
+  assert.match(res.headers['content-type'], /spreadsheetml/);
+  const rows = parseXlsx(res.body);
+  assert.deepEqual(rows[0], ['Name', 'First name', 'Last name', 'Team name', 'Gender', 'Category', 'Age',
+    'Distance', 'Wave', 'Bib', 'Chip ID', 'Chip ID2', 'Info 2', 'Info 3', 'Info 4', 'Info 5', 'Email']);
+  const byBib = Object.fromEntries(rows.slice(1).map((r) => [r[9], r]));
+  assert.deepEqual(Object.keys(byBib), ['100', '101', '102'], 'ordered by bib');
+  assert.equal(byBib['100'][0], 'קובי אמסלם');
+  assert.equal(byBib['100'][1], 'קובי');
+  assert.equal(byBib['100'][2], 'אמסלם');
+  assert.equal(byBib['100'][8], 'wave2');
+  assert.equal(byBib['100'][10], '000000000000000000007701', 'chip keeps its leading zeros');
+  assert.equal(byBib['100'][11], '000000000000000000007799');
+  assert.equal(byBib['101'][6], '35');
+  assert.equal(byBib['101'][16], 'a@example.test');
+  assert.equal(byBib['102'][10] || '', '', 'a bib-derived id is not a chip');
+
+  // and the file goes back in through the same upload as any start list
+  const c2 = (await request(app).post('/api/contests').set(h)
+    .send({ kind: 'race', title: 'Re-import', start_at: past, end_at: future })).body;
+  const up = await request(app).post(`/api/contests/${c2.id}/startlist-file`).set(h)
+    .attach('file', res.body, 'start-list.xlsx');
+  assert.equal(up.status, 200, JSON.stringify(up.body));
+  assert.equal(up.body.imported, 3);
+  const back = (await request(app).get(`/api/contests/${c2.id}/tags`).set(h)).body.tags;
+  const k = back.find((t) => t.bib === '100');
+  assert.deepEqual(k.epcs.sort(), ['000000000000000000007701', '000000000000000000007799']);
+  assert.equal(back.find((t) => t.bib === '101').email, 'a@example.test');
+});
