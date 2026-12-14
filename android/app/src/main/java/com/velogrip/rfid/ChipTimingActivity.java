@@ -19,7 +19,14 @@ import android.widget.Toast;
 import java.util.Locale;
 
 /**
- * Chip Timing — the reader configuration reached from Hardware Setup. Sets the
+ * Reader (VeloGrip Next) — everything about the chip reader on one screen:
+ * chip timing on/off and the protocol (formerly Hardware setup), then, as
+ * before, the reader address, scan, live status and test, the chip-detection
+ * windows, sounds and chip options. Options that were shown but never
+ * implemented (partial chip ID, chip start time, check-in, detect popup) are
+ * gone.
+ *
+ * Originally: Chip Timing — the reader configuration reached from Hardware Setup. Sets the
  * reader IP, scans for readers, and holds the chip-detection settings. The two
  * mm:ss timers drive the on-device results (start suppression and minimum lap
  * gap); "Test connection" opens a socket to the reader to confirm it answers.
@@ -49,11 +56,26 @@ public class ChipTimingActivity extends BaseActivity {
 
         WizardNav.attach(this, WizardNav.CHIP_TIMING);
         findViewById(R.id.backButton).setOnClickListener(v -> finish());
-        findViewById(R.id.nextButton).setVisibility(View.VISIBLE);
-        findViewById(R.id.nextButton).setOnClickListener(v -> {
+        // Two tabs so neither scrolls: the reader and timing, and the sounds.
+        findViewById(R.id.tabReader).setOnClickListener(v -> showTab(0));
+        findViewById(R.id.tabSounds).setOnClickListener(v -> showTab(1));
+        showTab(lastTab);
+        // Next opens the console, which holds Start race until the gun: the
+        // start list is one tap away from there, not a step on the way.
+        findViewById(R.id.readerNext).setOnClickListener(v -> {
             save();
-            startActivity(new Intent(this, StartListActivity.class));
+            startActivity(new Intent(this, RaceTimingActivity.class)); // starts from the console
         });
+
+        // Chip timing on/off (was Hardware setup): off = riders are timed by
+        // tapping bibs only, and the reader settings below don't apply.
+        Switch chipOn = findViewById(R.id.swChipTiming);
+        chipOn.setChecked(prefs.chipTiming());
+        applyChipTiming(prefs.chipTiming());
+        chipOn.setOnCheckedChangeListener((b, on) -> { prefs.setChipTiming(on); applyChipTiming(on); });
+
+        // The reader's protocol (was Hardware setup's "chip timing system").
+        findViewById(R.id.chipSystemBox).setOnClickListener(v -> pickProtocol());
 
         systemValue = findViewById(R.id.systemValue);
         readerHost = findViewById(R.id.readerHost);
@@ -157,32 +179,17 @@ public class ChipTimingActivity extends BaseActivity {
             }
         });
 
-        Button scan = findViewById(R.id.scanReader);
+        View scan = findViewById(R.id.scanReader);
         scan.setOnClickListener(v -> {
             save(); // persist the typed IP/port before scanning
             startActivity(new Intent(this, ScanReaderActivity.class));
         });
 
-        int[] unsupported = {R.id.swPartialChip, R.id.swChipStartTime,
-                R.id.swChipCheckin, R.id.swShowPopup};
-        for (int id : unsupported) {
-            Switch sw = findViewById(id);
-            sw.setOnCheckedChangeListener((b, on) -> {
-                if (on) {
-                    b.setChecked(false);
-                    Toast.makeText(this, R.string.chip_option_unsupported, Toast.LENGTH_LONG).show();
-                }
-            });
-        }
         findViewById(R.id.rowProgramChips).setOnClickListener(v -> {
             save();
             startActivity(new Intent(this, ProgramChipsActivity.class));
         });
 
-        findViewById(R.id.navSettings).setOnClickListener(v -> {
-            save();
-            startActivity(new Intent(this, SettingsActivity.class));
-        });
         findViewById(R.id.navTest).setOnClickListener(v -> testConnection());
     }
 
@@ -240,7 +247,7 @@ public class ChipTimingActivity extends BaseActivity {
         if (heardFromService || probing) return;   // a running race owns the answer
         if (BridgeService.active) {                // timing runs: never take its reader
             readerStatus.setText(R.string.reader_in_use_by_console);
-            readerStatus.setTextColor(0xFF3F7A16);
+            readerStatus.setTextColor(0xFF5CC96B);
             return;
         }
         probing = true;
@@ -262,7 +269,7 @@ public class ChipTimingActivity extends BaseActivity {
                 : wifiReasonOr(message);
         if (clockState != null && !clockState.isEmpty()) text = text + "\n" + clockState;
         readerStatus.setText(text);
-        readerStatus.setTextColor(connected ? 0xFF3F7A16 : 0xFFC0392B);
+        readerStatus.setTextColor(connected ? 0xFF5CC96B : 0xFFFF8A80);
     }
 
     /** Why the reader did not answer, in the operator's terms.
@@ -479,6 +486,36 @@ public class ChipTimingActivity extends BaseActivity {
         LoudBeep.preview(this, prefs, volume); // the same loud beep a rider gets
     }
 
+    private void applyChipTiming(boolean on) {
+        View config = findViewById(R.id.readerConfig);
+        config.setAlpha(on ? 1f : 0.4f);
+        findViewById(R.id.chipTimingOffNote).setVisibility(on ? View.GONE : View.VISIBLE);
+    }
+
+    private void pickProtocol() {
+        if (!prefs.chipTiming()) return;
+        final String[] keys = {Prefs.PROTOCOL_ASCII, Prefs.PROTOCOL_LLRP,
+                Prefs.PROTOCOL_UHF, Prefs.PROTOCOL_DEMO};
+        final String[] labels = {
+                getString(R.string.proto_ascii), getString(R.string.proto_llrp),
+                getString(R.string.proto_uhf), getString(R.string.proto_demo)};
+        int current = 1; // RFID-LLRP default
+        for (int i = 0; i < keys.length; i++) if (keys[i].equals(prefs.protocol())) current = i;
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.chip_timing_system)
+                .setSingleChoiceItems(labels, current, (dialog, which) -> {
+                    prefs.setProtocol(keys[which]);
+                    if (Prefs.PROTOCOL_LLRP.equals(keys[which]) && prefs.readerPort() == 6000) {
+                        prefs.saveReaderHostPort(prefs.readerHost(), 5084);
+                    }
+                    systemValue.setText(labels[which]);
+                    dialog.dismiss();
+                    checkReader();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
     private String protocolLabel(String protocol) {
         if (Prefs.PROTOCOL_LLRP.equals(protocol)) return getString(R.string.proto_llrp);
         if (Prefs.PROTOCOL_UHF.equals(protocol)) return getString(R.string.proto_uhf);
@@ -580,5 +617,28 @@ public class ChipTimingActivity extends BaseActivity {
         } catch (NumberFormatException e) {
             return fallback;
         }
+    }
+
+    /** The tab last open, so coming back to this screen keeps it. */
+    private static int lastTab = 0;
+
+    private void showTab(int tab) {
+        lastTab = tab;
+        findViewById(R.id.pageReader).setVisibility(tab == 0 ? View.VISIBLE : View.GONE);
+        findViewById(R.id.pageSounds).setVisibility(tab == 1 ? View.VISIBLE : View.GONE);
+        paintTab(findViewById(R.id.tabReader), tab == 0);
+        paintTab(findViewById(R.id.tabSounds), tab == 1);
+    }
+
+    private void paintTab(TextView t, boolean on) {
+        if (on) {
+            android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
+            d.setColor(0xFF2B3550);
+            d.setCornerRadius(10 * getResources().getDisplayMetrics().density);
+            t.setBackground(d);
+        } else {
+            t.setBackground(null);
+        }
+        t.setTextColor(on ? 0xFFFFFFFF : getColor(R.color.text_muted));
     }
 }

@@ -128,7 +128,8 @@ public class CheckpointActivity extends BaseActivity {
         connect.setOnClickListener(v -> startActivity(new Intent(this, ScanReaderActivity.class)));
         findViewById(R.id.cpTestReader).setOnClickListener(v -> testReader());
         findViewById(R.id.cpReaderStart).setOnClickListener(v -> startReaderRecording());
-        findViewById(R.id.cpReaderSettings).setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
+        findViewById(R.id.cpReaderSettings).setOnClickListener(v -> startActivity(
+                new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_ADVANCED, true)));
         findViewById(R.id.cpStop).setOnClickListener(v -> stopAndExit());
         filter.addTextChangedListener(new TextWatcher() {
             @Override public void afterTextChanged(Editable s) { buildGrid(s.toString().trim()); }

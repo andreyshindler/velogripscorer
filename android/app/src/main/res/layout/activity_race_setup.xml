@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- VeloGrip Next: one race-setup screen. Name, start type, laps per distance
+     and the few scoring options that are the tablet's to decide; categories,
+     genders and result splits come from the website. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -21,142 +24,186 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/race_name_label"
-                android:textColor="@color/text_primary"
-                android:textSize="20sp"
+                android:layout_marginTop="0dp"
+                android:layout_marginBottom="6dp"
+                android:letterSpacing="0.06"
+                android:text="@string/rs_race"
+                android:textAllCaps="true"
+                android:textColor="@color/text_muted"
+                android:textSize="12sp"
                 android:textStyle="bold" />
-
             <LinearLayout
+                android:id="@+id/editName"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:background="@drawable/bg_box"
+                android:background="@drawable/bg_home_row"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:padding="10dp">
-
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="14dp">
                 <TextView
                     android:id="@+id/raceName"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:textColor="@color/text_primary"
-                    android:textSize="18sp" />
-
-                <Button
-                    android:id="@+id/editName"
+                    android:textSize="19sp"
+                    android:textStyle="bold" />
+                <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:minHeight="0dp"
-                    android:minWidth="0dp"
-                    android:paddingHorizontal="14dp"
-                    android:paddingVertical="6dp"
-                    android:text="@string/edit" />
+                    android:text="✎"
+                    android:textColor="@color/text_muted"
+                    android:textSize="18sp" />
             </LinearLayout>
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="22dp"
-                android:text="@string/start_type_label"
-                android:textColor="@color/text_primary"
-                android:textSize="20sp"
+                android:layout_marginTop="18dp"
+                android:layout_marginBottom="6dp"
+                android:letterSpacing="0.06"
+                android:text="@string/rs_start"
+                android:textAllCaps="true"
+                android:textColor="@color/text_muted"
+                android:textSize="12sp"
                 android:textStyle="bold" />
-
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
                 android:orientation="horizontal">
-
                 <TextView
                     android:id="@+id/typeMass"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="4dp"
                     android:layout_weight="1"
-                    android:background="@drawable/bg_segment_on"
                     android:gravity="center"
-                    android:paddingVertical="14dp"
-                    android:text="@string/start_mass"
-                    android:textColor="#FFFFFF"
+                    android:paddingVertical="12dp"
+                    android:text="@string/rs_mass"
                     android:textSize="17sp"
                     android:textStyle="bold" />
-
                 <TextView
                     android:id="@+id/typeWave"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginEnd="4dp"
+                    android:layout_marginStart="4dp"
                     android:layout_weight="1"
-                    android:background="@drawable/bg_segment"
                     android:gravity="center"
-                    android:paddingVertical="14dp"
-                    android:text="@string/start_wave"
-                    android:textColor="@color/text_muted"
-                    android:textSize="17sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/typeIndividual"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_segment"
-                    android:gravity="center"
-                    android:paddingVertical="14dp"
-                    android:text="@string/start_individual"
-                    android:textColor="@color/text_muted"
+                    android:paddingVertical="12dp"
                     android:textSize="17sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:layout_marginBottom="6dp"
+                android:letterSpacing="0.06"
+                android:text="@string/rs_laps"
+                android:textAllCaps="true"
+                android:textColor="@color/text_muted"
+                android:textSize="12sp"
+                android:textStyle="bold" />
             <LinearLayout
+                android:id="@+id/distancesBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:layout_marginBottom="6dp"
+                android:letterSpacing="0.06"
+                android:text="@string/rs_options"
+                android:textAllCaps="true"
+                android:textColor="@color/text_muted"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+            <LinearLayout
+                android:id="@+id/rowRecordLaps"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
+                android:background="@drawable/bg_home_row"
+                android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingHorizontal="36dp">
-
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="8dp">
                 <TextView
-                    android:id="@+id/typeInterval"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="4dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_segment"
-                    android:gravity="center"
-                    android:paddingVertical="14dp"
-                    android:text="@string/start_interval"
-                    android:textColor="@color/text_muted"
-                    android:textSize="17sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/typePursuit"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:background="@drawable/bg_segment"
-                    android:gravity="center"
-                    android:paddingVertical="14dp"
-                    android:text="@string/start_pursuit"
+                    android:text="@string/rs_record_laps"
+                    android:textColor="@color/text_primary"
+                    android:textSize="17sp" />
+                <Switch
+                    android:id="@+id/swRecordLaps"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/rowLeaderEnds"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_home_row"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="8dp">
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/rs_leader_ends"
+                    android:textColor="@color/text_primary"
+                    android:textSize="17sp" />
+                <Switch
+                    android:id="@+id/swLeaderEnds"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/rowPrecision"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_home_row"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="14dp">
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/rs_times_to"
+                    android:textColor="@color/text_primary"
+                    android:textSize="17sp" />
+                <TextView
+                    android:id="@+id/precisionValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
                     android:textColor="@color/text_muted"
-                    android:textSize="17sp"
-                    android:textStyle="bold" />
+                    android:textSize="17sp" />
             </LinearLayout>
         </LinearLayout>
     </ScrollView>
 
     <TextView
+        android:id="@+id/setupNext"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/menu_section_bg"
-        android:paddingHorizontal="12dp"
-        android:paddingVertical="8dp"
-        android:text="@string/proceed_hint"
-        android:textColor="@color/text_secondary"
-        android:textSize="15sp" />
-
-    <include layout="@layout/bottom_bar" />
+        android:layout_margin="16dp"
+        android:background="@drawable/bg_home_action"
+        android:gravity="center"
+        android:paddingVertical="14dp"
+        android:text="@string/rs_next_reader"
+        android:textColor="#111111"
+        android:textSize="18sp"
+        android:textStyle="bold" />
 </LinearLayout>

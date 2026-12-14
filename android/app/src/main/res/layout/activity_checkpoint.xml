@@ -52,12 +52,16 @@
             android:orientation="vertical"
             android:padding="20dp">
 
+            <!-- The race this checkpoint serves, as a card (VeloGrip Next look). -->
             <TextView
                 android:id="@+id/cpTitle"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:textColor="@color/text_muted"
-                android:textSize="16sp"
+                android:background="@drawable/bg_home_card"
+                android:gravity="center"
+                android:padding="16dp"
+                android:textColor="@color/text_primary"
+                android:textSize="19sp"
                 android:textStyle="bold" />
 
             <!-- Connectivity chooser: online (post live, gated on race start) or
@@ -82,14 +86,27 @@
                     android:id="@+id/cpConnOnline"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/conn_online" />
+                    android:text="@string/conn_online"
+                    android:background="@drawable/bg_home_action"
+                    android:textAllCaps="false"
+                    android:textColor="#111111"
+                    android:textSize="17sp"
+                    android:textStyle="bold"
+                    android:minHeight="52dp"
+                    android:layout_marginTop="8dp" />
 
                 <Button
                     android:id="@+id/cpConnOffline"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    android:text="@string/conn_offline" />
+                    android:text="@string/conn_offline"
+                    android:background="@drawable/bg_segment"
+                    android:textAllCaps="false"
+                    android:textColor="@color/text_primary"
+                    android:textSize="17sp"
+                    android:textStyle="bold"
+                    android:minHeight="52dp" />
             </LinearLayout>
 
             <!-- Gate: the race must be started by the organizer before a marshal
@@ -114,11 +131,17 @@
 
                 <Button
                     android:id="@+id/cpWaitingRefresh"
-                    style="?android:attr/buttonBarButtonStyle"
+                    
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    android:text="@string/checkpoint_refresh" />
+                    android:text="@string/checkpoint_refresh"
+                    android:background="@drawable/bg_home_action"
+                    android:textAllCaps="false"
+                    android:textColor="#111111"
+                    android:textSize="17sp"
+                    android:textStyle="bold"
+                    android:minHeight="52dp" />
             </LinearLayout>
 
             <!-- Mode chooser: pick RFID reader or manual entry (shown after the
@@ -144,14 +167,27 @@
                     android:id="@+id/cpModeReader"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/mode_reader" />
+                    android:text="@string/mode_reader"
+                    android:background="@drawable/bg_home_action"
+                    android:textAllCaps="false"
+                    android:textColor="#111111"
+                    android:textSize="17sp"
+                    android:textStyle="bold"
+                    android:minHeight="52dp"
+                    android:layout_marginTop="8dp" />
 
                 <Button
                     android:id="@+id/cpModeManual"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    android:text="@string/mode_manual" />
+                    android:text="@string/mode_manual"
+                    android:background="@drawable/bg_segment"
+                    android:textAllCaps="false"
+                    android:textColor="@color/text_primary"
+                    android:textSize="17sp"
+                    android:textStyle="bold"
+                    android:minHeight="52dp" />
             </LinearLayout>
 
             <!-- Shared pass count (shown once a mode is chosen) -->
@@ -231,7 +267,13 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="22dp"
-                    android:text="@string/scan_for_reader" />
+                    android:text="@string/scan_for_reader"
+                    android:background="@drawable/bg_segment"
+                    android:textAllCaps="false"
+                    android:textColor="@color/text_primary"
+                    android:textSize="17sp"
+                    android:textStyle="bold"
+                    android:minHeight="52dp" />
 
                 <Button
                     android:id="@+id/cpTestReader"
@@ -239,7 +281,12 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:text="@string/test_reader"
-                    style="?android:attr/buttonBarButtonStyle" />
+                    android:background="@drawable/bg_segment"
+                    android:textAllCaps="false"
+                    android:textColor="@color/text_primary"
+                    android:textSize="17sp"
+                    android:textStyle="bold"
+                    android:minHeight="52dp" />
 
                 <TextView
                     android:id="@+id/cpTestResult"
@@ -256,14 +303,25 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:text="@string/reader_settings"
-                    style="?android:attr/buttonBarButtonStyle" />
+                    android:background="@drawable/bg_segment"
+                    android:textAllCaps="false"
+                    android:textColor="@color/text_primary"
+                    android:textSize="17sp"
+                    android:textStyle="bold"
+                    android:minHeight="52dp" />
 
                 <Button
                     android:id="@+id/cpReaderStart"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="18dp"
-                    android:text="@string/start_recording" />
+                    android:text="@string/start_recording"
+                    android:background="@drawable/bg_home_action"
+                    android:textAllCaps="false"
+                    android:textColor="#111111"
+                    android:textSize="17sp"
+                    android:textStyle="bold"
+                    android:minHeight="52dp" />
             </LinearLayout>
 
             <!-- Manual entry panel -->
@@ -325,9 +383,13 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
                 android:text="@string/stop_checkpoint"
-                android:textColor="#C0392B"
                 android:visibility="gone"
-                style="?android:attr/buttonBarButtonStyle" />
+                    android:background="@drawable/bg_segment"
+                    android:textAllCaps="false"
+                    android:textColor="#E5484D"
+                    android:textSize="17sp"
+                    android:textStyle="bold"
+                    android:minHeight="52dp" />
         </LinearLayout>
     </ScrollView>
 </LinearLayout>

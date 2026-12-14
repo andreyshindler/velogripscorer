@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bottom-bar icon (line style, tinted per action in the layout). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M9,6h11" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M9,12h11" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M9,18h11" />
+    <path android:fillColor="#FFFFFF" android:pathData="M4.5,4.8a1.2,1.2 0 1 1 0,2.4a1.2,1.2 0 1 1 0,-2.4z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M4.5,10.8a1.2,1.2 0 1 1 0,2.4a1.2,1.2 0 1 1 0,-2.4z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M4.5,16.8a1.2,1.2 0 1 1 0,2.4a1.2,1.2 0 1 1 0,-2.4z" />
+</vector>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">VeloGrip RFID</string>
+    <string name="app_name">VeloGrip Next</string>
     <string name="settings_title">הגדרות</string>
 
     <string name="brand_velo">Velo</string>
@@ -640,7 +640,7 @@
     <string name="gender_male">גברים</string>
     <string name="status_dns">DNS</string>
     <string name="post_to_web">פרסום לאתר</string>
-    <string name="post_to_web_hint">פרסום ל‑srv1515969.hstgr.cloud/veloscorer</string>
+    <string name="post_to_web_hint">פרסום ל‑srv1515969.hstgr.cloud/veloscorer-staging</string>
     <string name="post_to_web_hint_fmt">פרסום ל‑%1$s</string>
     <string name="post_results_hint">התוצאות מתפרסמות לאתר VeloGripScorer שלך</string>
     <string name="posting">מפרסם תוצאות…</string>
@@ -671,6 +671,81 @@
     <string name="dns_keep_lap">זו הקפה אמיתית — השאר</string>
     <string name="dns_declare_dns">לא מתחרה — סמן DNS סופית</string>
     <string name="dns_late_done">‏#%1$s יצא באיחור, ב-%2$s</string>
+    <!-- VeloGrip Next home -->
+    <string name="home_next_race">המרוץ הבא · מהחשבון שלך</string>
+    <string name="home_on_tablet">בטאבלט הזה</string>
+    <string name="home_in_progress">מרוץ בעיצומו</string>
+    <string name="home_finished_here">הסתיים בטאבלט הזה</string>
+    <string name="home_setup_race">הגדרה ומדידה של המרוץ</string>
+    <string name="home_back_to_timing">חזרה למדידה</string>
+    <string name="home_view_results">צפייה בתוצאות</string>
+    <string name="home_sign_in_title">התחבר כדי לראות את המרוצים שלך</string>
+    <string name="home_sign_in">התחברות</string>
+    <string name="home_no_upcoming">אין מרוצים קרובים בחשבון</string>
+    <string name="home_pick_race">בחירת מרוץ</string>
+    <string name="home_loading">מחפש את המרוץ הבא שלך…</string>
+    <string name="home_riders_waves">%1$d רוכבים · %2$d מקצים</string>
+    <string name="home_riders">%1$d רוכבים</string>
+    <string name="home_pick_another">בחירת מרוץ אחר</string>
+    <string name="home_from_file">רשימת זינוק מקובץ</string>
+    <string name="home_checkpoint">עמדת ביקורת</string>
+    <string name="home_signed_in">מחובר כ-%1$s</string>
+    <string name="home_not_signed_in">לא מחובר</string>
+    <string name="home_downloading">מוריד את רשימת הזינוק…</string>
+    <!-- VeloGrip Next race setup -->
+    <string name="rs_race">מרוץ</string>
+    <string name="rs_start">זינוק</string>
+    <string name="rs_mass">המוני</string>
+    <string name="rs_waves">מקצים (%1$d)</string>
+    <string name="rs_laps">הקפות לכל מרחק</string>
+    <string name="rs_options">אפשרויות</string>
+    <string name="rs_record_laps">רישום זמני הקפות</string>
+    <string name="rs_leader_ends">המוביל מסיים את המרוץ (MTB)</string>
+    <string name="rs_times_to">דיוק זמנים</string>
+    <string name="rs_next_reader">הבא: קורא</string>
+    <string name="rs_no_waves">ברשימת הזינוק אין מקצים</string>
+    <!-- VeloGrip Next reader -->
+    <string name="reader_title">קורא</string>
+    <string name="rd_scan">🔎 סריקה</string>
+    <string name="rd_test">📶 בדיקה</string>
+    <string name="rd_connection">חיבור</string>
+    <string name="rd_chip_timing_on">שימוש בקורא צ\'יפים</string>
+    <string name="rd_timing">תזמון צ\'יפים</string>
+    <string name="rd_sounds">צלילים</string>
+    <string name="rd_chips">צ\'יפים</string>
+    <string name="rd_next">הבא: זינוק</string>
+    <string name="rd_off">תזמון הצ\'יפים כבוי: רוכבים נמדדים בלחיצה על המספר שלהם.</string>
+    <!-- VeloGrip Next pre-gun console -->
+    <string name="start_race_now">▶ התחל מרוץ</string>
+    <string name="pregun_options">תיקון שעון %1$s · תוצאות חיות %2$s  ›</string>
+    <string name="pregun_options_wave">תוצאות חיות %1$s  ›</string>
+    <string name="pregun_live_toggle">תוצאות חיות: %1$s (לחיצה להחלפה)</string>
+    <string name="pregun_clock_item">תיקון שעון: %1$s</string>
+    <string name="start_race_first">קודם מזנקים את המרוץ</string>
+    <string name="pregun_title">לפני הזינוק</string>
+    <string name="live_chip_on">LIVE פעיל</string>
+    <string name="live_chip_off">LIVE כבוי</string>
+    <string name="clock_chip">⏱ שעון %1$s</string>
+    <string name="live_badge_on">● LIVE</string>
+    <string name="live_badge_off">LIVE כבוי</string>
+    <string name="live_turn_on_q">להדליק תוצאות חיות? התוצאות יעלו לאתר כשהמתחרים מסיימים.</string>
+    <string name="live_turn_off_q">לכבות תוצאות חיות? הזמנים יישמרו בטאבלט ויעלו כשתדליק שוב.</string>
+    <string name="live_turn_on">הדלק</string>
+    <string name="live_turn_off">כבה</string>
+    <!-- VeloGrip Next results -->
+    <string name="rp_title">תוצאות</string>
+    <string name="rp_publish">פרסום התוצאות</string>
+    <string name="rp_publish_again">פרסום מחדש</string>
+    <string name="rp_not_published">עוד לא פורסם</string>
+    <string name="rp_published_ago">✓ פורסם %1$s</string>
+    <string name="rp_share">שיתוף קישור</string>
+    <string name="rp_open">פתיחת דף התוצאות</string>
+    <string name="rp_more">תמונה וענף  ›</string>
+    <string name="rp_none">אין עדיין תוצאות</string>
+    <string name="rp_finishers">%1$d מסיימים</string>
+    <!-- VeloGrip Next settings -->
+    <string name="settings_advanced">מתקדם: טוקן שרת, קורא, WiFi של הקורא  ▾</string>
+    <string name="settings_advanced_open">מתקדם  ▴</string>
     <!-- rider beep sound choice -->
     <string name="beep_sound">צליל צפצוף:</string>
     <string name="beep_sound_high">גבוה</string>
@@ -680,6 +755,10 @@
     <string name="beep_sound_single">התראה בודדת</string>
     <string name="beep_sound_pip">ציץ קצר</string>
     <string name="beep_sound_ack">ציוץ</string>
+    <!-- console back -->
+    <string name="back_confirm_title">לצאת מהקונסולה?</string>
+    <string name="back_confirm_body">המרוץ רץ. הקורא ממשיך לרשום ברקע, ומהמסך הראשי אפשר לחזור למדידה.</string>
+    <string name="back_confirm_ok">חזרה</string>
     <string name="reader_busy_hint">הקורא מקבל חיבור אחד בלבד: צריך לסגור את המדידה באפליקציית VeloGrip השנייה (או בטאבלט אחר), והוא יתחבר מחדש לבד.</string>
     <string name="reader_in_use_by_console">המדידה פועלת: הקונסולה משתמשת בקורא.</string>
     <string name="reader_refused_other_client">הקורא דחה את הטאבלט כי אפליקציה או מכשיר אחר כבר מחוברים אליו. צריך לסגור את המדידה שם (באפליקציית VeloGrip השנייה, בטאבלט אחר או בתוכנה במחשב), או להפעיל מחדש את הקורא.</string>
@@ -724,4 +803,72 @@
     <string name="laps_short">−%1$d הקפה</string>
     <string name="leader_closed_short">המוביל סיים: %1$d שעל המסלול יסיימו עם פחות הקפות</string>
     <string name="winner_women_label">נשים</string>
+    <string name="jc_label">עבר עכשיו</string>
+    <string name="jc_ago_s">לפני %1$d שנ׳</string>
+    <string name="jc_ago_m">לפני %1$d דק׳</string>
+    <string name="jc_finished">סיים</string>
+    <string name="jc_finished_laps">סיים · %1$d/%2$d הקפות</string>
+    <string name="jc_lap">הקפה %1$d/%2$d</string>
+    <string name="jc_lap_n">הקפה %1$d</string>
+    <string name="jc_undo">✕ ביטול</string>
+    <string name="jc_undo_q">למחוק את החציה של %1$s ב-%2$s?</string>
+    <string name="jc_undo_ok">מחק</string>
+    <string name="kpi_on_course">על המסלול</string>
+    <string name="kpi_finished">סיימו</string>
+    <string name="kpi_dns">DNS</string>
+    <string name="kpi_leader">מוביל</string>
+    <string name="kpi_riders">רוכבים</string>
+    <string name="kpi_distances">מרחקים</string>
+    <string name="kpi_laps">הקפות</string>
+    <string name="kpi_waves">גלים</string>
+    <string name="tab_grid">אריחים</string>
+    <string name="tab_list">רשימת סיום</string>
+    <string name="tab_progress">התקדמות</string>
+    <string name="clock_waiting_gun">ממתין לזינוק</string>
+    <string name="clock_elapsed">זמן מהזינוק · %1$s</string>
+    <string name="clock_waiting_badge">%1$d ממתינים</string>
+    <string name="pill_reader_ok">קורא %1$s</string>
+    <string name="pill_reader_connecting">מתחבר לקורא…</string>
+    <string name="pill_reader_off">הקורא מנותק · מנסה שוב ⓘ</string>
+    <string name="pill_reader_stopped">הקורא עצור</string>
+    <string name="pill_reader_title">קורא</string>
+    <string name="pill_cloud_title">העלאה</string>
+    <string name="pill_cloud_ok">מסונכרן</string>
+    <string name="pill_live_off">תוצאות חיות כבויות</string>
+    <string name="pill_uploading">מעלה %1$d</string>
+    <string name="pill_corrections">תיקונים %1$d</string>
+    <string name="pill_offline">לא מחובר · %1$d</string>
+    <string name="pill_rejected">נדחה · %1$d ⓘ</string>
+    <string name="pill_held">מוחזקים %1$d</string>
+    <string name="pill_course_closed">המסלול סגור</string>
+    <string name="pill_voice_on">🔊 קול</string>
+    <string name="pill_voice_off">🔇 קול כבוי</string>
+    <string name="sub_laps">%1$d הקפות</string>
+    <string name="sub_mass">זינוק המוני</string>
+    <string name="sub_waves">%1$d גלים</string>
+    <string name="fab_finish">🏁 סיום</string>
+    <string name="tab_reader">📡 קורא ותזמון</string>
+    <string name="tab_sounds">🔊 צלילים והכרזות</string>
+    <string name="rd_beeps">ביפים</string>
+    <string name="rd_voice">קול</string>
+    <string name="card_no_detect">בלי זיהוי אחרי הזינוק</string>
+    <string name="card_no_redetect">בלי זיהוי חוזר אחרי הקפה</string>
+    <string name="card_auto_dns">DNS אוטומטי אחרי</string>
+    <string name="card_chip_id_bib">מזהה שבב = מספר</string>
+    <string name="card_chips_per_racer">שבבים לרוכב</string>
+    <string name="card_antenna">עוצמת אנטנה</string>
+    <string name="timing_from_web_short">ⓘ מסונכרן עם האתר — השינוי האחרון קובע.</string>
+    <string name="rollcall_note_short">ⓘ DNS אוטומטי דורש קורא בקו הזינוק.</string>
+    <string name="progress_frac">%1$d / %2$d סיימו</string>
+    <string name="progress_out">DNS / DNF</string>
+    <string name="progress_not_started">לא זינקו</string>
+    <string name="tab_leaders">🏆 מובילים</string>
+    <string name="leaders_laps_col">הקפות</string>
+    <string name="leaders_last_lap_col">הקפה אחרונה</string>
+    <string name="leaders_gap_col">פער</string>
+    <plurals name="leaders_laps_behind">
+        <item quantity="one">הקפה</item>
+        <item quantity="other">%d הקפות</item>
+    </plurals>
+    <string name="kpi_men_women">גברים/נשים</string>
 </resources>

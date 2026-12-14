@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bottom-bar icon (line style, tinted per action in the layout). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M4,6h4" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M12,6h8" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M4,12h10" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M18,12h2" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M4,18h2" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M10,18h10" />
+    <path android:fillColor="#FFFFFF" android:pathData="M10,3.8a2.2,2.2 0 1 1 0,4.4a2.2,2.2 0 1 1 0,-4.4z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M16,9.8a2.2,2.2 0 1 1 0,4.4a2.2,2.2 0 1 1 0,-4.4z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M8,15.8a2.2,2.2 0 1 1 0,4.4a2.2,2.2 0 1 1 0,-4.4z" />
+</vector>

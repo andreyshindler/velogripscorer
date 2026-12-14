@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Dark-mode overrides (navy palette, matching the approved mockup). -->
 <resources>
-    <color name="app_bg">#0F1319</color>
-    <color name="surface">#161B22</color>
-    <color name="surface_alt">#1B222C</color>
-    <color name="text_primary">#ECF1F7</color>
-    <color name="text_secondary">#C8D0DA</color>
-    <color name="text_muted">#93A0AD</color>
-    <color name="text_faint">#5A6472</color>
-    <color name="border">#2A3340</color>
-    <color name="divider">#232B36</color>
-    <color name="menu_section_bg">#1B222C</color>
-    <color name="menu_divider">#232B36</color>
-    <color name="nav_bar_bg">#0A0D12</color>
-    <color name="tile_idle_bg">#161B22</color>
-    <color name="tile_idle_text">#3B4551</color>
+    <color name="app_bg">#0F1420</color>
+    <color name="surface">#161D2C</color>
+    <color name="surface_alt">#1A2234</color>
+    <color name="text_primary">#E8ECF4</color>
+    <color name="text_secondary">#C3CBE0</color>
+    <color name="text_muted">#8B95AA</color>
+    <color name="text_faint">#4A5570</color>
+    <color name="border">#232C40</color>
+    <color name="divider">#1F2840</color>
+    <color name="menu_section_bg">#141B29</color>
+    <color name="menu_divider">#1F2840</color>
+    <color name="nav_bar_bg">#0F1420</color>
+    <color name="tile_idle_bg">#1A2234</color>
+    <color name="tile_idle_text">#3E4A66</color>
     <color name="on_accent">#FFFFFF</color>
-    <color name="counter_bg">#14251A</color>
-    <color name="counter_text">#8BE28B</color>
+    <color name="counter_bg">#1F3A2A</color>
+    <color name="counter_text">#8BE36B</color>
     <color name="counter_stroke">#2E7D32</color>
 </resources>

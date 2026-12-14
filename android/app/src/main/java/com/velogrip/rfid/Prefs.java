@@ -19,7 +19,7 @@ public final class Prefs {
 
     // Defaults preconfigured for this deployment: fresh installs are ready to
     // log in without typing the server address.
-    public static final String DEFAULT_SERVER_URL = "https://srv1515969.hstgr.cloud/veloscorer";
+    public static final String DEFAULT_SERVER_URL = "https://srv1515969.hstgr.cloud/veloscorer-staging"; // Next talks to staging
     public static final String DEFAULT_EMAIL = "admin@velogripscorer.local";
 
     public String serverUrl() { return sp.getString("serverUrl", DEFAULT_SERVER_URL); }
@@ -69,6 +69,9 @@ public final class Prefs {
     // clocks run without anyone pressing start.
     public long gunsClearedAt() { return sp.getLong("gunsClearedAt", 0L); }
     public void setGunsClearedAt(long ms) { sp.edit().putLong("gunsClearedAt", ms).apply(); }
+    /** The race console's tab: 0 = Grid, 1 = Finish list. */
+    public int consoleTab() { return sp.getInt("consoleTab", 0); }
+    public void setConsoleTab(int tab) { sp.edit().putInt("consoleTab", tab).apply(); }
     /** A race is being timed on this tablet: gunned and not finished. The
      *  build pipeline reads it over adb before installing a new version. */
     public boolean raceLive() { return sp.getBoolean("raceLive", false); }
@@ -219,6 +222,9 @@ public final class Prefs {
 
     // Live-results screen.
     public int contestId() { return sp.getInt("contestId", 0); }
+    /** When this device last published the race's results (0 = never). */
+    public long publishedAt() { return sp.getLong("publishedAt", 0L); }
+    public void setPublishedAt(long ms) { sp.edit().putLong("publishedAt", ms).apply(); }
     public void setContestId(int id) { sp.edit().putInt("contestId", id).apply(); }
     public boolean resultsPrivate() { return sp.getBoolean("resultsPrivate", false); }
     public void setResultsPrivate(boolean on) { sp.edit().putBoolean("resultsPrivate", on).apply(); }
@@ -247,6 +253,9 @@ public final class Prefs {
     public static final String ORDER_NAME = "name";
     public String resultsOrder() { return sp.getString("resultsOrder", ORDER_TIME); }
     public int timingDecimals() { return sp.getInt("timingDecimals", 1); } // 0=1s,1=0.1,2=0.01,3=0.001
+    public void setTimingDecimals(int decimals) {
+        sp.edit().putInt("timingDecimals", Math.max(0, Math.min(3, decimals))).apply();
+    }
     public boolean categoryResults() { return sp.getBoolean("categoryResults", true); }
     public boolean overallByDistance() { return sp.getBoolean("overallByDistance", true); }
     public boolean overallByGender() { return sp.getBoolean("overallByGender", false); }

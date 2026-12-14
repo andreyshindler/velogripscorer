@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="@color/velogrip_green" />
-    <corners android:radius="12dp" />
+    <gradient android:angle="315" android:startColor="#FFAD33" android:endColor="#FF6B35" />
+    <corners android:radius="14dp" />
 </shape>

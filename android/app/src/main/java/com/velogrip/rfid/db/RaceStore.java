@@ -570,6 +570,23 @@ public final class RaceStore extends SQLiteOpenHelper {
         return out;
     }
 
+    /** The n most recent crossings, newest first (Just crossed on the console). */
+    public List<Passing> latestPassings(int n) {
+        List<Passing> out = new ArrayList<>();
+        Cursor c = getReadableDatabase().rawQuery(
+                "SELECT id, epc, rssi, read_at, manual FROM passings ORDER BY read_at DESC, id DESC LIMIT ?",
+                new String[]{String.valueOf(n)});
+        try {
+            while (c.moveToNext()) {
+                out.add(new Passing(c.getLong(0), c.getString(1),
+                        c.isNull(2) ? null : c.getDouble(2), null, c.getLong(3), c.getInt(4) == 1));
+            }
+        } finally {
+            c.close();
+        }
+        return out;
+    }
+
     /** The most recently recorded crossing, by wall clock — "who just crossed".
      *  The results list is ordered by elapsed time, so its last row is the
      *  slowest finisher, which is not the same thing. */

@@ -85,6 +85,14 @@ public class RaceTimingActivity extends BaseActivity {
 
     // ---- start gate: who has been read since the gun, while the roll call decides ----
     private TextView startGateStrip;
+
+    // ---- Race Control look: a dark console whatever the app theme ----
+    private static final int C_CARD = 0xFF161D2C, C_BORDER = 0xFF232C40, C_TILE = 0xFF1A2234,
+            C_MUTED = 0xFF8B95AA, C_BTN = 0xFF1C2436, C_PILL = 0xFF1A2132;
+    // Just crossed: the last counted crossing (its passings row), when this
+    // console first showed it, and the bib whose tile flashes for 3 s.
+    private long jcPassingId, jcSeenAt;
+    private String jcEpc, jcBibNow, jcTimeText, flashBib;
     private static final int GATE_HIDDEN = 0, GATE_OPEN = 1, GATE_CLOSED = 2;
     private int gateState = GATE_HIDDEN;
     private int gateSeen, gateTotal;
@@ -208,15 +216,32 @@ public class RaceTimingActivity extends BaseActivity {
         startWaveLabel = findViewById(R.id.startWaveLabel);
         startWaveButton = findViewById(R.id.startWaveButton);
         startWaveButton.setBackground(roundedTile(0xFF4F9E27));
-        startWaveButton.setOnClickListener(v -> startNextWave());
+        // Before the first gun this is the race's start button (mass) or the
+        // first wave's gun; the classic Race start screen is folded in here.
+        startWaveButton.setOnClickListener(v -> { if (multiWave) startNextWave(); else startMassRace(); });
+        // Before the gun: Live results switches with one tap; the header badge
+        // shows it the whole race and asks before switching mid-race.
+        findViewById(R.id.liveChip).setOnClickListener(v -> {
+            prefs.setLiveResults(!prefs.liveResults());
+            updatePreGunOptions();
+        });
+        findViewById(R.id.clockChip).setOnClickListener(v -> pickClockAdjust());
+        findViewById(R.id.liveBadge).setOnClickListener(v -> confirmLiveToggle());
         waveFilterScroll = findViewById(R.id.waveFilterScroll);
         waveFilterRow = findViewById(R.id.waveFilterRow);
+        styleConsole();
+        findViewById(R.id.menuButton).setOnClickListener(v -> raceControl());
+        findViewById(R.id.tabGrid).setOnClickListener(v -> { prefs.setConsoleTab(0); applyViewMode(); });
+        findViewById(R.id.tabList).setOnClickListener(v -> { prefs.setConsoleTab(1); applyViewMode(); });
+        findViewById(R.id.tabProgress).setOnClickListener(v -> { prefs.setConsoleTab(2); applyViewMode(); });
+        findViewById(R.id.jcUndo).setOnClickListener(v -> undoJustCrossed());
 
         findViewById(R.id.homeButton).setOnClickListener(v -> {
             Intent i = new Intent(this, MainActivity.class);
             i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             startActivity(i);
         });
+        findViewById(R.id.backButton).setOnClickListener(v -> goBack());
         findViewById(R.id.finishButton).setOnClickListener(v -> finishRace());
         findViewById(R.id.clockButton).setOnClickListener(v -> onTimer());
         findViewById(R.id.prevPage).setOnClickListener(v -> pager.goToPage(pager.currentPage() - 1, true));
@@ -229,7 +254,10 @@ public class RaceTimingActivity extends BaseActivity {
         // Swipe the bottom bar sideways to flip between its two pages.
         ((SwipeBar) findViewById(R.id.tbarA)).setOnSwipe(() -> togglePage(true));
         ((SwipeBar) findViewById(R.id.tbarB)).setOnSwipe(() -> togglePage(false));
-        findViewById(R.id.aNormal).setOnClickListener(v -> { fastTap = !fastTap; applyViewMode(); });
+        findViewById(R.id.aNormal).setOnClickListener(v -> {
+            prefs.setConsoleTab(prefs.consoleTab() == 0 ? 1 : 0);
+            applyViewMode();
+        });
         findViewById(R.id.aStartList).setOnClickListener(v -> startActivity(
                 new Intent(this, StartListActivity.class)
                         .putExtra(StartListActivity.EXTRA_NO_FORWARD, true)));
@@ -239,6 +267,7 @@ public class RaceTimingActivity extends BaseActivity {
         findViewById(R.id.bHide).setOnClickListener(v ->
                 startActivity(new Intent(this, SettingsActivity.class)));
 
+        applyViewMode(); // Grid or Finish list, as last chosen
         startReader(); // connect to the RFID reader and capture crossings for this race
     }
 
@@ -252,6 +281,32 @@ public class RaceTimingActivity extends BaseActivity {
     }
 
     /** Stop capturing when the race is finished or reset. */
+    /** Back (the ❮ button and the system back gesture) returns to the Reader
+     *  screen — the setup step before the console — whether the console was
+     *  reached from there or from the home screen. Before the gun it just goes;
+     *  once the race runs it asks first, and says the reader keeps recording:
+     *  leaving the console never stops timing (only Finish race does). */
+    private void goBack() {
+        Runnable back = () -> {
+            Intent i = new Intent(this, ChipTimingActivity.class);
+            i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(i);
+            finish();
+        };
+        if (!anyGun) { back.run(); return; }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.back_confirm_title)
+                .setMessage(R.string.back_confirm_body)
+                .setPositiveButton(R.string.back_confirm_ok, (d, w) -> back.run())
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    @Override
+    public void onBackPressed() {
+        goBack();
+    }
+
     private void stopReader() {
         Intent i = new Intent(this, BridgeService.class).setAction(BridgeService.ACTION_STOP);
         startService(i);
@@ -262,19 +317,53 @@ public class RaceTimingActivity extends BaseActivity {
         findViewById(R.id.tbarB).setVisibility(showB ? View.VISIBLE : View.GONE);
     }
 
-    /** Fast-tap view hides the finish list so the bib grid fills the screen with
-     *  as many boxes as fit; Normal view shows the finish list below the grid. */
+    /** Tabs: Grid shows only the tiles, filling the height (as many rows as
+     *  fit); Finish list shows only the list. Progress opens its own screen. */
     private void applyViewMode() {
-        int vis = fastTap ? View.GONE : View.VISIBLE;
-        findViewById(R.id.resultsHeader).setVisibility(vis);
-        findViewById(R.id.resultsScroll).setVisibility(vis);
-        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) pager.getLayoutParams();
-        lp.height = fastTap ? 0 : LinearLayout.LayoutParams.WRAP_CONTENT;
-        lp.weight = fastTap ? 1 : 0;
-        pager.setLayoutParams(lp);
-        ((TextView) findViewById(R.id.aNormalLabel)).setText(fastTap ? R.string.fast_tap_view : R.string.normal_view);
+        int tab = prefs.consoleTab();
+        boolean grid = tab == 0, list = tab == 1, progress = tab == 2;
+        fastTap = !list; // the grid fills the height whenever it is shown
+        pager.setVisibility(grid ? View.VISIBLE : View.GONE);
+        findViewById(R.id.pageNav).setVisibility(grid ? View.VISIBLE : View.INVISIBLE);
+        findViewById(R.id.resultsHeader).setVisibility(list ? View.VISIBLE : View.GONE);
+        findViewById(R.id.resultsScroll).setVisibility(list ? View.VISIBLE : View.GONE);
+        findViewById(R.id.progressScroll).setVisibility(progress ? View.VISIBLE : View.GONE);
+        paintTab(R.id.tabGrid, grid);
+        paintTab(R.id.tabList, list);
+        paintTab(R.id.tabProgress, progress);
         lastPagerSig = "";            // page size changed -> force a rebuild
         pager.post(this::render);     // after layout, the pager height is known
+    }
+
+    private void paintTab(int id, boolean on) {
+        TextView t = findViewById(id);
+        t.setBackground(on ? card(0xFF2B3550, 0, 10) : null);
+        t.setTextColor(on ? 0xFFFFFFFF : 0xFF9AA4B8);
+    }
+
+    /** A rounded card: fill, optional 1dp border (0 = none), corner radius in dp. */
+    private android.graphics.drawable.GradientDrawable card(int fill, int stroke, int radiusDp) {
+        android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
+        d.setColor(fill);
+        if (stroke != 0) d.setStroke(dp(1), stroke);
+        d.setCornerRadius(dp(radiusDp));
+        return d;
+    }
+
+    /** The fixed parts of the dark console, painted once. */
+    private void styleConsole() {
+        for (int id : new int[]{R.id.backButton, R.id.homeButton, R.id.menuButton}) {
+            findViewById(id).setBackground(card(C_BTN, 0, 13));
+        }
+        findViewById(R.id.jcCard).setBackground(card(0xFF151C2B, 0xFF2A3550, 20));
+        findViewById(R.id.tabBar).setBackground(card(C_CARD, 0xFF1F2840, 14));
+        findViewById(R.id.finishButton).setBackground(card(0xFF43B54F, 0, 20));
+        findViewById(R.id.prevPage).setBackground(card(C_BTN, 0, 10));
+        findViewById(R.id.nextPage).setBackground(card(C_BTN, 0, 10));
+        findViewById(R.id.finishCounter).setBackground(card(0xFF1F3A2A, 0, 10));
+        dnsReturnBanner.setBackground(card(0xFFF5821F, 0, 14));
+        raceEndBanner.setBackground(card(0xFF2B2610, 0xFFC9A227, 16));
+        startWaveButton.setBackground(card(0xFF43B54F, 0, 18));
     }
 
     /** Four columns either way: Show names fits the name into the same tile
@@ -339,6 +428,7 @@ public class RaceTimingActivity extends BaseActivity {
         Long gun = displayGunTime();
         long elapsed = gun == null ? 0 : System.currentTimeMillis() - gun;
         clockText.setText(RaceEngine.formatElapsed(Math.max(0, elapsed), 1));
+        updateJcAgo();
         // Only the countdown moves between renders; the counts change on a read,
         // which re-renders anyway. Text only — no rebuild of anything.
         if (gateState == GATE_OPEN && gateDeadline > 0) paintGateStrip();
@@ -377,8 +467,153 @@ public class RaceTimingActivity extends BaseActivity {
         if (System.currentTimeMillis() - lastGunAtMs < GUN_LOCKOUT_MS) return;
         RaceStore.Wave next = nextUnstartedWave();
         if (next == null) return;
+        if (!anyGun) freshRace(); // the first gun of the race, as Start race did
         lastGunAtMs = System.currentTimeMillis();
         fireGun(next.name, false);
+    }
+
+    /** True once any gun of this race has fired (refreshed in updateWaveUi). */
+    private boolean anyGun;
+
+    /** A race starting from scratch: no laps-down finalisation, the start-line
+     *  roll call re-opens and the course is open — what the classic Race start
+     *  screen reset when its button was pressed. */
+    private void freshRace() {
+        prefs.setRaceFinalized(false);
+        prefs.setRollCallClosedAt(0);
+        prefs.setCourseClosedAt(0);
+    }
+
+    /** Mass start: one gun for the whole field, shifted by the clock
+     *  adjustment. This button IS the start, so it sounds the horn. */
+    private void startMassRace() {
+        if (anyGun) return;
+        if (System.currentTimeMillis() - lastGunAtMs < GUN_LOCKOUT_MS) return;
+        lastGunAtMs = System.currentTimeMillis();
+        freshRace();
+        long gun = System.currentTimeMillis() + prefs.clockAdjustMs();
+        StartSound.fire(this, prefs, StartSound.RACE_STARTED);
+        store.startWave("", gun, true);
+        for (RaceStore.Wave w : store.waves()) {
+            if (!w.name.isEmpty()) store.startWave(w.name, gun, true);
+        }
+        Toast.makeText(this, R.string.race_started_mass, Toast.LENGTH_LONG).show();
+        scheduleRender();
+    }
+
+    /** The line under the start bar before the first gun: clock adjustment
+     *  (mass only — waves are gunned one by one) and live results. */
+    private void updatePreGunOptions() {
+        updateLiveBadge();
+        View opts = findViewById(R.id.preGunOptions);
+        if (anyGun) { opts.setVisibility(View.GONE); stopLiveDot(); return; }
+        boolean live = prefs.liveResults();
+        View chip = findViewById(R.id.liveChip);
+        chip.setBackground(pill(live ? 0xFF1F7A3A : 0xFF3A2020, live ? 0xFF39D26B : 0xFFC0392B));
+        ((TextView) findViewById(R.id.liveChipText)).setText(live ? R.string.live_chip_on : R.string.live_chip_off);
+        ((TextView) findViewById(R.id.liveChipText)).setTextColor(live ? 0xFFFFFFFF : 0xFFFFB3B3);
+        View dot = findViewById(R.id.liveDot);
+        android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
+        d.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        d.setColor(live ? 0xFF39FF7A : 0xFFE74C3C);
+        dot.setBackground(d);
+        if (live) startLiveDot(dot); else stopLiveDot();
+        TextView clock = findViewById(R.id.clockChip);
+        clock.setVisibility(multiWave ? View.GONE : View.VISIBLE); // waves are gunned one by one
+        clock.setText(getString(R.string.clock_chip, formatAdjust(prefs.clockAdjustMs())));
+        clock.setBackground(pill(0xFF2A3350, 0xFF3B4669));
+        opts.setVisibility(View.VISIBLE);
+    }
+
+    private android.animation.ValueAnimator liveDotPulse, liveBadgeBlink;
+
+    /** A blink (full → faint → full, on repeat) over the given views. */
+    private static android.animation.ValueAnimator blink(View... views) {
+        android.animation.ValueAnimator a = android.animation.ValueAnimator.ofFloat(1f, 0.25f);
+        a.setDuration(600);
+        a.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        a.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+        a.addUpdateListener(v -> { for (View x : views) x.setAlpha((float) v.getAnimatedValue()); });
+        a.start();
+        return a;
+    }
+
+    /** "● LIVE ON" blinks while results go live, so "on" reads at a glance. */
+    private void startLiveDot(View dot) {
+        if (liveDotPulse != null && liveDotPulse.isRunning()) return;
+        liveDotPulse = blink(dot, findViewById(R.id.liveChipText));
+    }
+
+    private void stopLiveDot() {
+        if (liveDotPulse != null) { liveDotPulse.cancel(); liveDotPulse = null; }
+        View dot = findViewById(R.id.liveDot);
+        if (dot != null) dot.setAlpha(1f);
+        View text = findViewById(R.id.liveChipText);
+        if (text != null) text.setAlpha(1f);
+    }
+
+    private void stopLiveBadge() {
+        if (liveBadgeBlink != null) { liveBadgeBlink.cancel(); liveBadgeBlink = null; }
+        View badge = findViewById(R.id.liveBadge);
+        if (badge != null) badge.setAlpha(1f);
+    }
+
+    /** "● LIVE" in red while results go to the website, grey "LIVE OFF" when held. */
+    private void updateLiveBadge() {
+        TextView badge = findViewById(R.id.liveBadge);
+        if (badge == null) return;
+        boolean live = prefs.liveResults();
+        badge.setText(live ? R.string.live_badge_on : R.string.live_badge_off);
+        badge.setTextColor(live ? 0xFFFFFFFF : 0xFFCBD5E0);
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(live ? 0xFFD62D2D : 0xFF4A5568);
+        bg.setCornerRadius(dp(12));
+        badge.setBackground(bg);
+        // Blinks the whole race while results are live; still when held.
+        if (!live) stopLiveBadge();
+        else if (liveBadgeBlink == null || !liveBadgeBlink.isRunning()) liveBadgeBlink = blink(badge);
+    }
+
+    /** From the header badge: asks first, since mid-race this decides whether
+     *  the website follows the race. */
+    private void confirmLiveToggle() {
+        final boolean live = prefs.liveResults();
+        new android.app.AlertDialog.Builder(this)
+                .setMessage(live ? R.string.live_turn_off_q : R.string.live_turn_on_q)
+                .setPositiveButton(live ? R.string.live_turn_off : R.string.live_turn_on, (d, w) -> {
+                    prefs.setLiveResults(!live);
+                    updatePreGunOptions();
+                    scheduleRender();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private android.graphics.drawable.GradientDrawable pill(int fill, int stroke) {
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setColor(fill);
+        g.setStroke(dp(2), stroke);
+        g.setCornerRadius(dp(20));
+        return g;
+    }
+
+    private void pickClockAdjust() {
+        final String[] labels = {"0:00:00", "-0:00:05", "-0:00:10", "-0:00:30", "-0:01:00"};
+        final long[] values = {0, -5000, -10000, -30000, -60000};
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.race_clock_adjust)
+                .setItems(labels, (d, which) -> {
+                    prefs.setClockAdjustMs(values[which]);
+                    updatePreGunOptions();
+                })
+                .show();
+    }
+
+    private static String formatAdjust(long ms) {
+        long secs = Math.abs(ms) / 1000;
+        String body = String.format(java.util.Locale.US, "%d:%02d:%02d",
+                secs / 3600, (secs % 3600) / 60, secs % 60);
+        return ms < 0 ? "-" + body : body;
     }
 
     /** A stable colour per wave, so the tile stripes and filter chips agree. */
@@ -396,7 +631,7 @@ public class RaceTimingActivity extends BaseActivity {
     /** True when this racer's wave has had its gun — a racer can't finish
      *  before they have started. */
     private boolean waveStartedFor(RaceStore.Racer r) {
-        if (!multiWave) return true;
+        if (!multiWave) return anyGun; // mass: nobody has started before the gun
         return gunByWave.get(r.wave == null ? "" : r.wave) != null;
     }
 
@@ -410,10 +645,16 @@ public class RaceTimingActivity extends BaseActivity {
             if (!w.name.isEmpty()) named++;
         }
         multiWave = named > 0 && RaceSetupActivity.TYPE_WAVE.equals(prefs.startType());
+        anyGun = false;
+        for (Long g : gunByWave.values()) if (g != null) anyGun = true;
+        prefs.setRaceLive(anyGun && !prefs.raceFinalized());
+        updatePreGunOptions();
         if (!multiWave) {
             waveFilter = null;
             waveChipClocks.clear();
-            startWaveButton.setVisibility(View.GONE);
+            // Mass race: the big Start race bar until the gun, then gone.
+            startWaveButton.setVisibility(anyGun ? View.GONE : View.VISIBLE);
+            if (!anyGun) startWaveLabel.setText(R.string.start_race_now);
             waveFilterScroll.setVisibility(View.GONE);
             return;
         }
@@ -471,8 +712,9 @@ public class RaceTimingActivity extends BaseActivity {
         chip.setGravity(Gravity.CENTER_VERTICAL);
         chip.setPadding(dp(14), dp(6), dp(14), dp(6));
         boolean on = value == null ? waveFilter == null : value.equals(waveFilter);
-        chip.setBackground(roundedTile(on ? (value == null ? 0xFF4F9E27 : waveColor(value)) : 0x33808080));
-        final int fg = on ? 0xFFFFFFFF : getColor(R.color.text_muted);
+        chip.setBackground(card(on ? (value == null ? 0xFF3F6FD1 : waveColor(value)) : C_BTN,
+                on ? 0 : 0xFF2E3852, 16));
+        final int fg = on ? 0xFFFFFFFF : 0xFFC3CBE0;
 
         // Name then distance, on one line with the clock: "wave1 10k 1:20.8"
         // reads as a single fact about that wave. The distance is a touch
@@ -526,6 +768,7 @@ public class RaceTimingActivity extends BaseActivity {
 
     /** Timer press: fill the oldest waiting bib, else bank the time. */
     private void onTimer() {
+        if (!anyGun) { Toast.makeText(this, R.string.start_race_first, Toast.LENGTH_SHORT).show(); return; }
         long now = System.currentTimeMillis();
         RaceStore.Pending waiting = oldestRacerPending();
         if (waiting != null) {
@@ -540,6 +783,7 @@ public class RaceTimingActivity extends BaseActivity {
 
     /** No Bib tile: always banks an unassigned time ("Select a bib"). */
     private void recordNoBib() {
+        if (!anyGun) { Toast.makeText(this, R.string.start_race_first, Toast.LENGTH_SHORT).show(); return; }
         store.addPendingTime(System.currentTimeMillis());
         scheduleRender();
     }
@@ -574,67 +818,95 @@ public class RaceTimingActivity extends BaseActivity {
 
     // ---- rendering ----
 
-    // Show the upload/offline strip only when it matters: passes waiting to sync,
-    // or the server unreachable. Hidden (and out of the way) when all is synced.
+    // Status pills: the reader, the cloud (uploads), a closed course and the
+    // voice, one small pill each — what the full-width strip used to say, in
+    // the same order of importance, without taking the screen.
     private void updateSyncStatus() {
-        if (syncStatus == null) return;
+        LinearLayout box = findViewById(R.id.statusPills);
+        if (box == null) return;
+        box.removeAllViews();
         long pending = store.pendingCount();
-        // A closed course outranks everything else on this strip: nothing is
-        // being read, so a reader warning would be noise — and without a word
-        // on screen the operator is left wondering why chips stopped counting.
         if (prefs.courseClosedAt() > 0) {
-            syncStatus.setVisibility(android.view.View.VISIBLE);
-            syncStatus.setBackgroundColor(0xFF6B4FA8); // purple: stopped on purpose
-            syncStatus.setText(getString(R.string.course_closed_strip));
-            return;
+            box.addView(statusPill(getString(R.string.pill_course_closed), 0xFF2E2350, 0xFFE2D6FF, 0xFFB39DFF, null));
         }
-        // A reader that has stopped answering outranks anything about uploads:
-        // passes already taken are safe in the store, but passes not being read
-        // are gone for good. Unlike the upload strip this must show even when
-        // everything is synced, so it goes first and returns.
-        if (bridgeRunning && prefs.chipTiming() && !readerConnected) {
-            syncStatus.setVisibility(android.view.View.VISIBLE);
-            if (prefs.readerHost().isEmpty()) {
-                syncStatus.setBackgroundColor(0xFFC0392B); // red: nothing to connect to
-                syncStatus.setText(getString(R.string.no_reader));
+        if (prefs.chipTiming()) {
+            if (bridgeRunning && !readerConnected) {
+                if (prefs.readerHost().isEmpty()) {
+                    box.addView(statusPill(getString(R.string.no_reader), 0xFF3A1D22, 0xFFFFC2C7, 0xFFFF4D5A, null));
+                } else {
+                    final String why = lastReaderError;
+                    box.addView(why != null
+                            ? statusPill(getString(R.string.pill_reader_off), 0xFF3A1D22, 0xFFFFC2C7, 0xFFFF4D5A,
+                                    () -> info(getString(R.string.pill_reader_title), why))
+                            : statusPill(getString(R.string.pill_reader_connecting), 0xFF3A2F18, 0xFFFFD79A, 0xFFF2C94C, null));
+                }
+            } else if (readerConnected) {
+                box.addView(statusPill(getString(R.string.pill_reader_ok, prefs.readerHost()), C_PILL, 0xFFC3CBE0, 0xFF5CC96B, null));
             } else {
-                syncStatus.setBackgroundColor(0xFFB9770E); // amber: retrying on its own
-                syncStatus.setText(lastReaderError != null
-                        ? lastReaderError
-                        : getString(R.string.reader_connecting));
+                box.addView(statusPill(getString(R.string.pill_reader_stopped), C_PILL, 0xFFC3CBE0, C_MUTED, null));
             }
-            return;
         }
-        // Times corrected on the tablet that the server has not taken. Shown
-        // even when every pass is up, because the website is then publishing
-        // times the operator has already put right and nothing else would say
-        // so — a correction failing in silence is the fault this whole path
-        // was built to end.
+        // Times corrected on the tablet that the server has not taken count too:
+        // the website would otherwise publish times already put right.
         long corrections = store.correctedEpcs().size();
         if (pending == 0 && online && corrections == 0) {
-            syncStatus.setVisibility(android.view.View.GONE);
-            return;
-        }
-        syncStatus.setVisibility(android.view.View.VISIBLE);
-        // Holding passes deliberately is not a fault and not progress: say so,
-        // rather than showing an "Uploading" count that will never move.
-        if (!prefs.liveResults()) {
-            syncStatus.setBackgroundColor(0xFF4A5568); // grey: parked on purpose
-            syncStatus.setText(pending > 0
-                    ? getString(R.string.sync_held, pending)
-                    : getString(R.string.sync_corrections_held, corrections));
+            box.addView(prefs.liveResults()
+                    ? statusPill(getString(R.string.pill_cloud_ok), C_PILL, 0xFFC3CBE0, 0xFF5CC96B, null)
+                    : statusPill(getString(R.string.pill_live_off), C_PILL, 0xFFC3CBE0, C_MUTED, null));
+        } else if (!prefs.liveResults()) {
+            box.addView(statusPill(getString(R.string.pill_held, pending > 0 ? pending : corrections),
+                    0xFF262C3A, 0xFFC7CFDD, C_MUTED, null));
         } else if (pending == 0 && corrections > 0) {
-            syncStatus.setBackgroundColor(0xFFB9770E); // amber: the website is behind
-            syncStatus.setText(getString(R.string.sync_corrections, corrections));
+            box.addView(statusPill(getString(R.string.pill_corrections, corrections), 0xFF3A2F18, 0xFFFFD79A, 0xFFF2C94C, null));
         } else if (!online) {
-            syncStatus.setBackgroundColor(0xFFC0392B); // red: not getting through
-            syncStatus.setText(lastSyncError != null
-                    ? getString(R.string.sync_rejected, pending, lastSyncError)
-                    : getString(R.string.sync_offline, pending));
+            final String why = lastSyncError;
+            box.addView(why != null
+                    ? statusPill(getString(R.string.pill_rejected, pending), 0xFF3A1D22, 0xFFFFC2C7, 0xFFFF4D5A,
+                            () -> info(getString(R.string.pill_cloud_title), why))
+                    : statusPill(getString(R.string.pill_offline, pending), 0xFF3A1D22, 0xFFFFC2C7, 0xFFFF4D5A, null));
         } else {
-            syncStatus.setBackgroundColor(0xFFB9770E); // amber: catching up
-            syncStatus.setText(getString(R.string.sync_uploading, pending));
+            box.addView(statusPill(getString(R.string.pill_uploading, pending), 0xFF3A2F18, 0xFFFFD79A, 0xFFF2C94C, null));
         }
+        box.addView(statusPill(getString(prefs.speakBib() ? R.string.pill_voice_on : R.string.pill_voice_off),
+                C_PILL, 0xFFC3CBE0, 0, null));
+    }
+
+    private View statusPill(String text, int bg, int fg, int dot, Runnable onTap) {
+        LinearLayout p = new LinearLayout(this);
+        p.setOrientation(LinearLayout.HORIZONTAL);
+        p.setGravity(Gravity.CENTER_VERTICAL);
+        p.setPadding(dp(10), dp(5), dp(11), dp(5));
+        p.setBackground(card(bg, 0xFF232C40, 20));
+        if (dot != 0) {
+            View d = new View(this);
+            android.graphics.drawable.GradientDrawable o = new android.graphics.drawable.GradientDrawable();
+            o.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            o.setColor(dot);
+            d.setBackground(o);
+            LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(dp(8), dp(8));
+            dl.setMarginEnd(dp(6));
+            p.addView(d, dl);
+        }
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(12.5f);
+        t.setTextColor(fg);
+        t.setSingleLine(true);
+        p.addView(t);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMarginEnd(dp(7));
+        p.setLayoutParams(lp);
+        if (onTap != null) p.setOnClickListener(v -> onTap.run());
+        return p;
+    }
+
+    private void info(String title, String body) {
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage(body)
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
     }
 
     private void render() {
@@ -678,6 +950,7 @@ public class RaceTimingActivity extends BaseActivity {
         shortByBib.clear();
         shortByBib.putAll(shortNow);
         updateRaceEndBanner(results);
+        updateJustCrossed(results); // before the grid: it names the tile to flash
 
         // Finish counter: finished so far / racers still expected to finish
         // (start list minus DNS — incl. roll-call no-shows — minus DNF/DSQ).
@@ -745,6 +1018,7 @@ public class RaceTimingActivity extends BaseActivity {
         renderPager(tiles, doneBibs, pendingBibs, lapsByBib);
 
         renderResults(results, pendingEntries);
+        if (prefs.consoleTab() == 2) renderLeaders(results);
 
         racerTotalCache = store.racerCount();
         boolean waitingBib = oldestRacerPending() != null;
@@ -756,6 +1030,8 @@ public class RaceTimingActivity extends BaseActivity {
         // Name the wave the big clock is counting, so the headline number can
         // never be mistaken for another wave's.
         clockSub.setText(multiWave && waveFilter != null ? waveFilter + " · " + sub : sub);
+        updateClockCard(banked);
+        updateHeaderAndKpis(results);
 
         updateHint();
 
@@ -772,6 +1048,447 @@ public class RaceTimingActivity extends BaseActivity {
             }
             if (soonest != Long.MAX_VALUE) handler.postDelayed(rollCallTick, soonest - now + 200);
         }
+    }
+
+    // ---- Race Control: clock card, header line, KPI row, Just crossed ----
+
+    /** Orange while racing, slate before the gun; "N waiting" for banked times. */
+    private void updateClockCard(int banked) {
+        View cardV = findViewById(R.id.clockButton);
+        TextView title = findViewById(R.id.clockTitle), badge = findViewById(R.id.clockBadge);
+        Long gun = displayGunTime();
+        boolean racing = gun != null;
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                racing ? new int[]{0xFFFFAD33, 0xFFFF6B35} : new int[]{0xFF2A3350, 0xFF222A40});
+        g.setCornerRadius(dp(22));
+        cardV.setBackground(g);
+        int fg = racing ? 0xFF1D0F00 : 0xFFE8ECF4;
+        clockText.setTextColor(fg);
+        clockSub.setTextColor(racing ? 0xFF3A1E00 : 0xFFAEB7CA);
+        title.setTextColor(racing ? 0xCC1D0F00 : C_MUTED);
+        title.setText(racing
+                ? getString(R.string.clock_elapsed,
+                    new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date(gun)))
+                : getString(R.string.clock_waiting_gun));
+        if (banked > 0) {
+            badge.setVisibility(View.VISIBLE);
+            badge.setText(getString(R.string.clock_waiting_badge, banked));
+            badge.setTextColor(fg);
+            badge.setBackground(card(racing ? 0x33000000 : 0xFF3A4256, 0, 14));
+        } else {
+            badge.setVisibility(View.GONE);
+        }
+    }
+
+    /** The race name and "MTB · 3 laps · mass start" in the header, and the
+     *  four numbers under the clock: before the gun riders · distances · laps ·
+     *  waves; racing on course · finished · DNS · the leader's time (in the
+     *  wave picked, when one is). */
+    private void updateHeaderAndKpis(List<RaceEngine.Result> results) {
+        String name = prefs.contestTitle();
+        ((TextView) findViewById(R.id.raceTitle)).setText(
+                name == null || name.trim().isEmpty() ? getString(R.string.race_timing_title) : name.trim());
+        boolean recordLaps = prefs.recordLaps();
+        java.util.Map<String, Integer> lapTargets = store.lapTargets();
+        int raceLaps = prefs.raceLaps();
+        java.util.Set<String> dists = new java.util.LinkedHashSet<>();
+        int maxLaps = 1;
+        for (RaceEngine.Result r : results) {
+            String d = r.distance == null ? "" : r.distance.trim();
+            if (!d.isEmpty()) dists.add(d);
+            maxLaps = Math.max(maxLaps, RaceEngine.lapTarget(recordLaps, lapTargets, raceLaps, r.distance));
+        }
+        int waves = 0;
+        for (RaceStore.Wave w : store.waves()) if (!w.name.isEmpty()) waves++;
+        List<String> subParts = new ArrayList<>();
+        if (!prefs.sport().trim().isEmpty()) subParts.add(prefs.sport().trim());
+        if (maxLaps > 1) subParts.add(getString(R.string.sub_laps, maxLaps));
+        subParts.add(multiWave ? getString(R.string.sub_waves, waves) : getString(R.string.sub_mass));
+        ((TextView) findViewById(R.id.raceSubtitle)).setText(android.text.TextUtils.join(" · ", subParts));
+
+        LinearLayout row = findViewById(R.id.kpiRow);
+        row.removeAllViews();
+        if (!anyGun) {
+            row.addView(kpi(String.valueOf(results.size()), getString(R.string.kpi_riders)));
+            row.addView(kpi(String.valueOf(Math.max(1, dists.size())), getString(R.string.kpi_distances)));
+            row.addView(kpi(String.valueOf(maxLaps), getString(R.string.kpi_laps)));
+            // Waves only for a wave start: a mass start has one gun, whatever the
+            // file calls its group. A mass start shows men / women instead
+            // (when the start list has genders).
+            if (multiWave) {
+                row.addView(kpi(String.valueOf(waves), getString(R.string.kpi_waves)));
+            } else {
+                int women = 0, men = 0;
+                for (RaceEngine.Result r : results) {
+                    String g = r.gender == null ? "" : r.gender.trim();
+                    if (g.isEmpty()) continue;
+                    if (BibVoice.isFemale(g)) women++; else men++;
+                }
+                if (women + men > 0) row.addView(kpi(men + "/" + women, getString(R.string.kpi_men_women)));
+            }
+            return;
+        }
+        int onCourse = 0, finished = 0, dns = 0;
+        long leader = -1;
+        for (RaceEngine.Result r : results) {
+            if (multiWave && waveFilter != null && !waveFilter.equals(r.wave)) continue;
+            if ("on_course".equals(r.status)) onCourse++;
+            else if ("DNS".equals(r.status)) dns++;
+            else if ("finished".equals(r.status)) {
+                finished++;
+                boolean full = r.lapTarget == 0 || r.laps >= r.lapTarget;
+                if (full && (leader < 0 || r.elapsedMs < leader)) leader = r.elapsedMs;
+            }
+        }
+        row.addView(kpi(String.valueOf(onCourse), getString(R.string.kpi_on_course)));
+        row.addView(kpi(String.valueOf(finished), getString(R.string.kpi_finished)));
+        row.addView(kpi(String.valueOf(dns), getString(R.string.kpi_dns)));
+        row.addView(kpi(leader < 0 ? "—" : RaceEngine.formatElapsed(leader, 1), getString(R.string.kpi_leader)));
+    }
+
+    /** One number of the row under the clock: "59 Riders" on one line. */
+    private View kpi(String value, String label) {
+        LinearLayout k = new LinearLayout(this);
+        k.setOrientation(LinearLayout.HORIZONTAL);
+        k.setGravity(Gravity.CENTER_VERTICAL);
+        k.setPadding(dp(10), dp(7), dp(8), dp(7));
+        k.setBackground(card(C_CARD, 0xFF1F2840, 12));
+        TextView v = new TextView(this);
+        v.setText(value);
+        v.setTextSize(17);
+        v.setTypeface(null, android.graphics.Typeface.BOLD);
+        v.setTextColor(0xFFE8ECF4);
+        v.setSingleLine(true);
+        TextView l = new TextView(this);
+        l.setText(label);
+        l.setTextSize(12.5f);
+        l.setTextColor(C_MUTED);
+        l.setSingleLine(true);
+        l.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        l.setPadding(dp(6), 0, 0, 0);
+        k.addView(v);
+        k.addView(l, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        lp.setMargins(dp(4), 0, dp(4), 0);
+        k.setLayoutParams(lp);
+        return k;
+    }
+
+    /**
+     * Just crossed: the last COUNTED crossing — a chip read the engine kept, or
+     * a hand mark — big, with whose it is, which lap, the time, and the two
+     * before it. A read the engine drops (a rider standing at the mat) does not
+     * replace it. Its tile flashes for 3 s.
+     */
+    private void updateJustCrossed(List<RaceEngine.Result> results) {
+        View cardV = findViewById(R.id.jcCard);
+        flashBib = null;
+        if (gunTime() == null) { cardV.setVisibility(View.GONE); jcPassingId = 0; return; }
+        java.util.Map<Long, RaceEngine.Result> byPid = new java.util.HashMap<>();
+        java.util.Map<Long, Integer> idxOf = new java.util.HashMap<>();
+        for (RaceEngine.Result r : results) {
+            for (int i = 0; i < r.lapPassingId.length; i++) {
+                byPid.put(r.lapPassingId[i], r);
+                idxOf.put(r.lapPassingId[i], i);
+            }
+        }
+        // The last crossing, then the two riders before it — other riders,
+        // each once (not the same rider's earlier lap).
+        List<RaceStore.Passing> counted = new ArrayList<>();
+        java.util.Set<String> bibsShown = new java.util.HashSet<>();
+        for (RaceStore.Passing p : store.latestPassings(60)) {
+            RaceEngine.Result pr = byPid.get(p.id);
+            if (pr == null) continue;
+            if (!bibsShown.add(pr.bib == null ? "" : pr.bib)) continue;
+            counted.add(p);
+            if (counted.size() == 3) break;
+        }
+        if (counted.isEmpty()) { cardV.setVisibility(View.GONE); jcPassingId = 0; return; }
+        RaceStore.Passing p = counted.get(0);
+        RaceEngine.Result r = byPid.get(p.id);
+        int i = idxOf.get(p.id);
+        long now = System.currentTimeMillis();
+        if (p.id != jcPassingId) {
+            // First shown now. A crossing from long ago (the console reopened)
+            // keeps its own time, so it neither flashes nor reads "0 s ago".
+            jcSeenAt = Math.abs(now - p.readAtMs) < 60_000 ? now : p.readAtMs;
+            jcPassingId = p.id;
+        }
+        jcEpc = p.epc;
+        jcBibNow = r.bib;
+        ((TextView) findViewById(R.id.jcBib)).setText(r.bib == null ? "" : r.bib);
+        ((TextView) findViewById(R.id.jcName)).setText(r.name == null ? "" : r.name);
+        boolean last = i == r.lapPassingId.length - 1;
+        boolean finishedNow = "finished".equals(r.status) && last;
+        int target = r.lapTarget;
+        String st;
+        if (finishedNow) {
+            st = target > 1 ? getString(R.string.jc_finished_laps, r.laps, target) : getString(R.string.jc_finished);
+            if (r.lapsDown > 0) st += " · " + getString(R.string.laps_short, r.lapsDown);
+        } else if (target > 1) {
+            st = getString(R.string.jc_lap, i + 1, target);
+            if (last && r.lapsDown > 0 && "on_course".equals(r.status)) {
+                st += " · " + getString(R.string.will_finish_on, r.laps + 1, target) + "  −" + r.lapsDown;
+            }
+        } else if (target == 0) {
+            st = getString(R.string.jc_lap_n, i + 1);
+        } else {
+            st = getString(R.string.jc_finished);
+        }
+        ((TextView) findViewById(R.id.jcStatus)).setText(st);
+        long el = i < r.lapElapsed.length ? r.lapElapsed[i] : r.elapsedMs;
+        jcTimeText = RaceEngine.formatElapsed(Math.max(0, el), prefs.timingDecimals());
+        ((TextView) findViewById(R.id.jcTime)).setText(jcTimeText);
+        findViewById(R.id.jcAccent).setBackground(card(finishedNow ? 0xFF43B54F : lapColor(i + 1), 0, 3));
+        LinearLayout prev = findViewById(R.id.jcPrev);
+        prev.removeAllViews();
+        for (int k = 1; k < counted.size(); k++) {
+            RaceEngine.Result pr = byPid.get(counted.get(k).id);
+            TextView c = new TextView(this);
+            c.setText(pr.bib);
+            c.setTextSize(12);
+            c.setTypeface(null, android.graphics.Typeface.BOLD);
+            c.setTextColor(0xFFC3CBE0);
+            c.setPadding(dp(7), dp(1), dp(7), dp(1));
+            c.setBackground(card(0xFF232C40, 0, 8));
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            cl.setMarginStart(dp(5));
+            prev.addView(c, cl);
+        }
+        cardV.setVisibility(View.VISIBLE);
+        long shown = now - jcSeenAt;
+        if (shown >= 0 && shown < 3000) {
+            flashBib = r.bib;
+            handler.postDelayed(renderTask, 3000 - shown + 80); // and back to normal after
+        }
+        updateJcAgo();
+    }
+
+    /** "JUST CROSSED · 12 s ago", kept current by the clock tick. */
+    private void updateJcAgo() {
+        TextView l = findViewById(R.id.jcLabel);
+        if (l == null || jcPassingId == 0) return;
+        long s = Math.max(0, (System.currentTimeMillis() - jcSeenAt) / 1000);
+        String ago = s < 60 ? getString(R.string.jc_ago_s, (int) s)
+                : s < 3600 ? getString(R.string.jc_ago_m, (int) (s / 60)) : "";
+        String text = ago.isEmpty() ? getString(R.string.jc_label) : getString(R.string.jc_label) + " · " + ago;
+        if (!text.contentEquals(l.getText())) l.setText(text);
+    }
+
+    /** Undo on the Just crossed card: remove that one crossing, as Delete in
+     *  the crossing editor does. */
+    private void undoJustCrossed() {
+        if (jcPassingId == 0) return;
+        final long id = jcPassingId;
+        final String epc = jcEpc;
+        new android.app.AlertDialog.Builder(this)
+                .setMessage(getString(R.string.jc_undo_q, jcBibNow == null ? "" : jcBibNow,
+                        jcTimeText == null ? "" : jcTimeText))
+                .setPositiveButton(R.string.jc_undo_ok, (d, w) -> {
+                    deletePassing(id);
+                    if (epc != null) store.markCorrected(epc);
+                    shownCrossing = null;
+                    jcPassingId = 0;
+                    render();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    /**
+     * Leaders tab: who leads each distance right now — by laps, then by the
+     * time of the latest crossing (the results' order), so it shows the race
+     * as it stands on the course, not only who has finished. Per row: place
+     * (gold, silver, bronze), bib, name, lap dots, the last lap's time and the
+     * gap to the leader (or how many laps behind). ✓ finished, −1 will finish short.
+     */
+    private void renderLeaders(List<RaceEngine.Result> results) {
+        LinearLayout box = findViewById(R.id.progressBox);
+        box.removeAllViews();
+        java.util.Map<String, List<RaceEngine.Result>> byDist = new java.util.TreeMap<>(
+                (x, y) -> { int c = Long.compare(bibNum(x.isEmpty() ? "x" : x), bibNum(y.isEmpty() ? "x" : y));
+                            return c != 0 ? c : x.compareTo(y); });
+        java.util.Map<String, int[]> counts = new java.util.HashMap<>(); // finished, total (minus out)
+        for (RaceEngine.Result r : results) {
+            if (multiWave && waveFilter != null && !waveFilter.equals(r.wave)) continue;
+            String d = r.distance == null ? "" : r.distance.trim();
+            int[] c = counts.get(d);
+            if (c == null) { c = new int[2]; counts.put(d, c); }
+            boolean out = "DNS".equals(r.status) || "DNF".equals(r.status) || "DSQ".equals(r.status);
+            if (!out) c[1]++;
+            if ("finished".equals(r.status)) c[0]++;
+            if (r.laps <= 0) continue;
+            if (!"finished".equals(r.status) && !"on_course".equals(r.status)) continue;
+            List<RaceEngine.Result> l = byDist.get(d);
+            if (l == null) { l = new ArrayList<>(); byDist.put(d, l); }
+            l.add(r);
+        }
+        if (byDist.isEmpty()) {
+            TextView none = line(getString(R.string.leaders_none), 15, false, C_MUTED);
+            none.setPadding(dp(12), dp(24), dp(12), dp(24));
+            box.addView(none);
+            return;
+        }
+        int dec = prefs.timingDecimals();
+        for (java.util.Map.Entry<String, List<RaceEngine.Result>> e : byDist.entrySet()) {
+            List<RaceEngine.Result> racing = e.getValue();
+            java.util.Collections.sort(racing, (a, b) -> a.laps != b.laps
+                    ? Integer.compare(b.laps, a.laps)
+                    : Long.compare(lastCrossing(a), lastCrossing(b)));
+            RaceEngine.Result lead = racing.get(0);
+            int target = lead.lapTarget;
+
+            LinearLayout head = new LinearLayout(this);
+            head.setGravity(Gravity.CENTER_VERTICAL);
+            head.setPadding(dp(4), dp(6), dp(4), dp(6));
+            TextView dn = new TextView(this);
+            String dl = e.getKey().isEmpty() ? getString(R.string.no_distance) : e.getKey();
+            dn.setText((target > 1 ? dl + " · " + getString(R.string.sub_laps, target) : dl).toUpperCase(java.util.Locale.ROOT));
+            dn.setTextSize(12);
+            dn.setLetterSpacing(0.06f);
+            dn.setTypeface(null, android.graphics.Typeface.BOLD);
+            dn.setTextColor(0xFF7D889E);
+            head.addView(dn, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            int[] c = counts.get(e.getKey());
+            TextView fin = new TextView(this);
+            fin.setText("✓ " + c[0] + "/" + c[1]);
+            fin.setTextSize(13);
+            fin.setTypeface(null, android.graphics.Typeface.BOLD);
+            fin.setTextColor(0xFF8BE36B);
+            head.addView(fin);
+            box.addView(head);
+
+            LinearLayout tbl = new LinearLayout(this);
+            tbl.setOrientation(LinearLayout.VERTICAL);
+            tbl.setBackground(card(0xFF1F2840, 0, 14));
+            tbl.setClipToOutline(true);
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            tlp.bottomMargin = dp(12);
+            tbl.setLayoutParams(tlp);
+            tbl.addView(leaderRow(null, 0, null, dec, target));
+            int pos = 0;
+            for (RaceEngine.Result r : racing) tbl.addView(leaderRow(r, ++pos, lead, dec, target));
+            box.addView(tbl);
+        }
+    }
+
+    /** One Leaders row (r == null: the header). */
+    private View leaderRow(RaceEngine.Result r, int pos, RaceEngine.Result lead, int dec, int target) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(10), dp(9), dp(10), dp(9));
+        row.setBackgroundColor(r == null ? 0xFF182033 : 0xFF141B29);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rlp.bottomMargin = dp(1);
+        row.setLayoutParams(rlp);
+        if (r == null) {
+            String[] h = {"#", getString(R.string.bib_col), getString(R.string.name_col),
+                    getString(R.string.leaders_laps_col), getString(R.string.leaders_last_lap_col),
+                    getString(R.string.leaders_gap_col)};
+            int[] w = {50, 52, 0, 70, 78, 74};
+            for (int i = 0; i < h.length; i++) {
+                TextView t = new TextView(this);
+                t.setText(h[i].toUpperCase(java.util.Locale.ROOT));
+                t.setTextSize(11);
+                t.setTypeface(null, android.graphics.Typeface.BOLD);
+                t.setTextColor(0xFF7D889E);
+                t.setGravity(i == 2 ? Gravity.END : i >= 4 ? Gravity.END : Gravity.CENTER);
+                row.addView(t, w[i] == 0
+                        ? new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                        : new LinearLayout.LayoutParams(dp(w[i]), LinearLayout.LayoutParams.WRAP_CONTENT));
+            }
+            return row;
+        }
+        boolean finished = "finished".equals(r.status);
+        // The podium: cycling puts the first five on it, running the first
+        // three. Those places carry a trophy and a lit row, so they read at a
+        // glance; a thicker line under the last one closes the podium.
+        int podium = prefs.winnersByGender() ? 3 : 5;
+        boolean onPodium = pos <= podium;
+        if (onPodium) row.setBackgroundColor(0xFF19233A);
+        if (pos == podium) rlp.bottomMargin = dp(3);
+        TextView p = new TextView(this);
+        p.setText(onPodium ? "🏆" + pos : String.valueOf(pos));
+        p.setGravity(Gravity.CENTER);
+        p.setTextSize(onPodium ? 14 : 15);
+        p.setTypeface(null, android.graphics.Typeface.BOLD);
+        p.setPadding(0, dp(2), 0, dp(2));
+        int[][] medal = {{0xFF3B3212, 0xFFFFE07A}, {0xFF2C3340, 0xFFDFE6F0}, {0xFF3A2716, 0xFFFFB77A},
+                {0xFF1C2B4A, 0xFF8DB8FF}, {0xFF143238, 0xFF7FE0D6}};
+        if (onPodium) { p.setBackground(card(medal[pos - 1][0], 0, 9)); p.setTextColor(medal[pos - 1][1]); }
+        else p.setTextColor(0xFFC3CBE0);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(dp(46), LinearLayout.LayoutParams.WRAP_CONTENT);
+        plp.setMarginEnd(dp(4));
+        row.addView(p, plp);
+        // bib
+        TextView b = darkChip(r.bib == null ? "" : r.bib, dp(48), 0xFF2B3550, 0xFFFFFFFF);
+        b.setTextSize(14);
+        row.addView(b);
+        // name (+ −1)
+        TextView n = new TextView(this);
+        String nm = r.name == null ? "" : r.name;
+        n.setText(r.lapsDown > 0 ? nm + "  −" + r.lapsDown : nm);
+        n.setTextSize(15);
+        n.setTextColor(0xFFE8ECF4);
+        n.setSingleLine(true);
+        n.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        n.setGravity(Gravity.END);
+        n.setPadding(dp(6), 0, dp(6), 0);
+        row.addView(n, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        // lap dots (or a count for long / unlimited races)
+        int t = r.lapTarget > 0 ? r.lapTarget : target;
+        if (t > 0 && t <= 6) {
+            LinearLayout dots = new LinearLayout(this);
+            dots.setGravity(Gravity.CENTER);
+            for (int i = 0; i < t; i++) {
+                View d = new View(this);
+                android.graphics.drawable.GradientDrawable o = new android.graphics.drawable.GradientDrawable();
+                o.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+                o.setColor(i < r.laps ? (finished ? 0xFF43B54F : 0xFF4CC9F0) : 0xFF2B3550);
+                d.setBackground(o);
+                LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(dp(9), dp(9));
+                dl.setMargins(dp(2), 0, dp(2), 0);
+                dots.addView(d, dl);
+            }
+            row.addView(dots, new LinearLayout.LayoutParams(dp(70), LinearLayout.LayoutParams.WRAP_CONTENT));
+        } else {
+            TextView lc = new TextView(this);
+            lc.setText(t > 0 ? r.laps + "/" + t : String.valueOf(r.laps));
+            lc.setGravity(Gravity.CENTER);
+            lc.setTextColor(0xFFC3CBE0);
+            row.addView(lc, new LinearLayout.LayoutParams(dp(70), LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
+        // last lap
+        int k = r.lapElapsed.length;
+        long last = k == 0 ? 0 : k == 1 ? r.lapElapsed[0] : r.lapElapsed[k - 1] - r.lapElapsed[k - 2];
+        TextView lt = new TextView(this);
+        lt.setText(k == 0 ? "—" : RaceEngine.formatElapsed(Math.max(0, last), dec));
+        lt.setTextSize(14);
+        lt.setTypeface(null, android.graphics.Typeface.BOLD);
+        lt.setTextColor(0xFFE8ECF4);
+        lt.setGravity(Gravity.END);
+        row.addView(lt, new LinearLayout.LayoutParams(dp(78), LinearLayout.LayoutParams.WRAP_CONTENT));
+        // gap: the leader's own time, +time on the same lap, or laps behind
+        TextView g = new TextView(this);
+        g.setTextSize(13);
+        g.setGravity(Gravity.END);
+        if (r == lead) {
+            g.setText((finished ? "✓ " : "") + RaceEngine.formatElapsed(lastCrossing(r), dec));
+            g.setTextColor(finished ? 0xFF5CC96B : 0xFFC3CBE0);
+        } else if (r.laps < lead.laps) {
+            int behind = lead.laps - r.laps;
+            g.setText(getResources().getQuantityString(R.plurals.leaders_laps_behind, behind, behind));
+            g.setTextColor(C_MUTED);
+        } else {
+            g.setText("+" + RaceEngine.formatElapsed(Math.max(0, lastCrossing(r) - lastCrossing(lead)), dec));
+            g.setTextColor(finished ? 0xFF5CC96B : C_MUTED);
+        }
+        row.addView(g, new LinearLayout.LayoutParams(dp(74), LinearLayout.LayoutParams.WRAP_CONTENT));
+        return row;
     }
 
     // ---- start gate counter ----
@@ -915,12 +1632,15 @@ public class RaceTimingActivity extends BaseActivity {
         String pagePos = (page + 1) + "/" + totalPages;
         ((TextView) findViewById(R.id.prevPageSub)).setText(pagePos);
         ((TextView) findViewById(R.id.nextPageSub)).setText(pagePos);
+        ((TextView) findViewById(R.id.pageLabel)).setText(pagePos);
         if (swapBib != null) {
             hint.setText(R.string.tap_correct_racer);
             return;
         }
         String pages = getString(R.string.page_counts, racerTotalCache, page + 1, totalPages);
-        if (lastTapText != null) {
+        if (findViewById(R.id.jcCard).getVisibility() == View.VISIBLE) {
+            hint.setText(pages); // who crossed is on the Just crossed card
+        } else if (lastTapText != null) {
             hint.setText(lastTapText + "   " + pages);
         } else {
             hint.setText(getString(R.string.timing_hint, racerTotalCache, page + 1, totalPages));
@@ -1024,6 +1744,8 @@ public class RaceTimingActivity extends BaseActivity {
      *  a row inside the snapping pager. Deferred until the pager is measured. */
     private void renderPager(List<Object> tiles, java.util.Set<String> doneBibs,
                              java.util.Set<String> pendingBibs, java.util.Map<String, Integer> lapsByBib) {
+        // Finish list tab: no grid to build (and no width to wait for).
+        if (pager.getVisibility() != View.VISIBLE) { lastPagerSig = ""; return; }
         int w = pager.getWidth();
         if (w == 0) { // not laid out yet — retry once measured
             pager.post(() -> renderPager(tiles, doneBibs, pendingBibs, lapsByBib));
@@ -1041,6 +1763,7 @@ public class RaceTimingActivity extends BaseActivity {
         // Which waves have been gunned, and the active wave filter. Without this
         // the tiles keep their pre-gun look (grey, "not started") and their stale
         // tap handler after a wave starts, because the bib list alone is unchanged.
+        sb.append('|').append(flashBib); // the tile just read flashes
         sb.append('|').append(waveFilter).append('|');
         for (java.util.Map.Entry<String, Long> e : new java.util.TreeMap<>(gunByWave).entrySet()) {
             sb.append(e.getKey()).append(e.getValue() == null ? '0' : '1').append(',');
@@ -1099,21 +1822,23 @@ public class RaceTimingActivity extends BaseActivity {
             // third line, inside the same tile.
             tile.setPadding(dp(showNames ? 3 : 8), dp(showNames ? 4 : 6), dp(showNames ? 3 : 8), dp(showNames ? 4 : 6));
 
-            int badgeLaps = 0; // the red "−1" corner tag of a rider the leader rule will finish short
+            int badgeLaps = 0;      // the red "−1" corner tag of a rider the leader rule will finish short
+            float ringFrac = -1f;   // lap ring: laps done / target (multi-lap riders on course)
+            int ringColor = 0;
+            boolean dim = false;    // not started / not seen: faded
             if (t instanceof String) { // No Bib / Unknown Racer
-                tile.setBackground(roundedTile(0xFF8A8F98));
-                tile.addView(line(getString(R.string.no_bib), 20, true, 0xFFFFFFFF));
+                tile.setBackground(card(0xFF2B3550, 0xFF35406A, 16));
+                tile.addView(line(getString(R.string.no_bib), 17, true, 0xFFFFFFFF));
                 tile.setOnClickListener(v -> recordNoBib());
             } else {
                 final RaceStore.Racer r = (RaceStore.Racer) t;
                 boolean waiting = pendingBibs.contains(r.bib);
-                // Multi-lap racers: show "On lap X/Y" and recolour each lap.
                 int target = RaceEngine.lapTarget(recordLaps, lapTargets, raceLaps, r.distance);
                 Integer done = lapsByBib.get(r.bib);
                 int currentLap = Math.min(target, (done == null ? 0 : done) + 1);
                 boolean multiLap = target > 1;
-                // A racer whose wave hasn't been gunned yet can't finish: grey
-                // the tile out and say so, rather than banking a time that sits
+                // A racer whose wave hasn't been gunned yet can't finish: fade
+                // the tile and say so, rather than banking a time that sits
                 // before their start.
                 final boolean started = waveStartedFor(r);
                 // Gunned but not read since: the roll call will call them DNS.
@@ -1122,11 +1847,19 @@ public class RaceTimingActivity extends BaseActivity {
                 // crossing finishes them — this many laps short.
                 Integer shortBy = shortByBib.get(r.bib);
                 boolean willBeShort = started && !waiting && !notSeen && shortBy != null && shortBy > 0;
-                int bg = !started || notSeen ? 0xFF9AA0A6
-                        : waiting ? 0xFFEDE023
-                        : (multiLap ? lapColor(currentLap) : 0xFF8DC63F); // short: their lap's colour, plus the tag
                 if (willBeShort) badgeLaps = shortBy;
-                tile.setBackground(roundedTile(bg));
+                dim = !started || notSeen;
+                boolean flash = r.bib != null && r.bib.equals(flashBib);
+                android.graphics.drawable.GradientDrawable bgd =
+                        card(waiting ? 0xFF3D3410 : C_TILE, 0, 16);
+                bgd.setStroke(dp(flash ? 3 : 1), flash ? 0xFF4CC9F0 : waiting ? 0xFFC9A227 : C_BORDER);
+                tile.setBackground(bgd);
+                if (multiLap && started && !waiting && !notSeen) {
+                    ringFrac = (done == null ? 0 : done) / (float) target;
+                    ringColor = lapColor(currentLap);
+                }
+                int bibColor = waiting ? 0xFFFFE07A : 0xFFFFFFFF;
+                int stColor = 0xFF9AA4B8;
                 String status = !started ? getString(R.string.not_started_wave)
                         : notSeen ? getString(R.string.not_seen_yet)
                         : waiting ? getString(R.string.time_pending)
@@ -1135,8 +1868,7 @@ public class RaceTimingActivity extends BaseActivity {
                         : getString(R.string.tap_to_finish);
                 boolean tagWave = multiWave && r.wave != null && !r.wave.isEmpty();
                 if (tagWave) {
-                    // A thin colour bar so the wave reads at a glance; tile
-                    // colour itself still means state, not wave.
+                    // A thin colour bar so the wave reads at a glance.
                     View stripe = new View(this);
                     stripe.setBackground(roundedTile(waveColor(r.wave)));
                     LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(30), dp(4));
@@ -1148,18 +1880,21 @@ public class RaceTimingActivity extends BaseActivity {
                 if (showNames) {
                     // Bib, name, status — the same tile as without names. A
                     // name too long for it is cut with "…" on one line.
-                    tile.addView(compact(line(r.bib, 19, true, 0xFF1A1A1A)));
-                    TextView name = compact(line(r.name, 12, true, 0xFF1A1A1A));
+                    tile.addView(compact(line(r.bib, 19, true, bibColor)));
+                    TextView name = compact(line(r.name, 12, true, 0xFFC3CBE0));
                     name.setSingleLine(true);
                     name.setEllipsize(android.text.TextUtils.TruncateAt.END);
                     tile.addView(name);
-                    TextView st = compact(line(status, 11, false, 0xFF1A3A0A));
+                    TextView st = compact(line(status, 11, false, stColor));
                     st.setSingleLine(true);
                     st.setEllipsize(android.text.TextUtils.TruncateAt.END);
                     tile.addView(st);
                 } else {
-                    tile.addView(line(r.bib, 20, true, 0xFF1A1A1A));
-                    tile.addView(line(status, 13, false, 0xFF1A3A0A));
+                    tile.addView(line(r.bib, 24, true, bibColor));
+                    TextView st = line(status, 12, false, stColor);
+                    st.setSingleLine(true);
+                    st.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                    tile.addView(st);
                 }
                 tile.setOnClickListener(v -> {
                     if (!started) {
@@ -1176,35 +1911,38 @@ public class RaceTimingActivity extends BaseActivity {
             lp.height = tileH;
             lp.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f);
             lp.setMargins(margin, margin, margin, margin);
+            // Every tile sits in a holder, so the lap ring and the −1 tag can
+            // overlay its corners.
+            android.widget.FrameLayout holder = new android.widget.FrameLayout(this);
+            holder.setLayoutParams(lp);
+            holder.addView(tile, new android.widget.FrameLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+            if (dim) holder.setAlpha(0.5f);
+            if (ringFrac >= 0) {
+                LapRing ring = new LapRing(this, ringFrac, ringColor, dp(3));
+                android.widget.FrameLayout.LayoutParams rl = new android.widget.FrameLayout.LayoutParams(
+                        dp(20), dp(20), Gravity.TOP | Gravity.END);
+                rl.setMargins(0, dp(6), dp(6), 0);
+                holder.addView(ring, rl);
+            }
             if (badgeLaps > 0) {
-                // The tile keeps its lap colour; a red "−1" tag in the corner
-                // says this crossing ends their race short.
-                android.widget.FrameLayout holder = new android.widget.FrameLayout(this);
-                holder.setLayoutParams(lp);
-                holder.addView(tile, new android.widget.FrameLayout.LayoutParams(
-                        android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+                // The tile keeps its look; a red "−1" tag in the corner says this
+                // crossing ends their race short.
                 TextView tag = new TextView(this);
                 tag.setText("−" + badgeLaps);
                 tag.setTextColor(0xFFFFFFFF);
-                tag.setTextSize(14);
+                tag.setTextSize(12);
                 tag.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-                tag.setPadding(dp(7), dp(1), dp(7), dp(1));
-                android.graphics.drawable.GradientDrawable pill = new android.graphics.drawable.GradientDrawable();
-                pill.setColor(0xFFE0301E);
-                pill.setCornerRadius(dp(12));
-                pill.setStroke(dp(2), 0xFFFFFFFF);
-                tag.setBackground(pill);
+                tag.setPadding(dp(6), dp(1), dp(6), dp(1));
+                tag.setBackground(card(0xFFE5383B, 0, 8));
                 tag.setClickable(false);
                 android.widget.FrameLayout.LayoutParams tlp = new android.widget.FrameLayout.LayoutParams(
                         android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
                         Gravity.TOP | Gravity.START);
-                tlp.setMargins(dp(3), dp(3), 0, 0);
+                tlp.setMargins(dp(5), dp(5), 0, 0);
                 holder.addView(tag, tlp);
-                grid.addView(holder);
-                continue;
             }
-            tile.setLayoutParams(lp);
-            grid.addView(tile);
+            grid.addView(holder);
         }
     }
 
@@ -1406,6 +2144,7 @@ public class RaceTimingActivity extends BaseActivity {
             TextView none = line(getString(R.string.no_finishers_yet), 14, false,
                     getColor(R.color.text_muted));
             none.setPadding(dp(12), dp(14), dp(12), dp(14));
+            none.setBackgroundColor(0xFF141B29);
             resultsBox.addView(none);
         }
 
@@ -1620,32 +2359,36 @@ public class RaceTimingActivity extends BaseActivity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(10), dp(12), dp(10), dp(12));
+        row.setPadding(dp(8), dp(10), dp(8), dp(10));
+        row.setBackgroundColor(0xFF141B29);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rlp.bottomMargin = dp(1); // the list's background shows through as a divider
+        row.setLayoutParams(rlp);
 
-        TextView pl = chip(place, dp(54), unassigned ? 0xFFEED202 : 0xFFF2E400); // fits 4 digits
+        TextView pl = darkChip(place, dp(54), unassigned ? 0xFF3D3410 : 0xFF232C40,
+                unassigned ? 0xFFFFE07A : 0xFFC3CBE0); // fits 4 digits
         if (onSeqTap != null) pl.setOnClickListener(v -> onSeqTap.run());   // tap seq -> cancel entry
-        TextView bibv = chip(bib, dp(48), 0xFFF2E400);
+        TextView bibv = darkChip(bib, dp(50), 0xFF2B3550, 0xFFFFFFFF);
         if (onBibTap != null) bibv.setOnClickListener(v -> onBibTap.run()); // tap bib -> swap / no bib
         TextView nm = new TextView(this);
         nm.setText(name);
-        nm.setTextSize(17);
-        nm.setTextColor(getColor(R.color.text_primary));
+        nm.setTextSize(16);
+        nm.setTextColor(0xFFE8ECF4);
         nm.setPadding(dp(8), 0, dp(8), 0);
         nm.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL); // force left, even Hebrew names
         nm.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        TextView tv = chip(time, LinearLayout.LayoutParams.WRAP_CONTENT, 0xFFF2E400);
+        TextView tv = darkChip(time, LinearLayout.LayoutParams.WRAP_CONTENT, 0xFF232C40, 0xFFFFFFFF);
         if (onTimeTap != null) tv.setOnClickListener(v -> onTimeTap.run()); // tap the time to edit it
 
         row.addView(pl);
         row.addView(bibv);
         row.addView(nm);
-        // Behind the first of the same wave, distance and lap; null for that
-        // first rider, and for rows that are not crossings.
         if (gap != null) {
             TextView gv = new TextView(this);
             gv.setText(gap);
             gv.setTextSize(13);
-            gv.setTextColor(getColor(R.color.text_muted));
+            gv.setTextColor(C_MUTED);
             gv.setPadding(0, 0, dp(8), 0);
             row.addView(gv);
         }
@@ -1653,16 +2396,35 @@ public class RaceTimingActivity extends BaseActivity {
         if (onArrowTap != null) {
             TextView chevron = new TextView(this);
             chevron.setText("❯");
-            chevron.setTextColor(0xFFF5821F);
+            chevron.setTextColor(0xFFC3CBE0);
             chevron.setTextSize(15);
-            chevron.setBackgroundResource(R.drawable.bg_chevron);
+            chevron.setBackground(card(C_BTN, 0, 8));
             chevron.setPadding(dp(9), dp(3), dp(9), dp(3));
-            row.addView(chevron);
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            cl.setMarginStart(dp(4));
+            row.addView(chevron, cl);
             chevron.setOnClickListener(v -> onArrowTap.run()); // arrow -> racer info
         } else if (onTimeTap != null) {
             row.setOnClickListener(v -> onTimeTap.run()); // pending rows: whole row acts
         }
         return row;
+    }
+
+    /** A chip on the dark finish list: bold text on a rounded fill. */
+    private TextView darkChip(String text, int width, int bg, int fg) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(16);
+        t.setTextColor(fg);
+        t.setTypeface(null, android.graphics.Typeface.BOLD);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(6), dp(4), dp(6), dp(4));
+        t.setBackground(card(bg, 0, 8));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(width, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dp(2), 0, dp(2), 0);
+        t.setLayoutParams(lp);
+        return t;
     }
 
     private android.widget.NumberPicker wheel(int min, int max, int value,
@@ -2481,10 +3243,9 @@ public class RaceTimingActivity extends BaseActivity {
             prefs.setCourseClosedAt(0);            // fresh race: the course is open
             shownCrossing = null;                  // the next crossing is new again
             // keep the reader (and its WiFi) connected through the restart;
-            // clearing the gun re-arms the per-racer beeps
-            Intent i = new Intent(this, RaceStartActivity.class);
-            i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            startActivity(i);
+            // clearing the gun re-arms the per-racer beeps. The console itself
+            // shows Start race again once no gun is set.
+            scheduleRender();
         };
 
         content.addView(controlRow(R.drawable.ic_ctrl_save, 0xFF4F9E27, 0xFF1C3320,
@@ -2655,6 +3416,8 @@ public class RaceTimingActivity extends BaseActivity {
     protected void onPause() {
         super.onPause();
         handler.removeCallbacks(ticker);
+        stopLiveDot();   // no animating a hidden screen; the next render restarts them
+        stopLiveBadge();
         handler.removeCallbacks(onCourseTick);
         handler.removeCallbacks(renderTask); // onResume re-renders fresh anyway
         handler.removeCallbacks(rollCallTick);
