@@ -2723,11 +2723,20 @@ async function renderManage(box, c) {
   // after a save — the organizer is deciding right now.
   const rlBox = $('#timing-settings') && $('#timing-settings').recordlaps;
   const rlWarn = $('#rl-warn');
-  if (rlBox && rlWarn) {
-    rlBox.addEventListener('change', () => {
-      rlWarn.style.display = rlBox.checked ? '' : 'none';
-    });
-  }
+  // The warning is about laps with no end: once every distance has a count
+  // (its own, or the race-wide one) a rider stops at it and later reads are
+  // ignored — a 5K at 1 lap beside a 10K at 2 is exactly what laps are for —
+  // so it only shows while some distance would still count laps without limit.
+  const syncRlWarn = () => {
+    if (!rlWarn) return;
+    const lapsOn = rlBox ? rlBox.checked : c.record_laps !== 0;
+    const inputs = [...box.querySelectorAll('.lap-target-input')];
+    const counted = Number(lapData.race_laps) >= 1
+      || (inputs.length > 0 && inputs.every((inp) => Number(inp.value) >= 1));
+    rlWarn.style.display = lapsOn && !counted ? '' : 'none';
+  };
+  if (rlBox) rlBox.addEventListener('change', syncRlWarn);
+  syncRlWarn();
   // Same for the XCO pair, but it depends on two things in different cards —
   // the leader checkbox here and the lap counts further down — so it is kept in
   // step with both. Typing a count clears the warning immediately rather than
@@ -2786,6 +2795,7 @@ async function renderManage(box, c) {
     inp.addEventListener('input', () => {
       inp.setCustomValidity(''); // or the field stays invalid after it is fixed
       syncLapWarn();
+      syncRlWarn();
     });
   });
   syncLapWarn();
