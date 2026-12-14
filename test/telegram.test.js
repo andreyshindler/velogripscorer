@@ -1357,3 +1357,23 @@ test('an unexpected failure tells the operator what failed, not only "Something 
   assert.ok(m, 'the operator hears back');
   assert.match(m.text, /Something went wrong: <code>Bad Request: message is too long<\/code>/);
 });
+
+test('/list finds a racer by the number on their chip, not only by bib', async () => {
+  await text(ALLOWED, `/use ${contestId}`);
+  await api('POST', `/contests/${contestId}/tags`, { token: organizer.token, body: {
+    epc: pad(7642), bib: '410', participant: 'Chip Lookup Rider',
+  } });
+  send.reset();
+  await text(ALLOWED, '/list 7642');
+  const m = send.last('message').text;
+  assert.match(m, /#410<\/b> Chip Lookup Rider/);
+  assert.match(m, /1 racers/);
+});
+
+test('invisible direction marks from a Hebrew keyboard do not break a search', async () => {
+  await text(ALLOWED, `/use ${contestId}`);
+  send.reset();
+  await text(ALLOWED, '/list ‏410‎');
+  const m = send.last('message').text;
+  assert.match(m, /#410<\/b> Chip Lookup Rider/);
+});

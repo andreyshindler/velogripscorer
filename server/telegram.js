@@ -598,7 +598,11 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
     const q = String(query || '').trim().toLowerCase();
     listQuery.set(chatId, q);
     let racers = await listRacers(c.id);
-    if (q) racers = racers.filter((r) => `${r.bib} ${r.participant} ${r.category} ${r.team}`.toLowerCase().includes(q));
+    // The chip's short number is searchable too: it is the number written on
+    // the band, and the one an operator has in hand at the mat — /list 7642
+    // found nobody when 7642 was a chip and the bib was 410.
+    const chipsOf = (r) => (r.epcs && r.epcs.length ? r.epcs : [r.epc]).filter(Boolean).map(shortEpc).join(' ');
+    if (q) racers = racers.filter((r) => `${r.bib} ${r.participant} ${r.category} ${r.team} ${chipsOf(r)}`.toLowerCase().includes(q));
 
     const out = (text, extra = {}) => (editMsgId ? send.editMessage(chatId, editMsgId, text, extra) : send.message(chatId, text, extra));
 
@@ -1659,6 +1663,12 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
   }
 
   async function handleText(chatId, text) {
+    // A phone typing in Hebrew slips invisible direction marks into the text
+    // (U+200E/U+200F and the embedding/isolate controls), and a no-break space
+    // for a space. "/list 410" then searched for "\u200F410" and found nobody,
+    // and a bib or chip typed in the wizard could carry one into the start list.
+    text = String(text).replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+      .replace(/\u00A0/g, ' ').trim();
     text = COMMAND_LABELS[text] || text; // a reply-keyboard tap arrives as its label
     const st = getState(chatId);
     if (text === '/cancel') {
