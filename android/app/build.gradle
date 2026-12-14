@@ -25,14 +25,13 @@ android {
 
     defaultConfig {
         applicationId 'com.velogrip.rfid'
-        // VeloGrip Next: the slim app, built beside the classic one. Its own
-        // package id so it installs NEXT TO the classic app instead of over it
-        // (and keeps its own race data), and it talks to the staging site.
-        applicationIdSuffix '.next'
+        // No suffix: since 3.0 this is the one app. It installs over the
+        // classic 0.7 app (same package, same race.db schema) and keeps its
+        // race, pairing and settings.
         minSdk 26
         targetSdk 33
         versionCode Math.max(gitCommitCount, BASE_VERSION_CODE + 1)
-        versionName '3.0-next'
+        versionName '3.0'
     }
 
     // A fixed debug keystore committed at android/debug.keystore so every build
