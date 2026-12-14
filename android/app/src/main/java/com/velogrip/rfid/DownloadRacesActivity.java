@@ -117,7 +117,6 @@ public class DownloadRacesActivity extends BaseActivity {
             Toast.makeText(this, R.string.no_unraced_startlists, Toast.LENGTH_LONG).show();
             return;
         }
-        header.setText(getString(R.string.races_found, races.length()));
         header.setVisibility(View.VISIBLE);
 
         // Next race first: the soonest race from today on, out of the real
@@ -135,6 +134,11 @@ public class DownloadRacesActivity extends BaseActivity {
                 a.optString("start_at").compareTo(b.optString("start_at"));
         java.util.Collections.sort(real, byDate);
         java.util.Collections.sort(trial, byDate);
+        // Real races and test races counted apart: "12 races" counted the
+        // test-league ones in with the races to be timed.
+        header.setText(trial.isEmpty()
+                ? getString(R.string.races_found, real.size())
+                : getString(R.string.races_found_split, real.size(), trial.size()));
         String today = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new java.util.Date());
         JSONObject next = null;
         for (JSONObject r : real) {
