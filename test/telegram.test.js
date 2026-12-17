@@ -186,7 +186,8 @@ test('/add (one line) creates a racer with a synthetic chip id', async () => {
 test('/add guided wizard walks through the steps incl. wave + chip', async () => {
   send.reset();
   await text(ALLOWED, '/add');
-  assert.match(send.last('message').text, /bib/i);
+  assert.match(send.last('message').text, /chip/i, 'the chip is asked first');
+  await text(ALLOWED, '/skip');        // chip -> derived from the bib
   await text(ALLOWED, '202');          // bib
   await text(ALLOWED, 'Sam Runner');   // name
   await text(ALLOWED, 'M30');          // category
@@ -195,8 +196,7 @@ test('/add guided wizard walks through the steps incl. wave + chip', async () =>
   await text(ALLOWED, 'Solo');         // team
   // Typing is how a NEW wave is created; the buttons only ever offer waves
   // that already exist, and now carry their id rather than their name.
-  await text(ALLOWED, 'Sprint');       // wave (created on the fly)
-  await text(ALLOWED, '/skip');        // chip -> derived from bib -> creates
+  await text(ALLOWED, 'Sprint');       // wave (created on the fly) -> the last step: creates
 
   const { body } = await request(app).get(`/api/contests/${contestId}/tags`).set({ Authorization: `Bearer ${organizer.token}` });
   const r = body.tags.find((x) => x.bib === '202');
@@ -316,6 +316,7 @@ test('the add wizard offers existing categories and teams (this race + its leagu
   await text(ALLOWED, `/use ${contestId}`);
   send.reset();
   await text(ALLOWED, '/add');
+  await text(ALLOWED, '/skip');            // chip
   await text(ALLOWED, '404');
   await text(ALLOWED, 'Pick Rider');
   // category: buttons from this race and the league's other round
@@ -758,6 +759,7 @@ test('a long Hebrew wave name does not break the add wizard', async () => {
   await text(ALLOWED, `/use ${contestId}`);
   send.reset();
   await text(ALLOWED, '/add');
+  await text(ALLOWED, '/skip');            // chip
   await text(ALLOWED, '801');
   await text(ALLOWED, 'Wave Tester');
   await text(ALLOWED, '/skip');            // category
@@ -773,8 +775,7 @@ test('a long Hebrew wave name does not break the add wizard', async () => {
     .flat().find((b) => b.text.startsWith('מקצה אליט'));
   assert.ok(row, 'the long wave is offered');
   send.reset();
-  await tap(ALLOWED, row.callback_data);
-  await text(ALLOWED, '/skip');            // chip -> finish
+  await tap(ALLOWED, row.callback_data);   // wave -> the last step: finish
   const tags = (await request(app).get(`/api/contests/${contestId}/tags`).set(auth)).body.tags;
   const made = tags.find((t) => String(t.bib) === '801');
   assert.ok(made, 'the racer was created');
@@ -1153,6 +1154,7 @@ test('the add wizard offers the race\'s distances, and the button is an index', 
   await text(ALLOWED, `/use ${c.id}`);
 
   await text(ALLOWED, '/add');
+  await text(ALLOWED, '/skip');          // chip
   await text(ALLOWED, '501');            // bib
   await text(ALLOWED, 'Noa Bar');        // name
   send.reset();
@@ -1167,8 +1169,7 @@ test('the add wizard offers the race\'s distances, and the button is an index', 
   await tap(ALLOWED, 'addd:0');
   await tap(ALLOWED, 'addg:');           // gender skip
   await text(ALLOWED, '/skip');          // team
-  await tap(ALLOWED, 'addw:');           // wave skip
-  await text(ALLOWED, '/skip');          // chip -> derived from the bib
+  await tap(ALLOWED, 'addw:');           // wave skip -> the last step: saved
 
   const added = send.last('message').text;
   assert.match(added, /✅ Added/);
@@ -1183,14 +1184,14 @@ test('a racer saved with no distance is flagged, because no lap target can apply
   const auth = { Authorization: `Bearer ${organizer.token}` };
   send.reset();
   await text(ALLOWED, '/add');
+  await text(ALLOWED, '/skip');          // chip
   await text(ALLOWED, '502');
   await text(ALLOWED, 'Blank Distance');
   await text(ALLOWED, '/skip');          // category
   await tap(ALLOWED, 'addd:');           // distance: Skip
   await tap(ALLOWED, 'addg:');
   await text(ALLOWED, '/skip');          // team
-  await tap(ALLOWED, 'addw:');
-  await text(ALLOWED, '/skip');          // chip
+  await tap(ALLOWED, 'addw:');           // wave -> saved
 
   const msgs = send.calls.filter((m) => m.type === 'message').map((m) => m.text);
   assert.ok(msgs.some((t) => /✅ Added/.test(t)), 'it still saved — this is a warning, not a refusal');
@@ -1436,4 +1437,43 @@ test('test leagues sit behind one 🧪 button on /races and /league', async () =
   await tap(ALLOWED, 'lgtests');
   b = buttons(send.last('message'));
   assert.ok(b.some((x) => x.callback_data === `lg:${t1.id}`) && !b.some((x) => x.callback_data === `lg:${real.id}`));
+});
+
+test('/add asks for the chip first and turns away a taken chip or bib at once, keeping the rest', async () => {
+  await text(ALLOWED, `/use ${contestId}`);
+  await api('POST', `/contests/${contestId}/tags`, { token: organizer.token, body: {
+    epc: pad(5551), bib: '555', participant: 'Already Here' } });
+  send.reset();
+  await text(ALLOWED, '/add');
+  assert.match(send.last('message').text, /chip number/);
+  await text(ALLOWED, '5551');               // taken
+  assert.match(send.last('message').text, /already on #555 <b>Already Here<\/b>/);
+  await text(ALLOWED, 'zz9');                 // not a chip
+  assert.match(send.last('message').text, /not a chip number/);
+  await text(ALLOWED, '5552');               // free -> on to the bib
+  assert.match(send.last('message').text, /Bib number\? \(or \/skip\)/);
+  await text(ALLOWED, '555');                // taken bib
+  assert.match(send.last('message').text, /Bib #555 is already <b>Already Here<\/b>/);
+  await text(ALLOWED, '556');
+  assert.match(send.last('message').text, /Name\?/);
+  await text(ALLOWED, 'Chip First');
+  await text(ALLOWED, '/skip');              // category
+  await text(ALLOWED, '/skip');              // distance
+  await tap(ALLOWED, 'addg:');
+  await text(ALLOWED, '/skip');              // team
+  await text(ALLOWED, '/skip');              // wave -> saved
+  const tags = (await request(app).get(`/api/contests/${contestId}/tags`)
+    .set({ Authorization: `Bearer ${organizer.token}` })).body.tags;
+  const made = tags.find((t) => String(t.bib) === '556');
+  assert.ok(made, 'saved');
+  assert.deepEqual(made.epcs, [pad(5552)]);
+
+  // no chip: the bib is required
+  send.reset();
+  await text(ALLOWED, '/add');
+  await text(ALLOWED, '/skip');              // no chip
+  assert.match(send.last('message').text, /^Bib number\?$/);
+  await text(ALLOWED, '/skip');              // and no bib either
+  assert.match(send.last('message').text, /Send the <b>bib number<\/b>/);
+  await text(ALLOWED, '/cancel');
 });

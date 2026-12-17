@@ -972,8 +972,9 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
     const c = await needRace(chatId);
     if (!c) return;
     if (rest && rest.trim()) { await createRacer(chatId, c.id, parseFields(rest)); return; }
-    setState(chatId, { flow: 'add', step: 'bib', data: {} });
-    await send.message(chatId, 'Add a racer. Send the <b>bib number</b> (or /cancel):');
+    setState(chatId, { flow: 'add', step: 'epc', data: {} });
+    await send.message(chatId, 'Add a racer. Send the <b>chip number</b> as printed on the band '
+      + '(e.g. <code>9866</code>), /skip to derive it from the bib, or /cancel:');
   }
 
   async function cmdEdit(chatId, rest) {
@@ -1512,10 +1513,13 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
 
   // ---- wizard (guided /add) ----
 
-  const ADD_STEPS = ['bib', 'participant', 'category', 'distance', 'gender', 'team', 'wave', 'epc'];
+  // The chip comes first, and is checked the moment it is typed: it used to be
+  // asked last, so a chip already on somebody's band was found out only after
+  // the whole racer had been typed in, and all of it had to be done again.
+  const ADD_STEPS = ['epc', 'bib', 'participant', 'category', 'distance', 'gender', 'team', 'wave'];
   const ADD_PROMPT = {
-    participant: 'Name?', category: 'Category? (or /skip)', distance: 'Distance? (or /skip)',
-    team: 'Team? (or /skip)', epc: 'Chip EPC? (or /skip to derive it from the bib)',
+    bib: 'Bib number?', participant: 'Name?', category: 'Category? (or /skip)', distance: 'Distance? (or /skip)',
+    team: 'Team? (or /skip)',
   };
   const BUTTON_STEPS = new Set(['gender']); // gender is chosen from a button, never typed
   /**
@@ -1624,10 +1628,54 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
       return send.message(chatId, 'Distance? Tap one, type a new one, or /skip.',
         { reply_markup: kb(rows) });
     }
+    // With a chip the bib may be left out; without one it is what the chip id is made from.
+    if (step === 'bib') return send.message(chatId, st.data.epc ? 'Bib number? (or /skip)' : 'Bib number?');
     return send.message(chatId, ADD_PROMPT[step]);
   }
+  /**
+   * The chip and the bib are checked as they are typed, against this race's
+   * start list, and a clash asks again on the same step — nothing typed so far
+   * is lost. createRacer still checks both when it saves.
+   */
+  async function checkAddStep(chatId, st, step, value) {
+    const c = await activeContest(chatId);
+    if (!c) return true; // finishAdd reports a lost race
+    if (step === 'epc' && value) {
+      if (!/^[0-9A-Fa-f]{1,24}$/.test(value)) {
+        await send.message(chatId, `⚠️ <code>${esc(value)}</code> is not a chip number. `
+          + 'Send the digits as printed (e.g. <code>9866</code>), /skip, or /cancel.');
+        return false;
+      }
+      const held = db.prepare('SELECT bib, participant FROM tag_assignments WHERE contest_id = ? AND epc = ?')
+        .get(c.id, padEpc(value));
+      if (held) {
+        await send.message(chatId, `⚠️ Chip <code>${esc(shortEpc(padEpc(value)))}</code> is already on `
+          + `#${esc(held.bib)} <b>${esc(held.participant)}</b>.\nSend another chip, /skip, or /cancel.`);
+        return false;
+      }
+    }
+    if (step === 'bib') {
+      if (!value && !st.data.epc) {
+        await send.message(chatId, '⚠️ With no chip, the bib is what the chip id is made from. '
+          + 'Send the <b>bib number</b>, or /cancel.');
+        return false;
+      }
+      if (value) {
+        const taken = db.prepare('SELECT participant FROM tag_assignments WHERE contest_id = ? AND bib = ? LIMIT 1')
+          .get(c.id, value);
+        if (taken) {
+          await send.message(chatId, `⚠️ Bib #${esc(value)} is already <b>${esc(taken.participant)}</b>.\n`
+            + 'Send another bib number, or /cancel.');
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
   async function wizardStep(chatId, st, value) {
     const step = st.step;
+    if ((step === 'epc' || step === 'bib') && !(await checkAddStep(chatId, st, step, String(value || '').trim()))) return;
     if (!BUTTON_STEPS.has(step)) st.data[step] = value; // button steps store via the callback
     const next = ADD_STEPS[ADD_STEPS.indexOf(step) + 1];
     if (!next) return finishAdd(chatId, st);
