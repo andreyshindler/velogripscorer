@@ -801,6 +801,10 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
   }
 
   async function createRacer(chatId, contestId, f) {
+    f = { ...f };
+    for (const k of ['distance', 'category', 'team']) {
+      if (f[k]) f[k] = await canonicalValue(contestId, k, f[k]);
+    }
     const bib = String(f.bib || '').trim();
     const participant = String(f.participant || '').trim();
     if (!participant) { await send.message(chatId, '⚠️ A name is required.'); return; }
@@ -1142,6 +1146,10 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
   // Merge changed fields into the racer and persist. Handles the synthetic-EPC
   // bib rename (the chip id is derived from the bib) the way Manage does.
   async function applyEditHere(chatId, contestId, racer, fields) {
+    fields = { ...fields };
+    for (const f of ['distance', 'category', 'team']) {
+      if (fields[f] !== undefined) fields[f] = await canonicalValue(contestId, f, fields[f]);
+    }
     const merged = { ...racer };
     let newEpc = null; // an explicit chip-id change
     for (const [k, v] of Object.entries(fields)) {
@@ -1665,6 +1673,21 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
    * plus any that only have a lap target so far. A race defines its distances
    * by using them, so there is no list to read anywhere else.
    */
+  /**
+   * A typed distance, category or team that is an existing one but for case
+   * or spacing ("10k", "10 K" for "10K") is taken as that one. Each spelling
+   * is a separate distance to the scoring — its own lap count, its own
+   * results — so a stray lowercase k split a race in two.
+   */
+  async function canonicalValue(contestId, field, value) {
+    const v = String(value ?? '').trim();
+    if (!v) return v;
+    const known = field === 'distance' ? await raceDistances(contestId)
+      : (field === 'category' || field === 'team') ? existingValues(contestId, field) : [];
+    const key = (s) => String(s).toLowerCase().replace(/\s+/g, '');
+    return known.find((k) => key(k) === key(v)) || v;
+  }
+
   async function raceDistances(contestId) {
     const j = (await A('GET', `/contests/${contestId}/lap-targets`)).json || {};
     const all = new Set([...(j.distances || []), ...Object.keys(j.lap_targets || {})]);
@@ -2038,9 +2061,11 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
       // short number — so the button hands over to it instead of asking for 24
       // characters to be typed, which is what this used to do.
       if (field === 'epc') return cmdChip(chatId, bib, 'replace');
-      if (field === 'category' || field === 'team') {
+      if (field === 'category' || field === 'team' || field === 'distance') {
         const c = await activeContest(chatId);
-        const vals = c ? existingValues(c.id, field) : [];
+        // The distance too: typed by hand, "10k" became a fourth distance
+        // beside "10K", with no lap count of its own.
+        const vals = c ? (field === 'distance' ? await raceDistances(c.id) : existingValues(c.id, field)) : [];
         if (vals.length) {
           // typing a new value still works: the editval text path takes it
           setState(chatId, { flow: 'editval', bib, field, opts: vals });

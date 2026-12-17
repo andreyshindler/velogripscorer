@@ -1524,3 +1524,32 @@ test('an edit in a league race can be carried to the same racer in the races sti
   assert.ok(!send.calls.some((m) => m.type === 'message' && /Make the same change/.test(m.text)));
   assert.equal((await racerIn(r2)).racer_status, '');
 });
+
+test('editing a distance offers the race\'s distances, and "10k" typed is the existing "10K"', async () => {
+  const org = { Authorization: `Bearer ${organizer.token}` };
+  const id = (await request(app).post('/api/contests').set(org)
+    .send({ kind: 'race', title: 'Distance canon', start_at: past, end_at: future })).body.id;
+  await request(app).post(`/api/contests/${id}/tags/bulk`).set(org).send({ racers: [
+    { bib: '901', participant: 'Five K', distance: '5K', epc: pad(9901), team: 'Rotem Amfert' },
+    { bib: '902', participant: 'Ten K', distance: '10K', epc: pad(9902) },
+    { bib: '903', participant: 'Also Five K', distance: '5K', epc: pad(9903) },
+  ] });
+  await text(ALLOWED, `/use ${id}`);
+  send.reset();
+  await tap(ALLOWED, 'ef:901:distance');
+  const pick = send.last('message');
+  const labels = pick.extra.reply_markup.inline_keyboard.flat().map((b) => b.text);
+  assert.ok(labels.includes('10K') && labels.includes('5K'), 'the race distances are buttons');
+  await text(ALLOWED, '10k');               // typed by hand instead
+  const dist = async (bib) => (await request(app).get(`/api/contests/${id}/tags`).set(org)).body.tags
+    .find((t) => String(t.bib) === bib).distance;
+  assert.equal(await dist('901'), '10K', 'taken as the existing spelling, not a new distance');
+
+  await text(ALLOWED, '/edit 902 dist=5 k team=rotem amfert');
+  const r902 = (await request(app).get(`/api/contests/${id}/tags`).set(org)).body.tags.find((t) => t.bib === '902');
+  assert.equal(r902.distance, '5K');
+  assert.equal(r902.team, 'Rotem Amfert');
+  // a genuinely new one is still allowed
+  await text(ALLOWED, '/edit 902 dist=21K');
+  assert.equal(await dist('902'), '21K');
+});
