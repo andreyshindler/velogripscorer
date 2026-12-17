@@ -1477,3 +1477,50 @@ test('/add asks for the chip first and turns away a taken chip or bib at once, k
   assert.match(send.last('message').text, /Send the <b>bib number<\/b>/);
   await text(ALLOWED, '/cancel');
 });
+
+test('an edit in a league race can be carried to the same racer in the races still to come', async () => {
+  const org = { Authorization: `Bearer ${organizer.token}` };
+  const admin = (await request(app).post('/api/auth/login')
+    .send({ email: 'admin@velogripscorer.local', password: 'change-me-please' })).body;
+  const adm = { Authorization: `Bearer ${admin.token}` };
+  const league = (await request(app).post('/api/leagues').set(adm).send({ name: 'Carry Edits League' })).body.league;
+  const mk = async (title) => (await request(app).post('/api/contests').set(org)
+    .send({ kind: 'race', title, start_at: past, end_at: future })).body.id;
+  const r1 = await mk('Edit round 1'), r2 = await mk('Edit round 2'), r3 = await mk('Edit round 3');
+  for (const id of [r1, r2, r3]) await request(app).post(`/api/leagues/${league.id}/races`).set(adm).send({ contest_id: id });
+  for (const id of [r1, r2]) {
+    await request(app).post(`/api/contests/${id}/tags/bulk`).set(org)
+      .send({ racers: [{ bib: '7801', participant: 'Dani Kohn', team: 'Old Team', epc: pad(7801) }] });
+  }
+  // round 3 does not have him: nothing to update there
+  const racerIn = async (id) => (await request(app).get(`/api/contests/${id}/tags`).set(org)).body.tags
+    .find((t) => String(t.bib) === '7801');
+
+  await text(ALLOWED, `/use ${r1}`);
+  send.reset();
+  await text(ALLOWED, '/edit 7801 name=Dani Cohen team=New Team');
+  const offer = send.calls.find((m) => m.type === 'message' && /Make the same change/.test(m.text));
+  assert.ok(offer, 'offered');
+  assert.match(offer.text, /name, team/);
+  assert.match(offer.text, /other 1 league race/);
+  assert.match(offer.text, /Edit round 2/);
+  assert.doesNotMatch(offer.text, /Edit round 3/, 'only where he is entered');
+  assert.deepEqual(offer.extra.reply_markup.inline_keyboard.flat().map((b) => b.callback_data), ['lgupd', 'lgno']);
+
+  // a second change to the same racer adds to the first
+  await text(ALLOWED, '/edit 7801 cat=M50');
+  send.reset();
+  await tap(ALLOWED, 'lgupd');
+  assert.match(send.last('message').text, /Updated #7801 in:\n• Edit round 2/);
+  const there = await racerIn(r2);
+  assert.equal(there.participant, 'Dani Cohen');
+  assert.equal(there.team, 'New Team');
+  assert.equal(there.category, 'M50');
+  assert.equal(await racerIn(r3), undefined, 'round 3 untouched');
+
+  // a status is this race's alone: no offer
+  send.reset();
+  await text(ALLOWED, '/edit 7801 status=DNS');
+  assert.ok(!send.calls.some((m) => m.type === 'message' && /Make the same change/.test(m.text)));
+  assert.equal((await racerIn(r2)).racer_status, '');
+});

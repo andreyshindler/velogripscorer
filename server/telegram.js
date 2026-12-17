@@ -1028,9 +1028,120 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
     return racers.filter((r) => String(r.participant || '').toLowerCase().includes(needle));
   }
 
+  // Edit a racer, then — in a league race — offer to make the same change in
+  // the league's other races still to come where that racer is entered. The
+  // start lists of a season are copies of one another, so a name spelled wrong,
+  // a team changed or a chip swapped in one round was wrong in every other one
+  // until fixed race by race.
+  async function applyEdit(chatId, contestId, racer, fields) {
+    const bib = await applyEditHere(chatId, contestId, racer, fields);
+    if (bib !== null && bib !== undefined) await offerLeagueUpdate(chatId, contestId, String(racer.bib || ''), bib, fields);
+    return bib;
+  }
+
+  // Changes waiting for "🔁 Update in the other races", per chat. Edits made
+  // one after another to the same racer add up, so one tap carries them all.
+  const pendingLeagueUpdates = new Map();
+  // A status (DNS/DNF/DSQ) belongs to one race, never to the season.
+  const NOT_CARRIED = new Set(['racer_status']);
+
+  async function offerLeagueUpdate(chatId, contestId, oldBib, newBib, fields) {
+    const carried = Object.fromEntries(Object.entries(fields).filter(([k]) => !NOT_CARRIED.has(k)));
+    if (!Object.keys(carried).length || !oldBib) return;
+    let p = pendingLeagueUpdates.get(chatId);
+    // Same racer as the changes already waiting (matched by the bib it has
+    // now): add to them. Anyone else: start afresh.
+    if (!p || p.contestId !== contestId || p.currentBib !== oldBib) {
+      p = { contestId, matchBib: oldBib, fields: {} };
+    }
+    Object.assign(p.fields, carried);
+    p.currentBib = String(newBib || oldBib);
+    const targets = otherLeagueRaces(contestId);
+    if (!targets.length) return;
+    const inRaces = targets.filter((o) => db.prepare(
+      'SELECT 1 FROM tag_assignments WHERE contest_id = ? AND bib = ? LIMIT 1').get(o.id, p.matchBib));
+    if (!inRaces.length) return; // not in any other race: nothing to keep in step
+    pendingLeagueUpdates.set(chatId, p);
+    const what = Object.keys(p.fields).map((k) => FIELD_LABEL[k] || k).join(', ');
+    await send.message(chatId,
+      `Make the same change (${esc(what)}) for #${esc(p.matchBib)} in the other `
+      + `${inRaces.length} league race${inRaces.length > 1 ? 's' : ''} still to come?\n`
+      + inRaces.map((o) => `• ${esc(o.title)}`).join('\n'),
+      { reply_markup: kb([[btn('🔁 Update in the other races', 'lgupd'), btn('Only this race', 'lgno')]]) });
+  }
+  const FIELD_LABEL = { participant: 'name', bib: 'bib', category: 'category', distance: 'distance',
+    team: 'team', gender: 'gender', wave: 'wave', epc: 'chip' };
+
+  async function applyLeagueUpdate(chatId) {
+    const p = pendingLeagueUpdates.get(chatId);
+    if (!p) { await send.message(chatId, 'Nothing waiting to update — make the change again with ✏️ Edit.'); return; }
+    pendingLeagueUpdates.delete(chatId);
+    const done = [], skipped = [];
+    for (const o of otherLeagueRaces(p.contestId)) {
+      const r = findRacer(await listRacers(o.id), p.matchBib);
+      if (!r) continue; // not entered there: not this button's job (➕ Add to the other races is)
+      const res = await saveEditQuiet(o.id, r, p.fields);
+      if (res.ok) done.push(`${esc(o.title)}${res.note ? ` — ${esc(res.note)}` : ''}`);
+      else skipped.push(`${esc(o.title)} — ${esc(res.error)}`);
+    }
+    const lines = [];
+    if (done.length) lines.push(`✅ Updated #${esc(p.currentBib)} in:\n${done.map((t) => `• ${t}`).join('\n')}`);
+    if (skipped.length) lines.push(`⚠️ Not updated:\n${skipped.map((t) => `• ${t}`).join('\n')}`);
+    await send.message(chatId, lines.join('\n\n') || 'Nothing to update.');
+  }
+
+  /**
+   * The same edit as applyEditHere, made without talking to the operator, for
+   * another race of the league. A wave is matched by name and never created
+   * there: a wave the other race does not have is left as it was, and said so.
+   */
+  async function saveEditQuiet(contestId, racer, fields) {
+    const merged = { ...racer };
+    let newEpc = null;
+    let note = '';
+    for (const [k, v] of Object.entries(fields)) {
+      if (k === 'gender') merged.gender = normGender(v);
+      else if (k === 'wave') {
+        const clean = String(v || '').trim();
+        if (!clean || CLEAR_WORDS.includes(clean.toLowerCase())) { merged.wave_id = null; continue; }
+        const waves = ((await A('GET', `/contests/${contestId}/waves`)).json || {}).waves || [];
+        const w = waves.find((x) => String(x.name).toLowerCase() === clean.toLowerCase());
+        if (w) merged.wave_id = w.id; else note = `no wave "${clean}" there, wave left as it was`;
+      } else if (k === 'epc') newEpc = padEpc(v);
+      else merged[k] = v;
+    }
+    const oldBib = String(racer.bib || '');
+    const newBib = String(merged.bib || '');
+    const primaryEpc = (racer.epcs && racer.epcs[0]) || racer.epc;
+    const twoChip = !!(racer.epcs && racer.epcs[1]);
+    const fail = (res) => {
+      const j = (res && res.json) || {};
+      return j.held_by_bib !== undefined ? `chip already on #${j.held_by_bib} ${j.held_by || ''}`.trim()
+        : (j.error || 'not saved');
+    };
+    if (newBib !== oldBib && findRacer(await listRacers(contestId), newBib)) {
+      return { ok: false, error: `bib #${newBib} is taken there` };
+    }
+    if (newEpc && newEpc !== primaryEpc) {
+      if (!EPC_RE.test(newEpc)) return { ok: false, error: 'not a chip id' };
+      const swap = await A('POST', `/contests/${contestId}/chips`, { bib: oldBib, epc: newEpc, mode: 'replace' });
+      if (swap.status >= 400) return { ok: false, error: fail(swap) };
+      const res = await upsertRacer(contestId, { ...merged, epcs: undefined, epc: newEpc });
+      return res.status < 400 ? { ok: true, note } : { ok: false, error: fail(res) };
+    }
+    if (newBib !== oldBib && primaryEpc === syntheticEpc(oldBib) && !twoChip) {
+      const res = await upsertRacer(contestId, { ...merged, epcs: undefined, epc: syntheticEpc(newBib) });
+      if (res.status >= 400) return { ok: false, error: fail(res) };
+      await A('DELETE', `/contests/${contestId}/tags/${primaryEpc}`);
+      return { ok: true, note };
+    }
+    const res = await upsertRacer(contestId, merged);
+    return res.status < 400 ? { ok: true, note } : { ok: false, error: fail(res) };
+  }
+
   // Merge changed fields into the racer and persist. Handles the synthetic-EPC
   // bib rename (the chip id is derived from the bib) the way Manage does.
-  async function applyEdit(chatId, contestId, racer, fields) {
+  async function applyEditHere(chatId, contestId, racer, fields) {
     const merged = { ...racer };
     let newEpc = null; // an explicit chip-id change
     for (const [k, v] of Object.entries(fields)) {
@@ -1892,7 +2003,8 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
     if (tag === 'lgmiss') return leagueMissing(chatId, a);
     if (tag === 'lgfix') return fixLeagueGap(chatId, a, b);
     if (tag === 'lgfixall') return fixAllLeagueGaps(chatId, a);
-    if (tag === 'lgno') return send.message(chatId, 'OK — only this race.');
+    if (tag === 'lgno') { pendingLeagueUpdates.delete(chatId); return send.message(chatId, 'OK — only this race.'); }
+    if (tag === 'lgupd') return applyLeagueUpdate(chatId);
     if (tag === 'delno') return send.message(chatId, 'Cancelled.');
     if (tag === 'eb') { // a racer picked from a name search
       const c = await activeContest(chatId);
