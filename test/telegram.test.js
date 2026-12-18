@@ -127,7 +127,7 @@ test('flat keyboard: /start offers one button per action; group labels still wor
   // CSV and PDF are on the keyboard itself: at a race they are wanted in one
   // tap, not two behind a group.
   assert.deepEqual(labels,
-    ['🏁 Races', '📋 List', '➕ Add', '✏️ Edit', '📄 CSV', '📑 PDF', '🏆 League', '🔗 Link', '🔒 Private', '📈 Stats', '❓ Help']);
+    ['🏁 Races', '📋 List', '➕ Add', '✏️ Edit', '🔎 Chip', '📄 CSV', '📑 PDF', '🏆 League', '🔗 Link', '🔒 Private', '📈 Stats', '❓ Help']);
   assert.ok(!labels.some((l) => CATEGORY_LABELS.includes(l)), 'no group buttons on the keyboard');
 
   // A phone still showing the grouped keyboard keeps working: the group labels
@@ -1588,4 +1588,47 @@ test('🔒 Private hides the race until it is published again, from the bot', as
   assert.equal((await request(app).get(`/api/contests/${id}/race-results`)).status, 200);
   assert.ok(send.calls.some((c) => c.type === 'message' && /Published/.test(c.text)));
   assert.ok(send.calls.some((c) => c.type === 'message' && /קישור לצופים/.test(c.text)), 'the link follows, ready to forward');
+});
+
+test('🔎 Chip says whether a chip is taken, by whom, in which races and sports — across all races', async () => {
+  const org = { Authorization: `Bearer ${organizer.token}` };
+  const mk = async (title, sport) => (await request(app).post('/api/contests').set(org)
+    .send({ kind: 'race', title, sport, start_at: past, end_at: future })).body.id;
+  const run = await mk('Night Run', 'Running');
+  const mtb = await mk('Forest XCO', 'MTB — Cross-country (XCO)');
+  await request(app).post(`/api/contests/${run}/tags/bulk`).set(org)
+    .send({ racers: [{ bib: '310', participant: 'Dana Lookup', distance: '10K', epc: pad('7731') }] });
+  await request(app).post(`/api/contests/${mtb}/tags/bulk`).set(org)
+    .send({ racers: [{ bib: '44', participant: 'Omer Other', category: 'M40', epc: pad('7731') }] });
+
+  // the button asks for the number, then answers — no race needs to be selected
+  send.reset();
+  await text(ALLOWED, '🔎 Chip');
+  assert.match(send.last('message').text, /Send the chip number/);
+  await text(ALLOWED, '7731');
+  let m = send.last('message').text;
+  assert.match(m, /Chip <code>7731<\/code> — registered in <b>2<\/b> races/);
+  assert.match(m, /Night Run/);
+  assert.match(m, /Forest XCO/);
+  assert.match(m, /🏃 Running/);
+  assert.match(m, /🚵 MTB XCO/);
+  assert.match(m, /#310 Dana Lookup — 10K/);
+  assert.match(m, /#44 Omer Other — M40/);
+  assert.match(m, /2 different riders/);
+
+  // typed in one go, with the full 24-character id too
+  send.reset();
+  await text(ALLOWED, `/whois ${pad('7731')}`);
+  assert.match(send.last('message').text, /registered in <b>2<\/b> races/);
+
+  send.reset();
+  await text(ALLOWED, '/whois 99887');
+  assert.match(send.last('message').text, /<b>not registered<\/b> in any race — it is free/);
+
+  // a typo keeps the prompt open rather than dropping it
+  send.reset();
+  await text(ALLOWED, '/whois 12x4');
+  assert.match(send.last('message').text, /not a chip number/);
+  await text(ALLOWED, '99887');
+  assert.match(send.last('message').text, /not registered/);
 });

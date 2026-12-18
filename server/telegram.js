@@ -259,12 +259,25 @@ const COMMAND_LABELS = {
   '❓ Help': '/help',
   '🏁 Races': '/races', '📋 List': '/list', '➕ Add': '/add', '✏️ Edit': '/edit', '🔁 Laps': '/laps',
   '👥 Marshals': '/operators', '📄 CSV': '/csv', '📑 PDF': '/pdf', '🏆 League': '/league',
-  '🔗 Link': '/link', '📈 Stats': '/stats', '🔒 Private': '/private',
+  '🔗 Link': '/link', '📈 Stats': '/stats', '🔒 Private': '/private', '🔎 Chip': '/whois',
 };
 // One button per action. Grouping them behind 🏁 Race / 👤 Start list /
 // ⚙️ Setup / 📊 Results tidied the keyboard but put the things reached most
 // often at a race — the roster, the CSV, the PDF — two taps deep, which is
 // slower exactly when there is least time to spare.
+/** A race's sport, short and with its emoji: "🚵 MTB XCO", "🏃 Running". */
+function sportShort(sport) {
+  const s = String(sport || '').trim();
+  if (!s) return '';
+  if (/^mtb/i.test(s)) {
+    const disc = (s.match(/\(([^)]+)\)/) || [])[1];
+    return `🚵 MTB${disc ? ` ${disc}` : ''}`;
+  }
+  if (/run|ריצה|trail/i.test(s)) return `🏃 ${s}`;
+  if (/road|gravel|cycl|bike|אופניים/i.test(s)) return `🚴 ${s}`;
+  return `🏅 ${s}`;
+}
+
 /** "🔒 " before a private race's name in the bot's race lists. */
 function privMark(r) {
   return r && r.visibility === 'private' ? '🔒 ' : '';
@@ -274,7 +287,7 @@ function mainKeyboard() {
   return {
     keyboard: [
       [{ text: '🏁 Races' }, { text: '📋 List' }],
-      [{ text: '➕ Add' }, { text: '✏️ Edit' }],
+      [{ text: '➕ Add' }, { text: '✏️ Edit' }, { text: '🔎 Chip' }],
       [{ text: '📄 CSV' }, { text: '📑 PDF' }],
       [{ text: '🏆 League' }, { text: '🔗 Link' }],
       [{ text: '🔒 Private' }, { text: '📈 Stats' }, { text: '❓ Help' }],
@@ -430,6 +443,7 @@ const HELP = [
   '/pdf — download the results PDF',
   '/league — season league standings + CSV/PDF',
   '/link — the race\'s public link, to forward to spectators (sent by itself when the race goes live)',
+  '/whois &lt;chip&gt; — 🔎 is this chip registered? To whom, in which races and sports (all races, not just the selected one)',
   '/private — 🔒 hide the race (page, results, league points) until the results are checked, and back to public',
   '/stats — site traffic: visitors, views, who is watching now (a weekly summary comes by itself on Sunday 09:00, and each race\'s audience after it ends)',
   '/emails — manage the email recipients (add / remove)',
@@ -616,6 +630,70 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
     const racers = await listRacers(c.id);
     const priv = c.visibility === 'private' ? '\n🔒 <b>Private</b> — hidden from the public. /private to publish it.' : '';
     await send.message(chatId, `✅ Managing <b>${esc(c.title)}</b> — ${racers.length} racer(s).${priv}\nUse the buttons below, or /edit &lt;bib&gt; · /del &lt;bib&gt;.`, { reply_markup: mainKeyboard() });
+  }
+
+  // ---- chip lookup: is this chip taken, and by whom? ----
+  // Across EVERY race, not just the selected one, and with no race selected at
+  // all: the question comes up with a box of bands on the table before any
+  // race is set up ("is 9866 free, or is it Dana's from the running league?").
+  // It only reads; handing the chip out is still /add or /chip.
+  const WHOIS_MAX = 15;
+  async function cmdWhois(chatId, arg) {
+    const raw = String(arg || '').replace(/\s+/g, '').toUpperCase();
+    if (!raw) {
+      setState(chatId, { flow: 'whois' });
+      await send.message(chatId, '🔎 Send the chip number (the short number on the band, e.g. <code>9866</code>), or /cancel.');
+      return;
+    }
+    if (!/^[0-9A-F]{1,24}$/.test(raw)) {
+      setState(chatId, { flow: 'whois' }); // stay in the prompt: a typo is not a new command
+      await send.message(chatId, `⚠️ <code>${esc(raw.slice(0, 30))}</code> is not a chip number — digits (and A–F) only, up to 24. Try again, or /cancel.`);
+      return;
+    }
+    const epc = padEpc(raw);
+    const rows = db.prepare(
+      `SELECT a.bib, a.participant, a.category, a.distance, a.team, a.racer_status, w.name AS wave,
+              c.id AS contest_id, c.title, c.start_at, c.status, c.sport, c.visibility,
+              (SELECT l.name FROM league_races lr JOIN leagues l ON l.id = lr.league_id
+                WHERE lr.contest_id = c.id LIMIT 1) AS league,
+              (SELECT l.is_test FROM league_races lr JOIN leagues l ON l.id = lr.league_id
+                WHERE lr.contest_id = c.id LIMIT 1) AS is_test
+         FROM tag_assignments a
+         JOIN contests c ON c.id = a.contest_id
+         LEFT JOIN waves w ON w.id = a.wave_id
+        WHERE a.epc = ?
+        ORDER BY datetime(c.start_at) DESC`).all(epc);
+    const chip = `<code>${esc(shortEpc(epc))}</code>`;
+    if (!rows.length) {
+      await send.message(chatId, `✅ Chip ${chip} is <b>not registered</b> in any race — it is free.`);
+      return;
+    }
+    // Same person everywhere, or has the chip changed hands?
+    const who = (r) => `${String(r.participant || '').trim().toLowerCase()}|${String(r.bib || '').trim()}`;
+    const people = new Set(rows.map(who));
+    const latest = rows[0];
+    const sports = [...new Set(rows.map((r) => sportShort(r.sport)).filter(Boolean))];
+    const head = [
+      `🔎 Chip ${chip} — registered in <b>${rows.length}</b> race${rows.length > 1 ? 's' : ''}`,
+      `👤 <b>${esc(latest.participant || '—')}</b>${latest.bib ? ` · #${esc(latest.bib)}` : ''}${people.size > 1 ? ' <i>(latest)</i>' : ''}`,
+      ...(sports.length ? [`🏷 ${sports.map(esc).join(' · ')}`] : []),
+      ...(people.size > 1 ? [`⚠️ <b>${people.size} different riders</b> have used this chip — see below.`] : []),
+    ];
+    const blocks = rows.slice(0, WHOIS_MAX).map((r) => {
+      const race = `${r.visibility === 'private' ? '🔒 ' : ''}<b>${esc(r.title)}</b> <i>(${esc(fmtDate(r.start_at))} · ${esc(r.status)})</i>`;
+      const where = [sportShort(r.sport), r.league ? `${r.is_test ? '🧪' : '🏆'} ${r.league}` : ''].filter(Boolean).map(esc).join(' · ');
+      const tags = [r.category, r.distance, r.wave, r.team].filter(Boolean).map(esc).join(' · ');
+      const status = r.racer_status ? ` · ${esc(r.racer_status)}` : '';
+      return [`🏁 ${race}`, ...(where ? [`   ${where}`] : []),
+        `   👤 ${r.bib ? `#${esc(r.bib)} ` : ''}${esc(r.participant || '—')}${tags ? ` — ${tags}` : ''}${status}`].join('\n');
+    });
+    let text = head.join('\n');
+    for (const b of blocks) {
+      if (text.length + b.length + 2 > 3500) { text += '\n\n…'; break; }
+      text += '\n\n' + b;
+    }
+    if (rows.length > WHOIS_MAX) text += `\n\n<i>…and ${rows.length - WHOIS_MAX} older race(s).</i>`;
+    await send.message(chatId, text);
   }
 
   // ---- private race: hidden until the results are checked ----
@@ -1955,6 +2033,7 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
     // In a wizard and the user typed a value (not a new command)
     if (st && st.flow === 'add' && !text.startsWith('/')) { await wizardStep(chatId, st, text); return; }
     if (st && st.flow === 'email_add' && !text.startsWith('/')) { await emailAdd(chatId, text, st.spec); return; }
+    if (st && st.flow === 'whois' && !text.startsWith('/')) { setState(chatId, null); await cmdWhois(chatId, text); return; }
     if (st && st.flow === 'editbib' && !text.startsWith('/')) {
       const c = await activeContest(chatId);
       if (!c) { setState(chatId, null); await send.message(chatId, 'Race no longer selected.'); return; }
@@ -2025,6 +2104,8 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
       case '/league': return cmdLeague(chatId);
       case '/link': return cmdLink(chatId);
       case '/private': return cmdPrivacy(chatId);
+      case '/whois':
+      case '/chipinfo': return cmdWhois(chatId, rest);
       case '/stats': return cmdStats(chatId, 'today');
       case '/emails': return emailList(chatId);
       default:
@@ -2573,6 +2654,7 @@ const OPERATOR_COMMANDS = [
   { command: 'pdf', description: 'Download the results PDF' },
   { command: 'league', description: 'Season league standings' },
   { command: 'link', description: 'Public link of the race, for spectators' },
+  { command: 'whois', description: 'Is a chip registered, and to whom (all races)' },
   { command: 'private', description: 'Hide the race until results are checked (on/off)' },
   { command: 'stats', description: 'Site traffic: visitors, views, who is watching' },
   { command: 'whoami', description: 'Show your Telegram id' },
