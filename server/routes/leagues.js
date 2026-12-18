@@ -13,6 +13,7 @@ const { computeRaceResults, genderLabelG } = require('../race-results');
 const { normalizeSettings, computeLeagueStandings, presetSettings } = require('../league-scoring');
 const { leagueTeamPdf, leagueIndividualPdf } = require('../results-pdf');
 const { isTimeOnlySport } = require('../race-results');
+const { canView } = require('./contests');
 
 const router = express.Router();
 
@@ -132,7 +133,9 @@ router.get('/leagues/:id/standings', async (req, res) => {
         results_at: contest.results_at, finished_at: contest.finished_at,
       },
       round: row.round,
-      results: computeRaceResults(contest),
+      // A private race (results still being checked) scores nothing for anyone
+      // who can't open it — its points would give away what the race hides.
+      results: canView(contest, req.user, null) ? computeRaceResults(contest) : [],
     };
   });
 

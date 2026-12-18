@@ -1438,7 +1438,7 @@ router.patch('/contests/:id/timing-settings', requireAuth, (req, res) => {
 // Resolve the league a race belongs to and compute its season standings, so a
 // per-race view can offer the same team/individual PDFs the league page does.
 // Returns null when the race is not attached to any league.
-function leagueContext(contestId) {
+function leagueContext(contestId, user = null) {
   const lr = db.prepare('SELECT league_id FROM league_races WHERE contest_id = ?').get(contestId);
   if (!lr) return null;
   const league = db.prepare('SELECT * FROM leagues WHERE id = ?').get(lr.league_id);
@@ -1453,7 +1453,8 @@ function leagueContext(contestId) {
     return {
       contest: { id: c.id, title: c.title, start_at: c.start_at, end_at: c.end_at, status: c.status },
       round: row.round,
-      results: computeRaceResults(c),
+      // Another round that is private scores nothing here either (see standings).
+      results: canView(c, user, null) ? computeRaceResults(c) : [],
     };
   });
   const { individual, teams } = computeLeagueStandings(races, settings);
@@ -1504,7 +1505,7 @@ router.get('/contests/:id/race-results', async (req, res) => {
       // Season standings PDFs (team / per-category individual) require the race
       // to belong to a league — that's where cumulative + rounds come from.
       if (doc === 'team' || doc === 'individual') {
-        const lc = leagueContext(contest.id);
+        const lc = leagueContext(contest.id, req.user);
         if (!lc) return res.status(400).json({ error: 'race not in a league' });
         let buf, name;
         if (doc === 'team') {

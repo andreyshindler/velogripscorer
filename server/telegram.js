@@ -259,12 +259,17 @@ const COMMAND_LABELS = {
   '❓ Help': '/help',
   '🏁 Races': '/races', '📋 List': '/list', '➕ Add': '/add', '✏️ Edit': '/edit', '🔁 Laps': '/laps',
   '👥 Marshals': '/operators', '📄 CSV': '/csv', '📑 PDF': '/pdf', '🏆 League': '/league',
-  '🔗 Link': '/link', '📈 Stats': '/stats',
+  '🔗 Link': '/link', '📈 Stats': '/stats', '🔒 Private': '/private',
 };
 // One button per action. Grouping them behind 🏁 Race / 👤 Start list /
 // ⚙️ Setup / 📊 Results tidied the keyboard but put the things reached most
 // often at a race — the roster, the CSV, the PDF — two taps deep, which is
 // slower exactly when there is least time to spare.
+/** "🔒 " before a private race's name in the bot's race lists. */
+function privMark(r) {
+  return r && r.visibility === 'private' ? '🔒 ' : '';
+}
+
 function mainKeyboard() {
   return {
     keyboard: [
@@ -272,7 +277,7 @@ function mainKeyboard() {
       [{ text: '➕ Add' }, { text: '✏️ Edit' }],
       [{ text: '📄 CSV' }, { text: '📑 PDF' }],
       [{ text: '🏆 League' }, { text: '🔗 Link' }],
-      [{ text: '📈 Stats' }, { text: '❓ Help' }],
+      [{ text: '🔒 Private' }, { text: '📈 Stats' }, { text: '❓ Help' }],
     ],
     resize_keyboard: true,
     is_persistent: true,
@@ -425,6 +430,7 @@ const HELP = [
   '/pdf — download the results PDF',
   '/league — season league standings + CSV/PDF',
   '/link — the race\'s public link, to forward to spectators (sent by itself when the race goes live)',
+  '/private — 🔒 hide the race (page, results, league points) until the results are checked, and back to public',
   '/stats — site traffic: visitors, views, who is watching now (a weekly summary comes by itself on Sunday 09:00, and each race\'s audience after it ends)',
   '/emails — manage the email recipients (add / remove)',
   '/whoami — show your Telegram id',
@@ -525,10 +531,10 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
   async function cmdRaces(chatId, query) {
     const q = String(query || '').trim().toLowerCase();
     if (q) { // "/races <text>" still searches every race by name
-      const rows = db.prepare("SELECT id, title, status FROM contests WHERE kind = 'race' ORDER BY datetime(start_at) DESC LIMIT 60").all()
+      const rows = db.prepare("SELECT id, title, status, visibility FROM contests WHERE kind = 'race' ORDER BY datetime(start_at) DESC LIMIT 60").all()
         .filter((r) => String(r.title).toLowerCase().includes(q));
       if (!rows.length) { await send.message(chatId, 'No races match.'); return; }
-      const buttons = rows.slice(0, 20).map((r) => [btn(`${r.title} (${r.status})`.slice(0, 60), `use:${r.id}`)]);
+      const buttons = rows.slice(0, 20).map((r) => [btn(`${privMark(r)}${r.title} (${r.status})`.slice(0, 60), `use:${r.id}`)]);
       await send.message(chatId, 'Pick a race:', { reply_markup: kb(buttons) });
       return;
     }
@@ -581,17 +587,17 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
     let rows;
     if (leagueId === 'none') {
       rows = db.prepare(
-        `SELECT id, title, status FROM contests
+        `SELECT id, title, status, visibility FROM contests
           WHERE kind = 'race' AND id NOT IN (SELECT contest_id FROM league_races)
-          ORDER BY datetime(start_at) DESC LIMIT 40`).all().map((r) => ({ ...r, label: `${r.title} (${r.status})` }));
+          ORDER BY datetime(start_at) DESC LIMIT 40`).all().map((r) => ({ ...r, label: `${privMark(r)}${r.title} (${r.status})` }));
     } else if (leagueId && leagueId !== 'all') {
       rows = db.prepare(
-        `SELECT c.id, c.title, c.status, lr.round FROM league_races lr JOIN contests c ON c.id = lr.contest_id
+        `SELECT c.id, c.title, c.status, c.visibility, lr.round FROM league_races lr JOIN contests c ON c.id = lr.contest_id
           WHERE lr.league_id = ? ORDER BY lr.round, datetime(c.start_at)`).all(leagueId)
-        .map((r) => ({ ...r, label: `R${r.round} · ${r.title} (${r.status})` }));
+        .map((r) => ({ ...r, label: `${privMark(r)}R${r.round} · ${r.title} (${r.status})` }));
     } else {
-      rows = db.prepare("SELECT id, title, status FROM contests WHERE kind = 'race' ORDER BY datetime(start_at) DESC LIMIT 60").all()
-        .map((r) => ({ ...r, label: `${r.title} (${r.status})` }));
+      rows = db.prepare("SELECT id, title, status, visibility FROM contests WHERE kind = 'race' ORDER BY datetime(start_at) DESC LIMIT 60").all()
+        .map((r) => ({ ...r, label: `${privMark(r)}${r.title} (${r.status})` }));
     }
     if (!rows.length) { await send.message(chatId, 'No races here yet.'); return; }
     const buttons = rows.slice(0, RACE_PAGE).map((r) => [btn(r.label.slice(0, 60), `use:${r.id}`)]);
@@ -608,7 +614,46 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
     if (!c || !isOrganizer(c, actingUser())) { await send.message(chatId, 'Race not found.'); return; }
     setActive(chatId, c.id);
     const racers = await listRacers(c.id);
-    await send.message(chatId, `✅ Managing <b>${esc(c.title)}</b> — ${racers.length} racer(s).\nUse the buttons below, or /edit &lt;bib&gt; · /del &lt;bib&gt;.`, { reply_markup: mainKeyboard() });
+    const priv = c.visibility === 'private' ? '\n🔒 <b>Private</b> — hidden from the public. /private to publish it.' : '';
+    await send.message(chatId, `✅ Managing <b>${esc(c.title)}</b> — ${racers.length} racer(s).${priv}\nUse the buttons below, or /edit &lt;bib&gt; · /del &lt;bib&gt;.`, { reply_markup: mainKeyboard() });
+  }
+
+  // ---- private race: hidden until the results are checked ----
+  // Private hides the race page, its results, the live view and its points in
+  // the league table from everyone but its organizers; timing carries on as
+  // normal. One button flips it, so it is a habit at the finish: private while
+  // the times are checked, public once they are right.
+  function privacyMessage(c) {
+    const isPriv = c.visibility === 'private';
+    const text = isPriv
+      ? `🔒 <b>${esc(c.title)}</b> is <b>private</b>.\nOnly you see it: the race page, results, live view and its league points are hidden. Timing works as usual.\n\nMake it public once the results are checked.`
+      : `🌐 <b>${esc(c.title)}</b> is <b>public</b>.\nAnyone with the link sees the results.\n\nMake it private to hide it until the results are checked.`;
+    const button = isPriv ? btn('🌐 Make public', `vis:${c.id}:public`) : btn('🔒 Make private', `vis:${c.id}:private`);
+    return { text, extra: { reply_markup: kb([[button]]) } };
+  }
+
+  async function cmdPrivacy(chatId) {
+    const c = await needRace(chatId);
+    if (!c) return;
+    const row = getContest(c.id) || c;
+    const { text, extra } = privacyMessage(row);
+    return send.message(chatId, text, extra);
+  }
+
+  async function setPrivacy(chatId, id, value) {
+    const c = getContest(id);
+    if (!c || !isOrganizer(c, actingUser())) { await send.message(chatId, 'Race not found.'); return; }
+    if (value !== 'public' && value !== 'private') return;
+    const res = await A('PATCH', `/contests/${c.id}`, { visibility: value });
+    if (!res || res.status >= 400) {
+      await send.message(chatId, `⚠️ Could not change it${res && res.json && res.json.error ? `: ${esc(res.json.error)}` : '.'}`);
+      return;
+    }
+    const row = getContest(c.id);
+    const { text, extra } = privacyMessage(row);
+    await send.message(chatId, (value === 'public' ? '✅ Published.\n\n' : '✅ Hidden.\n\n') + text, extra);
+    // Published: the spectators' link, ready to forward.
+    if (value === 'public') await send.message(chatId, liveLinkMessage(row, { live: false }));
   }
 
   // Remembers each chat's active /list filter so page buttons keep it.
@@ -1979,6 +2024,7 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
       case '/pdf': return cmdPdf(chatId);
       case '/league': return cmdLeague(chatId);
       case '/link': return cmdLink(chatId);
+      case '/private': return cmdPrivacy(chatId);
       case '/stats': return cmdStats(chatId, 'today');
       case '/emails': return emailList(chatId);
       default:
@@ -1993,6 +2039,7 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
     if (tag === 'rappr') return approveRunner(chatId, a, b, cq.from);
     if (tag === 'rrej') return rejectRunner(chatId, a, cq.from);
     if (tag === 'use') return useRace(chatId, a);
+    if (tag === 'vis') return setPrivacy(chatId, a, b);
     if (tag === 'go') return runMenuAction(chatId, a);
     if (tag === 'lp') return cmdList(chatId, listQuery.get(chatId) || '', Number(a) || 0, cq.message && cq.message.message_id);
     if (tag === 'opadd') return addOperator(chatId, a);
@@ -2195,7 +2242,7 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
     const blocks = [];
     for (const r of finished) {
       const contest = getContest(r.contest_id);
-      if (!contest) continue;
+      if (!contest || contest.visibility === 'private') continue; // results still being checked
       const mine = computeRaceResults(contest).find((x) => String(x.bib).trim() === bib);
       if (!mine) continue; // the runner wasn't in this race's start list
       const head = `<b>R${r.round} · ${esc(contest.title)}</b> <i>(${esc(fmtDate(contest.start_at))})</i>`;
@@ -2227,7 +2274,7 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
     let contest = null, mine = null;
     for (const r of finished) {
       const c = getContest(r.contest_id);
-      if (!c) continue;
+      if (!c || c.visibility === 'private') continue; // results still being checked
       const row = computeRaceResults(c).find((x) => String(x.bib).trim() === bib);
       if (row) { contest = c; mine = row; break; }
     }
@@ -2526,6 +2573,7 @@ const OPERATOR_COMMANDS = [
   { command: 'pdf', description: 'Download the results PDF' },
   { command: 'league', description: 'Season league standings' },
   { command: 'link', description: 'Public link of the race, for spectators' },
+  { command: 'private', description: 'Hide the race until results are checked (on/off)' },
   { command: 'stats', description: 'Site traffic: visitors, views, who is watching' },
   { command: 'whoami', description: 'Show your Telegram id' },
   { command: 'help', description: 'Show help' },

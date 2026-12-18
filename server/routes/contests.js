@@ -763,6 +763,17 @@ router.patch('/contests/:id', requireAuth, (req, res) => {
   if (contest.kind === 'race' && isXcoSport(fields.sport) && !isXcoSport(contest.sport)) {
     db.prepare('UPDATE contests SET record_laps = 1, leader_ends_race = 1 WHERE id = ?').run(contest.id);
   }
+  // Private hides the race — page, results, live stream, its points in a league
+  // table — from everyone but its organizers until it is made public again:
+  // "nobody sees it until the results are checked". Timing is untouched (the
+  // app and readers use tokens), so it can run the whole race private.
+  if (b.visibility === 'public' || b.visibility === 'private') {
+    db.prepare('UPDATE contests SET visibility = ?, invite_code = COALESCE(invite_code, ?) WHERE id = ?')
+      .run(b.visibility, crypto.randomBytes(6).toString('hex'), contest.id);
+    if (b.visibility !== contest.visibility) {
+      auditLog(req.user.id, 'contest.visibility', 'contest', contest.id, b.visibility);
+    }
+  }
   auditLog(req.user.id, 'contest.update', 'contest', contest.id);
   res.json(serializeContest(getContest(contest.id), req.user));
 });

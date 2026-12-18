@@ -127,7 +127,7 @@ test('flat keyboard: /start offers one button per action; group labels still wor
   // CSV and PDF are on the keyboard itself: at a race they are wanted in one
   // tap, not two behind a group.
   assert.deepEqual(labels,
-    ['🏁 Races', '📋 List', '➕ Add', '✏️ Edit', '📄 CSV', '📑 PDF', '🏆 League', '🔗 Link', '📈 Stats', '❓ Help']);
+    ['🏁 Races', '📋 List', '➕ Add', '✏️ Edit', '📄 CSV', '📑 PDF', '🏆 League', '🔗 Link', '🔒 Private', '📈 Stats', '❓ Help']);
   assert.ok(!labels.some((l) => CATEGORY_LABELS.includes(l)), 'no group buttons on the keyboard');
 
   // A phone still showing the grouped keyboard keeps working: the group labels
@@ -1552,4 +1552,40 @@ test('editing a distance offers the race\'s distances, and "10k" typed is the ex
   // a genuinely new one is still allowed
   await text(ALLOWED, '/edit 902 dist=21K');
   assert.equal(await dist('902'), '21K');
+});
+
+test('🔒 Private hides the race until it is published again, from the bot', async () => {
+  const org = { Authorization: `Bearer ${organizer.token}` };
+  const id = (await request(app).post('/api/contests').set(org)
+    .send({ kind: 'race', title: 'Hush race', start_at: past, end_at: future })).body.id;
+  await text(ALLOWED, `/use ${id}`);
+  const vis = async () => (await request(app).get(`/api/contests/${id}`).set(org)).body.visibility;
+
+  send.reset();
+  await text(ALLOWED, '🔒 Private');
+  let m = send.last('message');
+  assert.match(m.text, /is <b>public<\/b>/);
+  const hide = m.extra.reply_markup.inline_keyboard.flat().find((b) => b.callback_data === `vis:${id}:private`);
+  assert.ok(hide, 'offers to make it private');
+
+  await tap(ALLOWED, hide.callback_data);
+  assert.equal(await vis(), 'private');
+  assert.equal((await request(app).get(`/api/contests/${id}/race-results`)).status, 403, 'the public is shut out');
+  m = send.last('message');
+  assert.match(m.text, /is <b>private<\/b>/);
+  assert.ok(m.extra.reply_markup.inline_keyboard.flat().some((b) => b.callback_data === `vis:${id}:public`));
+
+  // marked in the race lists and when picked
+  send.reset();
+  await text(ALLOWED, '/races Hush');
+  assert.ok(send.last('message').extra.reply_markup.inline_keyboard.flat().some((b) => b.text.startsWith('🔒 Hush race')));
+  await text(ALLOWED, `/use ${id}`);
+  assert.match(send.last('message').text, /🔒 <b>Private<\/b>/);
+
+  send.reset();
+  await tap(ALLOWED, `vis:${id}:public`);
+  assert.equal(await vis(), 'public');
+  assert.equal((await request(app).get(`/api/contests/${id}/race-results`)).status, 200);
+  assert.ok(send.calls.some((c) => c.type === 'message' && /Published/.test(c.text)));
+  assert.ok(send.calls.some((c) => c.type === 'message' && /קישור לצופים/.test(c.text)), 'the link follows, ready to forward');
 });
