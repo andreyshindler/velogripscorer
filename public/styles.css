@@ -579,3 +579,12 @@ html[dir="rtl"] #toast { transform: translateX(50%); }
 /* Finished short of the full distance under the leader rule: "2/3" / "-1". */
 .pill.laps-down { background: #fff1dc; color: #9a5a00; border: 1px solid #f0c47a; font-weight: 700; font-size: var(--fs-xs); padding: 1px 7px; }
 :root[data-theme="dark"] .pill.laps-down { background: #3b2a10; color: #ffb547; border-color: #6b4a14; }
+
+/* A private race: hidden until its results are checked. */
+.private-pill { background: rgba(124, 58, 237, 0.10); color: #6d28d9; border: 1px solid rgba(124, 58, 237, 0.40); white-space: nowrap; }
+:root[data-theme="dark"] .private-pill { background: rgba(167, 139, 250, 0.16); color: #c4b5fd; border-color: rgba(167, 139, 250, 0.45); }
+.private-banner {
+  margin: 0 auto 14px; max-width: 640px; padding: 10px 14px; border-radius: 10px; text-align: center;
+  background: rgba(124, 58, 237, 0.07); border: 1px dashed rgba(124, 58, 237, 0.5); font-size: 0.9rem;
+}
+:root[data-theme="dark"] .private-banner { background: rgba(167, 139, 250, 0.12); border-color: rgba(167, 139, 250, 0.6); }

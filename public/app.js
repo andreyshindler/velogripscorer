@@ -1507,8 +1507,17 @@ async function openResultEditor(c, row, refetch) {
 async function viewPublicResults(id, tab) {
   closeSse();
   tab = (tab || 'winners').split('?')[0]; // the tab segment may carry a ?filter query
-  const c = await api(`/contests/${id}`).catch(() => null);
-  if (!c) { main.innerHTML = `<div class="card">${t('no_results_yet')}</div>`; return; }
+  let hiddenPrivate = false;
+  const c = await api(`/contests/${id}`).catch((err) => {
+    hiddenPrivate = /private/i.test(String((err && err.message) || ''));
+    return null;
+  });
+  if (!c) {
+    // A private race (results being checked) says so, rather than "no results
+    // yet" on a race that plainly ran.
+    main.innerHTML = `<div class="card" style="text-align:center">${t(hiddenPrivate ? 'private_page' : 'no_results_yet')}</div>`;
+    return;
+  }
   const data = await api(`/contests/${id}/race-results`);
 
   const hasLaps = data.results.some((r) => (r.laps || 0) > 1);
@@ -1517,6 +1526,7 @@ async function viewPublicResults(id, tab) {
   if (hasLaps) tabs.push(['laps', 'lap_times']);
   main.innerHTML = `
     <div class="pubresults">
+      ${c.visibility === 'private' ? `<div class="private-banner">${t('private_banner')}<br><span class="muted">${t('private_banner_how')}</span></div>` : ''}
       <h1 style="text-align:center;margin-bottom:2px">${esc(c.title)}</h1>
       <p style="text-align:center;margin:0 0 ${c.started && c.status !== 'finished' && !c.timing_ended_at ? '8px' : '12px'};color:var(--muted)">${esc(fmtDate(c.start_at))} — ${c.status === 'finished' ? t('final_results_label') : t('results_word')}</p>
       ${c.started && c.status !== 'finished' && !c.timing_ended_at
@@ -3171,16 +3181,16 @@ function leagueRacesTable(races) {
       // A finished round's team points: who made up each team's score. A small
       // one-line button — the column head says what it is — so on a phone it
       // does not stretch every row of the table.
-      const pdf = r.status === 'finished'
+      const pdf = r.status === 'finished' && !r.hidden
         ? `<button class="lg-tp-btn lg-tp" data-id="${r.contest_id}" title="${t('team_points_pdf_hint')}" aria-label="${t('team_points_pdf')}">⬇ PDF</button>`
         : '';
       const d = new Date(r.start_at);
       const shortDate = Number.isNaN(d.getTime()) ? '' : `${d.getDate()}.${d.getMonth() + 1}.${String(d.getFullYear()).slice(2)}`;
       return `<tr>
       <td><strong>R${r.round}</strong></td>
-      <td><a href="#/results/${r.contest_id}">${esc(r.title)}</a></td>
+      <td>${r.hidden ? `<span class="muted">${esc(r.title)}</span>` : `<a href="#/results/${r.contest_id}">${esc(r.title)}</a>`}${r.private && !r.hidden ? ` <span class="pill private-pill">${t('private_badge')}</span>` : ''}</td>
       <td><span class="wide-only">${fmtDate(r.start_at)}</span><span class="narrow-only" style="white-space:nowrap">${shortDate}</span></td>
-      <td><span class="pill ${s.cls}">${s.short ? `<span class="wide-only">${s.label}</span><span class="narrow-only">${s.short}</span>` : s.label}</span></td>
+      <td>${r.hidden ? `<span class="pill private-pill">${t('private_review')}</span>` : `<span class="pill ${s.cls}">${s.short ? `<span class="wide-only">${s.label}</span><span class="narrow-only">${s.short}</span>` : s.label}</span>`}</td>
       <td>${pdf}</td></tr>`;
     }).join('')}</tbody></table></div>`;
 }

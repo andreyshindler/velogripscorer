@@ -126,16 +126,18 @@ router.get('/leagues/:id/standings', async (req, res) => {
   const attached = leagueRaces(league.id);
   const races = attached.map((row) => {
     const contest = db.prepare('SELECT * FROM contests WHERE id = ?').get(row.contest_id);
+    const visible = canView(contest, req.user, null);
     return {
       contest: {
         id: contest.id, title: contest.title, start_at: contest.start_at, end_at: contest.end_at,
         status: contest.status, sport: contest.sport, location: contest.location,
         results_at: contest.results_at, finished_at: contest.finished_at,
+        private: contest.visibility === 'private', hidden: !visible,
       },
       round: row.round,
       // A private race (results still being checked) scores nothing for anyone
       // who can't open it — its points would give away what the race hides.
-      results: canView(contest, req.user, null) ? computeRaceResults(contest) : [],
+      results: visible ? computeRaceResults(contest) : [],
     };
   });
 
@@ -143,6 +145,9 @@ router.get('/leagues/:id/standings', async (req, res) => {
   const raceList = races.map((r) => ({
     contest_id: r.contest.id, round: r.round, title: r.contest.title,
     start_at: r.contest.start_at, end_at: r.contest.end_at, status: r.contest.status,
+    // private: the race is hidden until its results are checked. hidden: and
+    // this viewer is one of those it is hidden from (no link, no PDF).
+    private: r.contest.private, hidden: r.contest.hidden,
   }));
 
   // Summary panel: sport/location shown only when every race agrees.

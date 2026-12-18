@@ -70,8 +70,16 @@ test('made private, only the organizer sees the race and its league points', asy
     assert.ok(!listed.includes(race.id), `${who}: not listed`);
     assert.ok(!(await leagueNames(s)).includes('Fast Runner'), `${who}: no league points from it`);
   }
-  // the league itself stays visible — only this race's points are held back
-  assert.equal((await get(`/api/leagues/${league.id}/standings`, null)).status, 200);
+  // the league itself stays visible — only this race's points are held back,
+  // and its row says so (no link, no PDF for those it is hidden from)
+  const pub = await get(`/api/leagues/${league.id}/standings`, null);
+  assert.equal(pub.status, 200);
+  const row = pub.body.races.find((r) => r.contest_id === race.id);
+  assert.equal(row.private, true);
+  assert.equal(row.hidden, true);
+  const own = (await get(`/api/leagues/${league.id}/standings`, admin)).body.races.find((r) => r.contest_id === race.id);
+  assert.equal(own.private, true);
+  assert.equal(own.hidden, false, 'the organizer is not shut out');
 
   assert.equal((await get(`/api/contests/${race.id}/race-results`, admin)).status, 200);
   assert.ok((await leagueNames(admin)).includes('Fast Runner'), 'the organizer still sees the points');
