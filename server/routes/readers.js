@@ -1387,6 +1387,30 @@ router.post('/contests/:id/waves/:wid/start', requireAuth, (req, res) => {
   res.json({ ok: true, started_at: at });
 });
 
+// Swap the racers of two waves: everyone in wave A moves to wave B and back.
+// The waves keep their names, order and place on the tablet's "Start wave"
+// button — only who stands in them changes. That is the organizer turning the
+// start order around ("10K goes first after all") without editing each racer.
+// Refused once either gun has fired: by then reads are timed from it.
+router.post('/contests/:id/waves/swap', requireAuth, (req, res) => {
+  const contest = organizerContest(req, res);
+  if (!contest) return;
+  const get = db.prepare('SELECT * FROM waves WHERE id = ? AND contest_id = ?');
+  const a = get.get(req.body?.a, contest.id);
+  const b = get.get(req.body?.b, contest.id);
+  if (!a || !b) return res.status(404).json({ error: 'wave not found' });
+  if (a.id === b.id) return res.status(400).json({ error: 'pick two different waves' });
+  if (a.started_at || b.started_at) {
+    return res.status(409).json({ error: 'wave already started — racers can no longer be swapped' });
+  }
+  const moved = db.transaction(() => db.prepare(
+    `UPDATE tag_assignments SET wave_id = CASE wave_id WHEN ? THEN ? ELSE ? END
+      WHERE contest_id = ? AND wave_id IN (?, ?)`
+  ).run(a.id, b.id, a.id, contest.id, a.id, b.id).changes)();
+  auditLog(req.user.id, 'wave.swap', 'contest', contest.id, `${a.name} <-> ${b.name} (${moved} chips)`);
+  res.json({ ok: true, moved });
+});
+
 router.delete('/contests/:id/waves/:wid', requireAuth, (req, res) => {
   const contest = organizerContest(req, res);
   if (!contest) return;

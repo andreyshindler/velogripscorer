@@ -481,3 +481,34 @@ test('the start list exports to Excel in the Webscorer layout, and imports back 
   assert.deepEqual(k.epcs.sort(), ['000000000000000000007701', '000000000000000000007799']);
   assert.equal(back.find((t) => t.bib === '101').email, 'a@example.test');
 });
+
+test('swapping two waves moves their racers both ways; names and order stay; refused after a gun', async () => {
+  const admin = (await request(app).post('/api/auth/login')
+    .send({ email: process.env.ADMIN_EMAIL, password: process.env.ADMIN_PASSWORD })).body;
+  const H = auth(admin);
+  const race = (await request(app).post('/api/contests').set(H)
+    .send({ kind: 'race', title: 'Wave swap', sport: 'Running', start_at: past, end_at: future })).body;
+  await request(app).post(`/api/contests/${race.id}/tags/bulk`).set(H).send({ racers: [
+    { bib: '1', participant: 'Five A', distance: '5K', wave: 'wave1', epc: 'A001' },
+    { bib: '2', participant: 'Five B', distance: '5K', wave: 'wave1', epc: 'A002' },
+    { bib: '3', participant: 'Ten A', distance: '10K', wave: 'wave2', epc: 'B001' },
+  ] });
+  const waves = async () => (await request(app).get(`/api/contests/${race.id}/waves`).set(H)).body.waves;
+  const [w1, w2] = await waves();
+  assert.deepEqual([w1.name, w2.name], ['wave1', 'wave2']);
+
+  const r = await request(app).post(`/api/contests/${race.id}/waves/swap`).set(H).send({ a: w1.id, b: w2.id });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.moved, 3);
+  const after = await waves();
+  assert.deepEqual(after.map((w) => [w.name, w.racer_count]), [['wave1', 1], ['wave2', 2]]);
+  const tags = (await request(app).get(`/api/contests/${race.id}/tags`).set(H)).body;
+  const list = Array.isArray(tags) ? tags : tags.tags || tags.racers;
+  const waveOf = (bib) => list.find((x) => x.bib === bib).wave_name;
+  assert.equal(waveOf('3'), 'wave1');
+  assert.equal(waveOf('1'), 'wave2');
+
+  assert.equal((await request(app).post(`/api/contests/${race.id}/waves/swap`).set(H).send({ a: w1.id, b: w1.id })).status, 400);
+  await request(app).post(`/api/contests/${race.id}/waves/${w1.id}/start`).set(H).send({});
+  assert.equal((await request(app).post(`/api/contests/${race.id}/waves/swap`).set(H).send({ a: w1.id, b: w2.id })).status, 409);
+});

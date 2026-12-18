@@ -2418,6 +2418,14 @@ async function renderManage(box, c) {
         <input name="name" placeholder="${t('wave')}" required style="max-width:220px">
         <button class="btn small secondary">+ ${t('add_wave')}</button>
       </form>
+      ${waves.length >= 2 ? `
+      <form id="wave-swap" style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center" title="${t('swap_waves_hint')}">
+        <select name="a" style="max-width:160px">${waves.map((w, i) => `<option value="${w.id}" ${i === 0 ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</select>
+        <span>⇄</span>
+        <select name="b" style="max-width:160px">${waves.map((w, i) => `<option value="${w.id}" ${i === 1 ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</select>
+        <button class="btn small secondary">${t('swap_waves')}</button>
+        <span class="muted" style="font-size:0.78rem;flex-basis:100%">${t('swap_waves_hint')}</span>
+      </form>` : ''}
     </div>
 
     <div class="card mt" style="border-color:var(--danger)">
@@ -2709,6 +2717,17 @@ async function renderManage(box, c) {
     e.preventDefault();
     try {
       await api(`/contests/${c.id}/waves`, { method: 'POST', body: { name: e.target.name.value } });
+      viewContest(c.id, 'manage');
+    } catch (err) { toast(err.message, true); }
+  };
+  if ($('#wave-swap')) $('#wave-swap').onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    const name = (sel) => sel.options[sel.selectedIndex].text;
+    if (!confirm(t('swap_waves_confirm', { a: name(f.a), b: name(f.b) }))) return;
+    try {
+      await api(`/contests/${c.id}/waves/swap`, { method: 'POST', body: { a: Number(f.a.value), b: Number(f.b.value) } });
+      toast(t('swap_waves_done'));
       viewContest(c.id, 'manage');
     } catch (err) { toast(err.message, true); }
   };
