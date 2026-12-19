@@ -1859,9 +1859,13 @@ function resultsCsv(results) {
   const pct = (x) => `${Math.round(x * 100) / 100}%`;
 
   const lines = [];
-  const section = (title, rowsIn) => {
+  // Non-finishers of this race (DNF/DSQ/DNS, or still out) close each section
+  // they belong to, the status in the Time column; league riders who were never
+  // on this start list are left out of the sheet.
+  const out = results.filter((r) => r.status !== 'finished' && !r.league_no_show);
+  const section = (title, rowsIn, outIn = []) => {
     const rows = rowsIn.slice().sort(byTime);
-    if (!rows.length) return;
+    if (!rows.length && !outIn.length) return;
     const maxLaps = rows.reduce((mx, r) => Math.max(mx, r.lap_ms ? r.lap_ms.length : 0), 0);
     const lapCols = Array.from({ length: maxLaps }, (_, i) => `Lap ${i + 1}`);
     const header = ['Place', 'Bib', 'Name', 'First name', 'Last name', 'Team name', 'Distance',
@@ -1870,6 +1874,13 @@ function resultsCsv(results) {
     lines.push(['', '', title].map(cell).join(','));
     lines.push(header.map(cell).join(','));
 
+    const outLines = () => outIn.forEach((r) => {
+      const parts = String(r.participant || '').trim().split(/\s+/);
+      lines.push(['', r.bib, r.participant, parts[0] || '', parts.slice(1).join(' '), r.team || '', r.distance || '',
+        r.category || '', genderLabelG(r.gender), (r.epcs && r.epcs[0]) || r.epc || '', (r.epcs && r.epcs[1]) || '',
+        r.status, '', '', ...lapCols.map(() => ''), '', '', '', '', ''].map(cell).join(','));
+    });
+    if (!rows.length) { outLines(); return; }
     const leaderMs = rows[0].elapsed_ms;
     const times = rows.map((r) => r.elapsed_ms);
     const avg = times.reduce((a, b) => a + b, 0) / times.length;
@@ -1894,25 +1905,28 @@ function resultsCsv(results) {
         ...laps, diff, pct(leaderMs / r.elapsed_ms * 100), back,
         pct(avg / r.elapsed_ms * 100), pct(med / r.elapsed_ms * 100)].map(cell).join(','));
     });
+    outLines();
   };
 
-  const distances = [...new Set(finished.map((r) => r.distance))];
+  const distances = [...new Set([...finished, ...out].map((r) => r.distance))];
   for (const d of distances) {
     const inD = finished.filter((r) => r.distance === d);
+    const outD = out.filter((r) => r.distance === d);
     const label = d || 'Overall';
-    section(`${label} - Overall`, inD);
-    section(`${label} - Female`, inD.filter((r) => isFemaleG(r.gender)));
-    section(`${label} - Male`, inD.filter((r) => isMaleG(r.gender)));
+    section(`${label} - Overall`, inD, outD);
+    section(`${label} - Female`, inD.filter((r) => isFemaleG(r.gender)), outD.filter((r) => isFemaleG(r.gender)));
+    section(`${label} - Male`, inD.filter((r) => isMaleG(r.gender)), outD.filter((r) => isMaleG(r.gender)));
   }
   for (const d of distances) {
     const inD = finished.filter((r) => r.distance === d);
+    const outD = out.filter((r) => r.distance === d);
     const label = d || 'Overall';
-    const combos = [...new Set(inD.filter((r) => r.category).map((r) => `${r.category}|${(r.gender || '').toLowerCase()}`))];
+    const combos = [...new Set([...inD, ...outD].filter((r) => r.category).map((r) => `${r.category}|${(r.gender || '').toLowerCase()}`))];
     for (const combo of combos) {
       const [cat, g] = combo.split('|');
       const gl = genderLabelG(g);
-      section(`${label} - ${cat}${gl ? ` - ${gl}` : ''}`,
-        inD.filter((r) => r.category === cat && (r.gender || '').toLowerCase() === g));
+      const mine = (r) => r.category === cat && (r.gender || '').toLowerCase() === g;
+      section(`${label} - ${cat}${gl ? ` - ${gl}` : ''}`, inD.filter(mine), outD.filter(mine));
     }
   }
   return lines.join('\n') + '\n';

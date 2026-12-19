@@ -19,11 +19,15 @@ const { formatElapsed, isFemaleG, isMaleG, genderLabelG, isTimeOnlySport } = req
 const { compareCategories } = require('./league-scoring');
 
 // Hebrew column headers + labels, matching the web UI (public/i18n.js `he`).
+// What stands in the time column for a racer who did not finish. The codes
+// stay as the sport writes them; only "still out" gets words.
+const STATUS_HE = { DNF: 'DNF', DNS: 'DNS', DSQ: 'DSQ', on_course: 'על המסלול', not_started: 'לא זינק' };
+
 const H = {
   place: 'מקום', bib: 'מס׳', name: 'שם', team: 'קבוצה', category: 'קטגוריה',
   gender: 'מין', time: 'זמן', behind: 'פער', status: 'סטטוס', distance: 'מרחק',
   total: 'סה״כ', overall: 'כללי', female: 'נשים', male: 'גברים',
-  finishers: 'מסיימים', dnf: 'לא סיימו', races: 'מרוצים', counted: 'נספרים',
+  finishers: 'מסיימים', dnf: 'לא סיימו', league_absent: 'רוכבי הליגה שלא השתתפו', races: 'מרוצים', counted: 'נספרים',
   teamStandings: 'ניקוד קבוצתי', individualStandings: 'ניקוד אישי',
   // הקפה / הקפות, as the web UI says it (public/i18n.js he.lap / he.laps).
   // This used to read 'סיבובים', which nothing rendered and the website never
@@ -247,43 +251,58 @@ async function raceResultsPdf(contest, results) {
   const x0 = ctx.size.W - MARGIN - totalW; // right-anchor the RTL table block
 
   drawTitle(ctx, contest.title || 'Race results', 15, x0, totalW);
-  drawSub(ctx, `${results.filter((r) => r.status === 'finished').length} ${H.finishers}`, x0, totalW);
+  const notFinished = results.filter((r) => ['DNF', 'DSQ'].includes(r.status) && !r.league_no_show).length;
+  drawSub(ctx, `${results.filter((r) => r.status === 'finished').length} ${H.finishers}${notFinished ? ` · ${notFinished} ${H.dnf}` : ''}`, x0, totalW);
 
   const finished = results.filter((r) => r.status === 'finished');
+  // A racer of this race who did not finish (DNF/DSQ/DNS, or still out) is
+  // listed at the foot of every table they belong to, the status where the time
+  // goes — as a results sheet reads — not on a last page nobody turns to.
+  // League riders who were never on this start list keep the closing list.
+  const out = results.filter((r) => r.status !== 'finished' && !r.league_no_show);
+  const OUT_ORDER = { DNF: 0, DSQ: 1, on_course: 2, not_started: 3, DNS: 4 };
+  const outRow = (r) => ({
+    place: '', bib: r.bib, name: r.participant, team: r.team, category: r.category, gender: r.gender,
+    time: STATUS_HE[r.status] || r.status, behind: '', laps: '',
+  });
 
-  const section = (title, rowsIn) => {
-    if (!rowsIn.length) return;
-    const view = raceSectionRows(rowsIn, timeOnly);
+  const section = (title, rowsIn, outIn = []) => {
+    if (!rowsIn.length && !outIn.length) return;
+    const view = [...raceSectionRows(rowsIn, timeOnly),
+      ...outIn.slice().sort((a, b) => (OUT_ORDER[a.status] ?? 9) - (OUT_ORDER[b.status] ?? 9)
+        || String(a.bib).localeCompare(String(b.bib), undefined, { numeric: true })).map(outRow)];
     ctx.y -= 4;
     drawTitle(ctx, title, 11, x0, totalW);
     drawTable(ctx, cols, view, x0);
   };
 
-  const distances = [...new Set(finished.map((r) => r.distance))]
+  const distances = [...new Set([...finished, ...out].map((r) => r.distance))]
     .sort((a, b) => String(a || '').localeCompare(String(b || ''), undefined, { numeric: true }));
   for (const d of distances) {
     const inD = finished.filter((r) => r.distance === d);
+    const outD = out.filter((r) => r.distance === d);
     const label = d || H.overall;
-    section(rtlTitle([label, H.overall]), inD);
-    section(rtlTitle([label, H.female]), inD.filter((r) => isFemaleG(r.gender)));
-    section(rtlTitle([label, H.male]), inD.filter((r) => isMaleG(r.gender)));
+    section(rtlTitle([label, H.overall]), inD, outD);
+    section(rtlTitle([label, H.female]), inD.filter((r) => isFemaleG(r.gender)), outD.filter((r) => isFemaleG(r.gender)));
+    section(rtlTitle([label, H.male]), inD.filter((r) => isMaleG(r.gender)), outD.filter((r) => isMaleG(r.gender)));
   }
   for (const d of distances) {
     const inD = finished.filter((r) => r.distance === d);
+    const outD = out.filter((r) => r.distance === d);
     const label = d || H.overall;
-    for (const { category: cat, gender: g } of categorySections(inD)) {
+    for (const { category: cat, gender: g } of categorySections([...inD, ...outD])) {
       const gl = genderHe(genderLabelG(g), true);
+      const mine = (r) => r.category === cat && (r.gender || '').toLowerCase() === g;
       // RTL reading order: distance, then gender, then category.
-      section(rtlTitle([label, gl, cat]),
-        inD.filter((r) => r.category === cat && (r.gender || '').toLowerCase() === g));
+      section(rtlTitle([label, gl, cat]), inD.filter(mine), outD.filter(mine));
     }
   }
 
-  // Non-finishers (DNS/DNF/DSQ and still-on-course), if any.
-  const others = results.filter((r) => r.status !== 'finished');
+  // League riders never on this race's start list (DNS for the season), if any.
+  const others = results.filter((r) => r.status !== 'finished' && r.league_no_show);
   if (others.length) {
     ctx.y -= 6;
-    drawTitle(ctx, `${H.dnf} · ${others.length}`, 11, x0, totalW);
+    drawTitle(ctx, `${H.league_absent} · ${others.length}`, 11, x0, totalW);
     const cols = [
       { header: H.bib, width: 40, align: 'r', render: (r) => r.bib },
       { header: H.name, width: 150, align: 'r', render: (r) => r.participant },

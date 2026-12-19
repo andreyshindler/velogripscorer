@@ -197,3 +197,19 @@ test('per-lap durations work as well as cumulative splits', async () => {
   assert.deepEqual((await row('351')).lap_splits, ['10:01.3', '20:09.8', '30:13.5', '40:17.2']);
   await request(app).delete(`/api/contests/${race.id}/results-corrections`).set(auth(admin));
 });
+
+test('a DNF closes its own sections of the results CSV, status in the Time column', async () => {
+  await upload(writeXlsx([['Bib', 'Final result'], [102, 'DNF'], [351, '40:17.2']]), 'dnf.xlsx');
+  const csv = (await request(app).get(`/api/contests/${race.id}/race-results?format=csv`).set(auth(admin))).text;
+  const sections = csv.replace(/^\ufeff/, "").split(/\n(?=,,)/);
+  const five = sections.find((x) => x.startsWith(',,5K - Overall'));
+  assert.ok(five, '5K overall section');
+  const lines = five.trim().split('\n');
+  const dnf = lines.find((l) => l.includes(',102,'));
+  assert.ok(dnf, '102 is in the 5K section');
+  assert.match(dnf, /^,102,Five Out,.*,DNF,/);
+  assert.equal(lines[lines.length - 1], dnf, 'after the finishers');
+  const ten = sections.find((x) => x.startsWith(',,10K - Overall'));
+  assert.ok(!ten.includes(',102,'), 'not in another distance');
+  await request(app).delete(`/api/contests/${race.id}/results-corrections`).set(auth(admin));
+});
