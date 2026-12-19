@@ -111,9 +111,22 @@ async function viewVideo(id) {
               <span style="flex:1"></span>
               <select id="v-gun-wave" aria-label="${t('wave')}">${waves.map((w) => `<option value="${esc(w)}" ${w === st.clockWave ? 'selected' : ''}>${esc(w)}</option>`).join('')}</select>
               <button class="btn small video-gun" id="v-gun">🎺 ${t('video_gun_here')}</button>
+              <button class="btn small video-rider" id="v-rsync-open">🎯 ${t('video_by_rider')}</button>
               <button class="btn small video-add" id="v-add">+ ${t('video_add_time')}</button>
             </div>
             <div class="video-hint muted" id="v-hint"></div>
+            <div class="video-rsync" id="v-rsync" hidden>
+              <div><b>🎯 ${t('video_by_rider')}</b> <span class="muted">${t('video_by_rider_help')}</span></div>
+              <div class="video-rsync-row">
+                <select id="vr-x" aria-label="${t('video_racer')}"></select>
+                <button class="btn small" id="vr-add">${t('video_crosses_here')} · <span id="vr-at" dir="ltr">0:00.0</span></button>
+              </div>
+              <div id="vr-points"></div>
+              <div class="video-rsync-row">
+                <button class="btn small" id="vr-save" disabled>✓ ${t('video_rsync_save')}</button>
+                <button class="btn small secondary" id="vr-close">${t('close')}</button>
+              </div>
+            </div>
           </div>
         </div>
         <div class="video-side">
@@ -185,6 +198,7 @@ async function viewVideo(id) {
   function paint() {
     const s = position();
     $('#v-time').textContent = `${videoClock(s)} / ${videoClock(st.total)}`;
+    if (!$('#v-rsync').hidden) $('#vr-at').textContent = videoClock(s);
     $('#v-play').textContent = video.paused ? '▶' : '❚❚';
     const pct = st.total ? (s / st.total) * 100 : 0;
     $('#v-done').style.width = `${pct}%`;
@@ -209,7 +223,12 @@ async function viewVideo(id) {
     const h = $('#v-hint');
     if (!st.files.length) h.textContent = '';
     else if (!anchor()) h.innerHTML = `⚠️ ${t('video_need_gun')}`;
-    else h.innerHTML = `${t('video_synced', { wave: esc(st.sync.wave), at: videoClock(st.sync.video_s) })} · <a href="#" id="v-unsync">${t('video_unsync')}</a>`;
+    else {
+      const how = st.sync.by === 'riders'
+        ? t('video_synced_riders', { n: st.sync.n || 1, wave: esc(st.sync.wave), at: videoClock(st.sync.video_s) })
+        : t('video_synced', { wave: esc(st.sync.wave), at: videoClock(st.sync.video_s) });
+      h.innerHTML = `${how}${st.sync.video_s < 0 ? ` <span class="muted">(${t('video_gun_before')})</span>` : ''} · <a href="#" id="v-unsync">${t('video_unsync')}</a>`;
+    }
     const un = $('#v-unsync');
     if (un) un.onclick = async (e) => {
       e.preventDefault();
@@ -343,13 +362,78 @@ async function viewVideo(id) {
     if (!st.files.length) { toast(t('video_pick'), true); return; }
     const wave = $('#v-gun-wave').value;
     try {
-      const r = await api(`/contests/${id}/video-sync`, { method: 'PUT', body: { wave, video_s: position(), file: st.files[st.cur]?.name || '' } });
+      const r = await api(`/contests/${id}/video-sync`, { method: 'PUT', body: { wave, video_s: position(), file: st.files[0]?.name || '' } });
       st.sync = r.sync; st.clockWave = wave;
       toast(t('video_gun_saved', { wave }));
       hint(); paintTicks(); renderList(); paint();
     } catch (err) { toast(err.message, true); }
   };
   $('#v-add').onclick = () => openAdd('');
+
+  // ---- sync by racers seen crossing ----
+  // For a camera switched on after the gun (or a horn nobody can hear): pause
+  // as a racer whose chip WAS read crosses the mat, pick them, "crosses here".
+  // Their read time puts the gun where it must be in the video — before its
+  // start, if need be. Two or three racers are averaged, and a spread wider
+  // than a couple of seconds is pointed out (a wrong racer picked, most often).
+  st.rpoints = [];
+  const anchorWave = () => (st.sync && st.guns.has(st.sync.wave) ? st.sync.wave : [...st.guns.keys()][0]);
+  const impliedGun = (p) => p.video_s - (p.abs - st.guns.get(anchorWave())) / 1000;
+  function renderRsync() {
+    const opts = [...st.crossings].sort((a, b) => a.abs - b.abs);
+    const sel = $('#vr-x');
+    const keep = sel.value;
+    // Already roughly lined up: offer the crossing nearest the picture first.
+    let near = '';
+    const abs = absAt(position());
+    if (abs != null && opts.length) {
+      near = opts.reduce((best, x) => (Math.abs(x.abs - abs) < Math.abs(best.abs - abs) ? x : best)).key;
+    }
+    sel.innerHTML = opts.map((x) => `<option value="${esc(x.key)}">#${esc(x.bib)} ${esc(x.name || '')} · ${fmtElapsedMs(x.elapsedMs)}${x.final ? '' : ` (${t('video_lap')} ${x.lap})`}</option>`).join('');
+    sel.value = keep && opts.some((x) => x.key === keep) ? keep : (near || (opts[0] && opts[0].key) || '');
+    const pts = st.rpoints;
+    const guns = pts.map(impliedGun);
+    const spread = guns.length > 1 ? Math.max(...guns) - Math.min(...guns) : 0;
+    $('#vr-points').innerHTML = pts.map((p, i) => `<div class="video-rpoint">
+        <span>#${esc(p.bib)} ${esc(p.name || '')}</span>
+        <span class="muted">${t('video_in_video')} <span dir="ltr">${videoClock(p.video_s)}</span> → ${t('video_gun_of', { wave: esc(anchorWave()) })} <span dir="ltr">${videoClock(guns[i])}</span></span>
+        <button class="ghost" data-i="${i}" aria-label="${t('delete')}">✕</button></div>`).join('')
+      + (spread > 2 ? `<div class="video-rwarn">⚠️ ${t('video_rsync_spread', { s: spread.toFixed(1) })}</div>` : '');
+    main.querySelectorAll('#vr-points button[data-i]').forEach((b) => (b.onclick = () => { st.rpoints.splice(Number(b.dataset.i), 1); renderRsync(); }));
+    $('#vr-save').disabled = !pts.length;
+    $('#vr-save').textContent = `✓ ${t('video_rsync_save')}${pts.length ? ` (${pts.length})` : ''}`;
+  }
+  $('#v-rsync-open').onclick = () => {
+    if (!st.files.length) { toast(t('video_pick'), true); return; }
+    if (!st.crossings.length) { toast(t('video_no_reads'), true); return; }
+    $('#v-rsync').hidden = false;
+    renderRsync(); paint();
+  };
+  $('#vr-close').onclick = () => { $('#v-rsync').hidden = true; };
+  $('#vr-add').onclick = () => {
+    const x = st.crossings.find((c) => c.key === $('#vr-x').value);
+    if (!x) return;
+    video.pause();
+    st.rpoints = st.rpoints.filter((p) => p.key !== x.key);
+    st.rpoints.push({ key: x.key, bib: x.bib, name: x.name, abs: x.abs, video_s: position() });
+    renderRsync();
+  };
+  $('#vr-save').onclick = async () => {
+    if (!st.rpoints.length) return;
+    const wave = anchorWave();
+    const guns = st.rpoints.map(impliedGun);
+    const avg = guns.reduce((a, b) => a + b, 0) / guns.length;
+    try {
+      const r = await api(`/contests/${id}/video-sync`, { method: 'PUT',
+        body: { wave, video_s: avg, file: st.files[0]?.name || '', by: 'riders', n: guns.length } });
+      st.sync = r.sync; st.clockWave = wave;
+      $('#v-gun-wave').value = wave;
+      toast(t('video_rsync_saved', { n: guns.length }));
+      st.rpoints = [];
+      $('#v-rsync').hidden = true;
+      hint(); paintTicks(); renderList(); paint();
+    } catch (err) { toast(err.message, true); }
+  };
 
   st.onKey = (e) => {
     if (!videoState || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || '') || document.querySelector('.video-modal-bg')) return;
@@ -399,6 +483,7 @@ function videoCrossings(results, guns) {
     if (gun == null || !Array.isArray(r.lap_ms)) continue;
     r.lap_ms.forEach((ms, i) => out.push({
       bib: r.bib, name: r.participant, distance: r.distance || '', wave: r.wave,
+      key: `${r.bib || r.epc}:${i + 1}`,
       lap: i + 1, final: i === r.lap_ms.length - 1, rank: placeInDist.get(r) || null,
       elapsedMs: ms, abs: gun + ms,
     }));

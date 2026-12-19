@@ -101,12 +101,18 @@ test('where the gun falls in the video is kept on the race, for its organizers o
   assert.equal((await request(app).put(url).set(auth(other)).send({ wave: 'Main', video_s: 134 })).status, 403);
 
   assert.equal((await request(app).put(url).set(auth(admin)).send({ wave: 'Nope', video_s: 134 })).status, 400, 'a wave with no gun');
-  assert.equal((await request(app).put(url).set(auth(admin)).send({ wave: 'Main', video_s: -3 })).status, 400);
   assert.equal((await request(app).put(url).set(auth(admin)).send({ wave: 'Main', video_s: 'x' })).status, 400);
+  assert.equal((await request(app).put(url).set(auth(admin)).send({ wave: 'Main', video_s: 49 * 3600 })).status, 400);
+
+  // Camera switched on five minutes after the gun, lined up on racers seen
+  // crossing: the gun sits before the video's start.
+  const late = await request(app).put(url).set(auth(admin)).send({ wave: 'Main', video_s: -298.4, by: 'riders', n: 3 });
+  assert.equal(late.status, 200);
+  assert.deepEqual(late.body.sync, { wave: 'Main', video_s: -298.4, file: '', by: 'riders', n: 3 });
 
   const r = await request(app).put(url).set(auth(admin)).send({ wave: 'Main', video_s: 134.25, file: 'GX010123.MP4' });
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body.sync, { wave: 'Main', video_s: 134.25, file: 'GX010123.MP4' });
+  assert.deepEqual(r.body.sync, { wave: 'Main', video_s: 134.25, file: 'GX010123.MP4', by: 'gun' });
   assert.deepEqual((await request(app).get(url).set(auth(admin))).body.sync, r.body.sync, 'kept');
 
   await request(app).put(url).set(auth(admin)).send({ sync: null });

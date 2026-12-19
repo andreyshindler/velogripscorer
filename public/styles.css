@@ -647,3 +647,12 @@ html[dir="rtl"] #toast { transform: translateX(50%); }
 .video-calc b { font-family:ui-monospace, Menlo, Consolas, monospace; font-size:20px; color:#2e7d32; }
 :root[data-theme="dark"] .video-calc b { color:#84D444; }
 .video-acts { display:flex; gap:10px; margin-top:14px; }
+
+.video-rider { background:rgba(79,163,255,.14) !important; color:#9ccaff !important; border:1px solid rgba(79,163,255,.5) !important; direction: rtl; }
+.video-rsync { margin-top:10px; padding:10px 12px; border-radius:10px; background:#141a2a; border:1px solid rgba(79,163,255,.35); font-size:0.85rem; }
+.video-rsync-row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:8px; }
+.video-rsync-row select { width:auto; max-width:100%; flex:1; min-width:200px; }
+.video-rpoint { display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; padding:5px 0; border-top:1px solid #283149; margin-top:6px; }
+.video-rpoint button { margin-inline-start:auto; color:#e8edf7; }
+.video-rwarn { color:#ffcf85; margin-top:6px; }
+.video-rsync[hidden] { display:none; }

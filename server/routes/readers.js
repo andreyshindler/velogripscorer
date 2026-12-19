@@ -1439,14 +1439,18 @@ router.put('/contests/:id/video-sync', requireAuth, (req, res) => {
   }
   const wave = String(req.body?.wave ?? '').slice(0, 80);
   const videoS = Number(req.body?.video_s);
-  if (!Number.isFinite(videoS) || videoS < 0 || videoS > 48 * 3600) {
+  // Negative is allowed: a camera switched on after the gun still lines up —
+  // from racers seen crossing (by: 'riders') — with the gun before its start.
+  if (!Number.isFinite(videoS) || Math.abs(videoS) > 48 * 3600) {
     return res.status(400).json({ error: 'video_s must be the gun\'s position in the video, in seconds' });
   }
   const w = db.prepare('SELECT started_at FROM waves WHERE contest_id = ? AND name = ?').get(contest.id, wave);
   if (!w || !w.started_at) return res.status(400).json({ error: 'that wave has no gun time to line up with' });
-  const sync = { wave, video_s: Math.round(videoS * 1000) / 1000, file: String(req.body?.file || '').slice(0, 200) };
+  const by = req.body?.by === 'riders' ? 'riders' : 'gun';
+  const sync = { wave, video_s: Math.round(videoS * 1000) / 1000, file: String(req.body?.file || '').slice(0, 200), by };
+  if (by === 'riders') sync.n = Math.max(1, Math.min(50, Math.round(Number(req.body?.n) || 1)));
   db.prepare('UPDATE contests SET video_sync = ? WHERE id = ?').run(JSON.stringify(sync), contest.id);
-  auditLog(req.user.id, 'video.sync', 'contest', contest.id, `${wave} @ ${sync.video_s}s`);
+  auditLog(req.user.id, 'video.sync', 'contest', contest.id, `${wave} @ ${sync.video_s}s (${by}${sync.n ? ' x' + sync.n : ''})`);
   res.json({ sync });
 });
 
