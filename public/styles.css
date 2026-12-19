@@ -656,3 +656,13 @@ html[dir="rtl"] #toast { transform: translateX(50%); }
 .video-rpoint button { margin-inline-start:auto; color:#e8edf7; }
 .video-rwarn { color:#ffcf85; margin-top:6px; }
 .video-rsync[hidden] { display:none; }
+
+/* ---------- corrected results ---------- */
+.corr-head { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+.corr-btns { display:flex; gap:6px; flex-wrap:wrap; }
+.corr-btns [hidden] { display:none; }
+.corr-summary { margin-top:12px; padding:10px 14px; border-radius:10px; background: rgba(127,127,127,.08); font-size:0.88rem; }
+.corr-summary p { margin:4px 0; } .corr-summary ul { margin:2px 0 6px; padding-inline-start:20px; }
+.corr-ok { color: var(--ok); font-weight:700; }
+.corr-warn { color:#b8741a; }
+:root[data-theme="dark"] .corr-warn { color:#ffcf85; }

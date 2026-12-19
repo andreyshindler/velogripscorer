@@ -37,7 +37,7 @@ function isXcoSport(sport) {
  * min_lap_gap_secs on it). Returns the results array with rank / behind /
  * category_rank filled in for finishers.
  */
-function computeRaceResults(contest, { category } = {}) {
+function computeRaceResults(contest, { category, overrides = true } = {}) {
   const waves = new Map(db.prepare('SELECT * FROM waves WHERE contest_id = ?').all(contest.id).map((w) => [w.id, w]));
   const assignments = db
     .prepare('SELECT * FROM tag_assignments WHERE contest_id = ? ORDER BY bib, epc')
@@ -264,6 +264,12 @@ function computeRaceResults(contest, { category } = {}) {
     for (const r of results) { delete r._crossings; delete r._startMs; delete r._target; }
   }
 
+  // Corrected results (a sheet uploaded on the website) replace what the chips
+  // said for those racers — after every chip rule, before the ranking, so a
+  // corrected racer is placed exactly like a timed one. Server-only: the
+  // tablet never sees them, which is why RaceEngine has no counterpart.
+  if (overrides) applyResultOverrides(contest, results, targetFor);
+
   // A finished league round lists the whole league: a rider on another round's
   // start list but not on this one is DNS here, so every round accounts for
   // every competitor of the season.
@@ -341,6 +347,49 @@ function computeRaceResults(contest, { category } = {}) {
   });
 
   return results;
+}
+
+/**
+ * Apply the race's corrected results (result_overrides) to computed rows.
+ * A status (DNF/DNS/DSQ) replaces the row's; a time makes the racer finished
+ * on it, at the full distance (the lap target, else the laps the chips saw),
+ * keeping the chip laps that came before it as splits. Rows are marked
+ * corrected, with the chip's own time kept as chip_elapsed for comparison.
+ */
+function applyResultOverrides(contest, results, targetFor) {
+  const rows = db.prepare('SELECT bib, elapsed_ms, status FROM result_overrides WHERE contest_id = ?').all(contest.id);
+  if (!rows.length) return;
+  const byBib = new Map(rows.map((o) => [String(o.bib).trim(), o]));
+  for (const r of results) {
+    const o = byBib.get(String(r.bib || '').trim());
+    if (!o || r.league_no_show) continue;
+    r.corrected = true;
+    r.chip_elapsed = r.status === 'finished' ? r.elapsed : (r.status || '');
+    if (o.status) {
+      Object.assign(r, { status: o.status, laps: 0 });
+      for (const k of ['elapsed', 'elapsed_ms', 'lap_splits', 'lap_ms', 'first_crossing_at', 'last_crossing_at', 'laps_down', 'lap_target']) delete r[k];
+      continue;
+    }
+    const ms = Number(o.elapsed_ms);
+    if (!Number.isFinite(ms) || ms <= 0) continue;
+    const before = (r.lap_ms || []).filter((x) => x < ms - 1000);
+    const lapMs = [...before, ms];
+    const target = targetFor(r.distance || '');
+    const startMs = r.wave_started_at ? Date.parse(r.wave_started_at) + (r.wave_gun_offset_ms || 0) : null;
+    Object.assign(r, {
+      status: 'finished',
+      laps: Math.max(target || 0, lapMs.length),
+      elapsed_ms: ms,
+      elapsed: formatElapsed(ms),
+      lap_ms: lapMs,
+      lap_splits: lapMs.map(formatElapsed),
+    });
+    if (startMs != null && Number.isFinite(startMs)) {
+      r.first_crossing_at = new Date(startMs + lapMs[0]).toISOString();
+      r.last_crossing_at = new Date(startMs + ms).toISOString();
+    }
+    delete r.laps_down; delete r.lap_target;
+  }
 }
 
 /**

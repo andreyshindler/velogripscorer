@@ -1247,6 +1247,185 @@ router.post('/contests/:id/results-file', requireAuth, uploadMemory.single('file
   res.json({ racers: imp.imported, finishers, statuses, errors: errors.slice(0, 20) });
 });
 
+// ---- Corrected results: download a sheet, fix it, upload it back ----
+//
+// One row per racer, in a format that never changes: the chips' time next to
+// a "Final result" column, filled in with what the race shows now. The
+// organizer edits only that column — a time (net, from the racer's own gun) or
+// DNF/DNS/DSQ — and uploads the sheet again. The racers are matched by bib,
+// stay in their wave and distance, and the corrections are kept apart from the
+// reads (result_overrides), so "clear corrections" gives back the chip results.
+// An upload replaces the previous one: the sheet IS the list of corrections.
+const CORRECTION_HEADER = ['Bib', 'Chip ID', 'Name', 'Distance', 'Category', 'Team name', 'Gender', 'Wave',
+  'Laps', 'Chip time', 'Final result (תוצאה סופית)'];
+const FINAL_HEADERS = ['final result (תוצאה סופית)', 'final result', 'final', 'final time', 'corrected',
+  'corrected result', 'תוצאה סופית', 'תוצאה מתוקנת', 'זמן סופי', 'זמן מתוקן'];
+
+const resultCell = (r) => (r.status === 'finished' ? r.elapsed
+  : ['DNF', 'DNS', 'DSQ'].includes(r.status) ? r.status : '');
+const normBib = (v) => String(v ?? '').trim().replace(/\.0+$/, '');
+
+router.get('/contests/:id/results-correction.xlsx', requireAuth, (req, res) => {
+  const contest = organizerContest(req, res);
+  if (!contest) return;
+  const chip = new Map(computeRaceResults(contest, { overrides: false })
+    .filter((r) => !r.league_no_show).map((r) => [normBib(r.bib) || r.epc, r]));
+  const now = computeRaceResults(contest).filter((r) => !r.league_no_show);
+  const num = (v) => (/^\d{1,9}$/.test(String(v || '')) ? Number(v) : String(v || ''));
+  const out = [CORRECTION_HEADER];
+  const order = (r) => (/^\d+$/.test(normBib(r.bib)) ? Number(normBib(r.bib)) : Infinity);
+  for (const r of [...now].sort((a, b) => order(a) - order(b))) {
+    const c = chip.get(normBib(r.bib) || r.epc) || r;
+    const synthetic = r.bib ? 'AA' + String(r.bib).padStart(4, '0') : null;
+    const chipId = (r.epcs || [r.epc]).find((e) => e && e !== synthetic) || '';
+    out.push([
+      num(normBib(r.bib)), chipId ? num(chipId.replace(/^0+(?=.)/, '')) : '', r.participant || '',
+      r.distance || '', r.category || '', r.team || '', r.gender || '', r.wave || '',
+      c.status === 'finished' ? c.laps : 0, resultCell(c), resultCell(r),
+    ]);
+  }
+  const nice = `${String(contest.title || 'results').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80)} - results for correction.xlsx`;
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="results-correction-${contest.id}.xlsx"; filename*=UTF-8''${encodeURIComponent(nice)}`);
+  res.send(writeXlsx(out));
+});
+
+/** A "Final result" cell -> {status} | {ms} | {empty} | {bad}. Excel may hand a
+ *  typed time back as a fraction of a day, in either plain or e-notation. */
+function parseFinalCell(raw) {
+  const s = String(raw ?? '').trim();
+  if (!s) return { empty: true };
+  const status = parseResultStatus(s);
+  if (status) return { status };
+  if (/^\d+(\.\d+)?e-?\d+$/i.test(s)) {
+    const n = Number(s);
+    if (n > 0 && n < 1) return { ms: Math.round(n * 86_400_000) };
+  }
+  const ms = parseNetTimeMs(s);
+  return ms && ms > 0 ? { ms } : { bad: true };
+}
+
+router.get('/contests/:id/results-corrections', requireAuth, (req, res) => {
+  const contest = organizerContest(req, res);
+  if (!contest) return;
+  const n = db.prepare('SELECT COUNT(*) AS n FROM result_overrides WHERE contest_id = ?').get(contest.id).n;
+  res.json({ count: n });
+});
+
+router.delete('/contests/:id/results-corrections', requireAuth, (req, res) => {
+  const contest = organizerContest(req, res);
+  if (!contest) return;
+  const n = db.prepare('DELETE FROM result_overrides WHERE contest_id = ?').run(contest.id).changes;
+  auditLog(req.user.id, 'results.corrections_cleared', 'contest', contest.id, `${n}`);
+  sseBroadcast(contest.id, 'tag_reads', { reads: [] });
+  res.json({ cleared: n });
+});
+
+router.post('/contests/:id/results-corrections', requireAuth, uploadMemory.single('file'), (req, res) => {
+  const contest = organizerContest(req, res);
+  if (!contest) return;
+  if (!req.file || !req.file.buffer) return res.status(400).json({ error: 'file required' });
+  let sheets;
+  try {
+    const isXlsx = /\.xlsx$/i.test(req.file.originalname || '')
+      || req.file.buffer.subarray(0, 2).toString('latin1') === 'PK';
+    sheets = isXlsx ? parseXlsxSheets(req.file.buffer)
+                    : [{ name: '', rows: parseCsvBuffer(req.file.buffer) }];
+  } catch (err) {
+    return res.status(400).json({ error: `could not read file: ${err.message}` });
+  }
+
+  // Every row of every sheet that has a bib (or chip) column and a final one.
+  const lines = [];
+  for (const sheet of sheets) {
+    const rows = sheet.rows || [];
+    for (let i = 0; i < Math.min(rows.length, 10); i++) {
+      const header = (rows[i] || []).map((h) => String(h ?? '').trim().toLowerCase());
+      const finalAt = header.findIndex((h) => FINAL_HEADERS.includes(h));
+      const cols = headerColumns(rows[i]);
+      if (finalAt < 0 || !cols || (cols.bib === undefined && cols.epc === undefined)) continue;
+      for (const cells of rows.slice(i + 1)) {
+        const get = (k) => (cols[k] !== undefined ? String(cells[cols[k]] ?? '').trim() : '');
+        if (!get('bib') && !get('epc')) continue;
+        lines.push({ bib: normBib(get('bib')), epc: get('epc'), distance: get('distance'), final: cells[finalAt] });
+      }
+      break;
+    }
+  }
+  if (!lines.length) {
+    return res.status(400).json({ error: 'no corrections found: the sheet needs a Bib column and a "Final result" column' });
+  }
+
+  // The racers as they stand (chips only), by bib and by chip.
+  const chipResults = computeRaceResults(contest, { overrides: false }).filter((r) => !r.league_no_show);
+  const byBib = new Map(chipResults.filter((r) => r.bib).map((r) => [normBib(r.bib), r]));
+  const byChip = new Map();
+  for (const r of chipResults) for (const e of (r.epcs || [r.epc])) if (e) byChip.set(e.toUpperCase(), r);
+  const findRacer = (l) => (l.bib && byBib.get(l.bib))
+    || (l.epc && /^[0-9a-f]{1,24}$/i.test(l.epc) && byChip.get(l.epc.toUpperCase().padStart(24, '0'))) || null;
+
+  // A racer can appear on several rows (a passings log has one per crossing):
+  // the filled-in rows decide; among different values, the row whose distance
+  // is the racer's own wins, and the disagreement is reported.
+  const perRacer = new Map();
+  const unknown = new Set();
+  for (const l of lines) {
+    const r = findRacer(l);
+    if (!r) { unknown.add(l.bib || l.epc); continue; }
+    const key = normBib(r.bib) || r.epc;
+    if (!perRacer.has(key)) perRacer.set(key, { r, rows: [] });
+    perRacer.get(key).rows.push(l);
+  }
+  const conflicts = [], errors = [], empty = [];
+  const decided = [];
+  for (const [key, { r, rows }] of perRacer) {
+    const filled = rows.map((l) => ({ l, v: parseFinalCell(l.final) })).filter((x) => !x.v.empty);
+    if (!filled.length) { empty.push(key); continue; }
+    const bad = filled.filter((x) => x.v.bad);
+    for (const x of bad) if (errors.length < 30) errors.push(`${key}: "${String(x.l.final).trim()}"`);
+    let good = filled.filter((x) => !x.v.bad);
+    if (!good.length) continue;
+    const sig = (v) => v.status || String(Math.round(v.ms / 100));
+    if (new Set(good.map((x) => sig(x.v))).size > 1) {
+      // Their own distance first; among several of those (a lap row and a
+      // finish row of a passings log) the latest time is the finish.
+      const own = good.filter((x) => x.l.distance && x.l.distance === (r.distance || ''));
+      const pool = own.length ? own : good;
+      const timed = pool.filter((x) => x.v.ms);
+      const pick = timed.length ? timed.reduce((a, b) => (b.v.ms > a.v.ms ? b : a)) : pool[pool.length - 1];
+      conflicts.push({
+        bib: key, name: r.participant || '',
+        chosen: pick.v.status || formatElapsed(pick.v.ms),
+        others: good.filter((x) => x !== pick).map((x) => `${x.v.status || formatElapsed(x.v.ms)}${x.l.distance ? ` (${x.l.distance})` : ''}`),
+      });
+      good = [pick];
+    }
+    decided.push({ key, r, v: good[good.length - 1].v });
+  }
+
+  let corrected = 0, statuses = 0, unchanged = 0;
+  db.transaction(() => {
+    db.prepare('DELETE FROM result_overrides WHERE contest_id = ?').run(contest.id);
+    const ins = db.prepare('INSERT INTO result_overrides (contest_id, bib, elapsed_ms, status) VALUES (?,?,?,?)');
+    for (const { key, r, v } of decided) {
+      if (!normBib(r.bib)) { if (errors.length < 30) errors.push(`${key}: no bib — cannot be corrected`); continue; }
+      // The same as the chips already say: nothing to correct.
+      if (v.status && r.status === v.status) { unchanged++; continue; }
+      if (v.ms && r.status === 'finished' && Math.abs((r.elapsed_ms || 0) - v.ms) < 100) { unchanged++; continue; }
+      ins.run(contest.id, normBib(r.bib), v.ms || null, v.status || '');
+      if (v.status) statuses++; else corrected++;
+    }
+    db.prepare("UPDATE contests SET results_at = datetime('now') WHERE id = ?").run(contest.id);
+  })();
+  auditLog(req.user.id, 'results.corrections', 'contest', contest.id, `${corrected} times, ${statuses} statuses`);
+  sseBroadcast(contest.id, 'tag_reads', { reads: [] });
+  res.json({
+    corrected, statuses, unchanged,
+    empty: empty.slice(0, 50), unknown: [...unknown].slice(0, 50),
+    conflicts: conflicts.slice(0, 50), errors,
+  });
+});
+
 // Merge an offline checkpoint's reads (CSV/XLSX of bib-or-epc + time) into a
 // checkpoint reader — the "connect after the race and merge" path for a
 // standalone reader. A networked checkpoint uses /ingest/reads instead.

@@ -445,6 +445,15 @@ for (const stmt of [
   // Where the race's gun falls in the finish video, set on the website's video
   // page: JSON {wave, video_s, file}. The rest of the race is lined up from it.
   `ALTER TABLE contests ADD COLUMN video_sync TEXT NOT NULL DEFAULT ''`,
+  // Corrected results, uploaded as a sheet ("results for correction"): one row
+  // per racer (by bib) that replaces what the chips said — a final time, or a
+  // DNF/DNS/DSQ. Kept apart from the reads, so clearing them brings the chip
+  // results straight back.
+  `CREATE TABLE IF NOT EXISTS result_overrides (
+    contest_id INTEGER NOT NULL, bib TEXT NOT NULL,
+    elapsed_ms INTEGER, status TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (contest_id, bib))`,
 ]) {
   try {
     db.exec(stmt);

@@ -2394,6 +2394,22 @@ async function renderManage(box, c) {
       </div>
     </div>
 
+    <div class="card mt corr-card">
+      <div class="corr-head">
+        <div>
+          <h3 style="margin:0">✏️ ${t('corr_title')}</h3>
+          <p class="muted" style="margin:4px 0 0;font-size:0.85rem">${t('corr_help')}</p>
+        </div>
+        <div class="corr-btns">
+          <button class="btn small secondary" id="corr-dl">⬇ ${t('corr_download')}</button>
+          <input type="file" id="corr-file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+          <button class="btn small" id="corr-up">⬆ ${t('corr_upload')}</button>
+          <button class="btn small secondary" id="corr-clear" hidden></button>
+        </div>
+      </div>
+      <div id="corr-result"></div>
+    </div>
+
     <div class="card mt video-card">
       <div>
         <h3 style="margin:0">🎥 ${t('video_title')}</h3>
@@ -2654,6 +2670,47 @@ async function renderManage(box, c) {
       viewContest(c.id, 'manage');
     } catch (err) { toast(err.message, true); }
     resultsFile.value = '';
+  };
+
+  // ---- corrected results: download the sheet, fix "Final result", upload ----
+  const corrName = `${String(c.title || 'results').replace(/[\\/:*?"<>|]+/g, ' ').trim()} - results for correction.xlsx`;
+  $('#corr-dl').onclick = () => downloadAuthed(`/contests/${c.id}/results-correction.xlsx`, corrName);
+  const corrFile = $('#corr-file');
+  const corrClear = $('#corr-clear');
+  const showCorrCount = (n) => {
+    corrClear.hidden = !n;
+    corrClear.textContent = `↺ ${t('corr_clear', { n })}`;
+  };
+  api(`/contests/${c.id}/results-corrections`).then((r) => showCorrCount(r.count)).catch(() => {});
+  $('#corr-up').onclick = () => corrFile.click();
+  corrFile.onchange = async () => {
+    const file = corrFile.files[0];
+    if (!file) return;
+    try {
+      const form = new FormData();
+      form.set('file', file);
+      const r = await api(`/contests/${c.id}/results-corrections`, { method: 'POST', form });
+      const li = (items) => items.map((x) => `<li>${x}</li>`).join('');
+      const parts = [`<p class="corr-ok">✓ ${t('corr_done', { c: r.corrected, s: r.statuses, u: r.unchanged })}</p>`];
+      if (r.conflicts.length) parts.push(`<p class="corr-warn">⚠️ ${t('corr_conflicts')}</p><ul>${li(r.conflicts.map((x) =>
+        `#${esc(x.bib)} ${esc(x.name)}: <b dir="ltr">${esc(x.chosen)}</b> <span class="muted">· ${t('corr_instead')} ${x.others.map((o) => `<bdi dir="ltr">${esc(o)}</bdi>`).join(', ')}</span>`))}</ul>`);
+      if (r.empty.length) parts.push(`<p class="corr-warn">⚠️ ${t('corr_empty')}: ${r.empty.map((b) => '#' + esc(b)).join(', ')}</p>`);
+      if (r.unknown.length) parts.push(`<p class="corr-warn">⚠️ ${t('corr_unknown')}: ${r.unknown.map((b) => '#' + esc(b)).join(', ')}</p>`);
+      if (r.errors.length) parts.push(`<p class="corr-warn">⚠️ ${t('corr_bad')}: ${r.errors.map(esc).join(' · ')}</p>`);
+      $('#corr-result').innerHTML = `<div class="corr-summary">${parts.join('')}</div>`;
+      showCorrCount(r.corrected + r.statuses);
+      toast(t('corr_done', { c: r.corrected, s: r.statuses, u: r.unchanged }));
+    } catch (err) { toast(err.message, true); }
+    corrFile.value = '';
+  };
+  corrClear.onclick = async () => {
+    if (!confirm(t('corr_clear_confirm'))) return;
+    try {
+      await api(`/contests/${c.id}/results-corrections`, { method: 'DELETE' });
+      showCorrCount(0);
+      $('#corr-result').innerHTML = '';
+      toast(t('corr_cleared'));
+    } catch (err) { toast(err.message, true); }
   };
 
   const exportBtn = $('#export-xlsx');
