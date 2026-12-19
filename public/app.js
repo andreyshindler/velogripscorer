@@ -1526,6 +1526,8 @@ async function viewPublicResults(id, tab) {
   const liveGun = firstGunOfResults(data.results);
   const tabs = [['winners', 'race_winners'], ['top3', 'top3_finishers'], ['full', 'full_results']];
   if (hasLaps) tabs.push(['laps', 'lap_times']);
+  // Arrival times (time of day at the line): the race's organizers only.
+  if (c.is_organizer) tabs.push(['arrivals', 'arrival_times']);
   main.innerHTML = `
     <div class="pubresults">
       ${c.visibility === 'private' ? `<div class="private-banner">${t('private_banner')}<br><span class="muted">${t('private_banner_how')}</span></div>` : ''}
@@ -1568,6 +1570,14 @@ async function viewPublicResults(id, tab) {
       body.innerHTML = filteredResultsTable(results, id, qs.get('dist') || '', qs.get('cat') || '', qs.get('gender') || '');
     } else if (tab === 'full') body.innerHTML = fullResultsTable(results, isAdmin(), checkpoints);
     else if (tab === 'laps') body.innerHTML = lapTimesTables(results);
+    else if (tab === 'arrivals' && c.is_organizer) {
+      body.innerHTML = arrivalTimesTable(results);
+      body.querySelectorAll('[data-arr]').forEach((b) => (b.onclick = () => {
+        const [k, v] = b.dataset.arr.split(':');
+        arrivalView[k] = k === 'laps' ? v === '1' : v;
+        render(currentResults);
+      }));
+    }
     else if (tab === 'top3') body.innerHTML = topFinishersTables(results);
     else body.innerHTML = raceWinnersTables(id, results, c.status === 'finished');
   };
@@ -1719,6 +1729,52 @@ function lapTimesTables(results) {
       ${anyEst ? `<p class="muted" style="font-size:0.8rem;margin:4px 0 0">${t('lap_estimated_note')}</p>` : ''}`;
   }
   return html || `<p class="muted">${t('no_lap_races')}</p>`;
+}
+
+// ---------- arrival times (organizer only) ----------
+// Every finish — and, on request, every lap — in the order it happened, with
+// the time of day it crossed the line: what a timer checks against a video,
+// a marshal's notes or a phone photo of the clock. The time of day is the
+// racer's wave gun plus their elapsed, in the race's time zone.
+const arrivalView = { dist: '', laps: false };
+const arrivalTod = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+});
+function arrivalTimesTable(results) {
+  const all = [];
+  for (const r of results) {
+    if (r.status !== 'finished' || !Array.isArray(r.lap_ms) || !r.wave_started_at) continue;
+    const gun = Date.parse(r.wave_started_at) + (r.wave_gun_offset_ms || 0);
+    if (Number.isNaN(gun)) continue;
+    r.lap_ms.forEach((ms, i) => {
+      const finish = i === r.lap_ms.length - 1;
+      all.push({ r, at: gun + ms, ms, finish, lap: i + 1, of: r.lap_ms.length });
+    });
+  }
+  const dists = [...new Set(all.map((x) => x.r.distance || ''))].sort();
+  if (arrivalView.dist && !dists.includes(arrivalView.dist)) arrivalView.dist = '';
+  const rows = all
+    .filter((x) => (arrivalView.laps || x.finish) && (!arrivalView.dist || (x.r.distance || '') === arrivalView.dist))
+    .sort((a, b) => a.at - b.at);
+  const tod = (ms) => `${arrivalTod.format(new Date(ms))}.${Math.floor((((ms % 1000) + 1000) % 1000) / 100)}`;
+  const chip = (k, v, label, on) => `<button class="tab ${on ? 'on' : ''}" data-arr="${k}:${esc(v)}">${esc(label)}</button>`;
+  const multiLap = all.some((x) => x.of > 1);
+  return `<div class="arrivals">
+    <p class="muted" style="margin:0 0 8px;font-size:0.82rem">🔒 ${t('arrivals_note')}</p>
+    <div class="video-tabs" style="padding:0 0 8px">
+      ${chip('dist', '', t('video_all'), !arrivalView.dist)}${dists.filter(Boolean).map((d) => chip('dist', d, d, arrivalView.dist === d)).join('')}
+      ${multiLap ? `<span style="width:12px"></span>${chip('laps', '0', t('arrivals_finish_only'), !arrivalView.laps)}${chip('laps', '1', t('arrivals_with_laps'), arrivalView.laps)}` : ''}
+    </div>
+    <div style="overflow-x:auto"><table class="board"><thead><tr>
+      <th>#</th><th>${t('arrival_tod')}</th><th>${t('bib')}</th><th>${t('participant')}</th><th>${t('distance')}</th>
+      ${multiLap ? `<th>${t('arrival_pass')}</th>` : ''}<th>${t('elapsed_col')}</th></tr></thead>
+      <tbody>${rows.map((x, i) => `<tr${x.finish ? '' : ' class="muted"'}>
+        <td>${i + 1}</td>
+        <td style="font-variant-numeric:tabular-nums" dir="ltr"><strong>${tod(x.at)}</strong></td>
+        <td><strong>${esc(x.r.bib || '')}</strong></td><td>${esc(x.r.participant || '')}</td><td>${esc(x.r.distance || '')}</td>
+        ${multiLap ? `<td>${x.finish ? `🏁 ${t('arrival_finish')}` : `${t('lap')} ${x.lap}/${x.of}`}</td>` : ''}
+        <td style="font-variant-numeric:tabular-nums" dir="ltr">${fmtElapsedMs(x.ms)}</td></tr>`).join('')
+        || `<tr><td colspan="7" class="muted">—</td></tr>`}</tbody></table></div></div>`;
 }
 
 // distance -> ordered category groups (Overall first, then each category)
