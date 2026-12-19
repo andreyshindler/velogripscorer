@@ -1701,7 +1701,10 @@ function lapTimesTables(results) {
     const maxLaps = rows.reduce((m, r) => Math.max(m, r.lap_ms.length), 0);
     if (maxLaps < 2) continue; // lap-times view is only meaningful for multi-lap races
     // Per-lap DURATION: lap i = crossing i minus crossing i-1 (lap 1 from the gun).
-    const lapDur = (r, i) => (i < r.lap_ms.length ? fmtElapsedMs(r.lap_ms[i] - (i > 0 ? r.lap_ms[i - 1] : 0)) : null);
+    // A lap the organizer's corrected sheet marked as an estimate reads "≈".
+    const lapDur = (r, i) => (i < r.lap_ms.length
+      ? ((r.lap_estimated || []).includes(i + 1) ? '≈ ' : '') + fmtElapsedMs(r.lap_ms[i] - (i > 0 ? r.lap_ms[i - 1] : 0)) : null);
+    const anyEst = rows.some((r) => (r.lap_estimated || []).length);
     const lapCols = Array.from({ length: maxLaps }, (_, i) => `<th>${t('lap')} ${i + 1}</th>`).join('');
     html += `<div style="overflow-x:auto"><table class="board mt"><thead>
       <tr><th colspan="${3 + maxLaps + 1}">${esc(d || t('overall'))}</th></tr>
@@ -1709,7 +1712,8 @@ function lapTimesTables(results) {
       <tbody>${rows.map((r) => `<tr>
         <td><strong>${r.rank}</strong></td><td><strong>${esc(r.bib || '')}</strong></td><td>${esc(r.participant)}</td>
         ${Array.from({ length: maxLaps }, (_, i) => `<td style="font-variant-numeric:tabular-nums">${lapDur(r, i) || '–'}</td>`).join('')}
-        <td style="font-variant-numeric:tabular-nums"><strong>${r.elapsed}</strong></td></tr>`).join('')}</tbody></table></div>`;
+        <td style="font-variant-numeric:tabular-nums"><strong>${r.elapsed}</strong></td></tr>`).join('')}</tbody></table></div>
+      ${anyEst ? `<p class="muted" style="font-size:0.8rem;margin:4px 0 0">${t('lap_estimated_note')}</p>` : ''}`;
   }
   return html || `<p class="muted">${t('no_lap_races')}</p>`;
 }
@@ -2691,7 +2695,7 @@ async function renderManage(box, c) {
       form.set('file', file);
       const r = await api(`/contests/${c.id}/results-corrections`, { method: 'POST', form });
       const li = (items) => items.map((x) => `<li>${x}</li>`).join('');
-      const parts = [`<p class="corr-ok">✓ ${t('corr_done', { c: r.corrected, s: r.statuses, u: r.unchanged })}</p>`];
+      const parts = [`<p class="corr-ok">✓ ${t('corr_done', { c: r.corrected, s: r.statuses, u: r.unchanged })}${r.with_laps ? ' · ' + t('corr_laps', { n: r.with_laps }) : ''}</p>`];
       if (r.conflicts.length) parts.push(`<p class="corr-warn">⚠️ ${t('corr_conflicts')}</p><ul>${li(r.conflicts.map((x) =>
         `#${esc(x.bib)} ${esc(x.name)}: <b dir="ltr">${esc(x.chosen)}</b> <span class="muted">· ${t('corr_instead')} ${x.others.map((o) => `<bdi dir="ltr">${esc(o)}</bdi>`).join(', ')}</span>`))}</ul>`);
       if (r.empty.length) parts.push(`<p class="corr-warn">⚠️ ${t('corr_empty')}: ${r.empty.map((b) => '#' + esc(b)).join(', ')}</p>`);

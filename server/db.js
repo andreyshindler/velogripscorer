@@ -454,6 +454,11 @@ for (const stmt of [
     elapsed_ms INTEGER, status TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     PRIMARY KEY (contest_id, bib))`,
+  // A corrected result can carry its lap splits too: JSON arrays of the
+  // cumulative time at the end of each lap (ms), and which laps are estimates
+  // (1-based) so the results can mark them.
+  `ALTER TABLE result_overrides ADD COLUMN lap_ms TEXT NOT NULL DEFAULT ''`,
+  `ALTER TABLE result_overrides ADD COLUMN lap_est TEXT NOT NULL DEFAULT ''`,
 ]) {
   try {
     db.exec(stmt);

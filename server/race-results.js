@@ -357,7 +357,8 @@ function computeRaceResults(contest, { category, overrides = true } = {}) {
  * corrected, with the chip's own time kept as chip_elapsed for comparison.
  */
 function applyResultOverrides(contest, results, targetFor) {
-  const rows = db.prepare('SELECT bib, elapsed_ms, status FROM result_overrides WHERE contest_id = ?').all(contest.id);
+  const rows = db.prepare('SELECT bib, elapsed_ms, status, lap_ms, lap_est FROM result_overrides WHERE contest_id = ?').all(contest.id);
+  const json = (s) => { try { const v = JSON.parse(s || 'null'); return Array.isArray(v) ? v : null; } catch { return null; } };
   if (!rows.length) return;
   const byBib = new Map(rows.map((o) => [String(o.bib).trim(), o]));
   for (const r of results) {
@@ -372,9 +373,15 @@ function applyResultOverrides(contest, results, targetFor) {
     }
     const ms = Number(o.elapsed_ms);
     if (!Number.isFinite(ms) || ms <= 0) continue;
-    const before = (r.lap_ms || []).filter((x) => x < ms - 1000);
-    const lapMs = [...before, ms];
-    const target = targetFor(r.distance || '');
+    // Splits given with the correction are the racer's laps exactly (the last
+    // one is the finish); without them the chip laps before the finish stay.
+    const given = json(o.lap_ms);
+    const lapMs = given && given.length && Math.abs(given[given.length - 1] - ms) < 1500
+      ? [...given.slice(0, -1), ms]
+      : [...(r.lap_ms || []).filter((x) => x < ms - 1000), ms];
+    const target = given && given.length ? null : targetFor(r.distance || '');
+    const est = json(o.lap_est);
+    if (given && est && est.length) r.lap_estimated = est.filter((n) => Number.isInteger(n) && n >= 1 && n <= lapMs.length);
     const startMs = r.wave_started_at ? Date.parse(r.wave_started_at) + (r.wave_gun_offset_ms || 0) : null;
     Object.assign(r, {
       status: 'finished',

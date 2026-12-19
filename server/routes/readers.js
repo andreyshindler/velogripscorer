@@ -1272,7 +1272,16 @@ router.get('/contests/:id/results-correction.xlsx', requireAuth, (req, res) => {
     .filter((r) => !r.league_no_show).map((r) => [normBib(r.bib) || r.epc, r]));
   const now = computeRaceResults(contest).filter((r) => !r.league_no_show);
   const num = (v) => (/^\d{1,9}$/.test(String(v || '')) ? Number(v) : String(v || ''));
-  const out = [CORRECTION_HEADER];
+  // Lap splits ride along at the end for a lap race: filled in for racers whose
+  // correction carries them, so a sheet downloaded again uploads them again.
+  let targets = {};
+  try { targets = JSON.parse(contest.lap_targets || '{}') || {}; } catch { targets = {}; }
+  const withLaps = new Map(db.prepare("SELECT bib, lap_ms, lap_est FROM result_overrides WHERE contest_id = ? AND lap_ms != ''")
+    .all(contest.id).map((o) => [normBib(o.bib), o]));
+  const nLaps = Math.max(Number(contest.race_laps) || 0, ...Object.values(targets).map(Number).filter(Number.isFinite),
+    ...[...withLaps.values()].map((o) => { try { return JSON.parse(o.lap_ms).length; } catch { return 0; } }));
+  const lapHeader = nLaps > 1 ? [...Array.from({ length: nLaps }, (_, i) => `מצטבר ${i + 1}`), 'הקפות משוערות'] : [];
+  const out = [[...CORRECTION_HEADER, ...lapHeader]];
   const order = (r) => (/^\d+$/.test(normBib(r.bib)) ? Number(normBib(r.bib)) : Infinity);
   for (const r of [...now].sort((a, b) => order(a) - order(b))) {
     const c = chip.get(normBib(r.bib) || r.epc) || r;
@@ -1282,6 +1291,7 @@ router.get('/contests/:id/results-correction.xlsx', requireAuth, (req, res) => {
       num(normBib(r.bib)), chipId ? num(chipId.replace(/^0+(?=.)/, '')) : '', r.participant || '',
       r.distance || '', r.category || '', r.team || '', r.gender || '', r.wave || '',
       c.status === 'finished' ? c.laps : 0, resultCell(c), resultCell(r),
+      ...(lapHeader.length ? lapCells(withLaps.get(normBib(r.bib)), nLaps) : []),
     ]);
   }
   const nice = `${String(contest.title || 'results').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80)} - results for correction.xlsx`;
@@ -1289,6 +1299,12 @@ router.get('/contests/:id/results-correction.xlsx', requireAuth, (req, res) => {
   res.setHeader('Content-Disposition', `attachment; filename="results-correction-${contest.id}.xlsx"; filename*=UTF-8''${encodeURIComponent(nice)}`);
   res.send(writeXlsx(out));
 });
+
+function lapCells(o, n) {
+  let ms = [], est = [];
+  try { ms = o ? JSON.parse(o.lap_ms) : []; est = o && o.lap_est ? JSON.parse(o.lap_est) : []; } catch { ms = []; }
+  return [...Array.from({ length: n }, (_, i) => (ms[i] != null ? formatElapsed(ms[i]) : '')), est.join(', ')];
+}
 
 /** A "Final result" cell -> {status} | {ms} | {empty} | {bad}. Excel may hand a
  *  typed time back as a fraction of a day, in either plain or e-notation. */
@@ -1303,6 +1319,35 @@ function parseFinalCell(raw) {
   }
   const ms = parseNetTimeMs(s);
   return ms && ms > 0 ? { ms } : { bad: true };
+}
+
+/**
+ * A row's lap splits -> {ms: cumulative ms per lap, est: [lap numbers]}, or
+ * null when the row has none (or they don't add up: reported, and the result
+ * is still corrected, just without them). The last split is the finish; one
+ * missing at the end is the final time.
+ */
+function lineLaps(l, v, key, errors) {
+  if (!v.ms || (!l.cum && !l.dur)) return null;
+  const parse = (x) => { const p = parseFinalCell(x); return p.ms || null; };
+  let ms;
+  if (l.cum) {
+    ms = l.cum.map(parse);
+  } else {
+    let t = 0;
+    ms = l.dur.map((x) => { const d = parse(x); if (d == null) return null; t += d; return t; });
+  }
+  while (ms.length && ms[ms.length - 1] == null) ms.pop();
+  if (!ms.length) return null;
+  const bad = (why) => { if (errors.length < 30) errors.push(`${key}: ${why}`); return null; };
+  if (ms.some((x) => x == null)) return bad('a lap is missing in the middle');
+  for (let i = 1; i < ms.length; i++) if (ms[i] <= ms[i - 1]) return bad('laps out of order');
+  const last = ms[ms.length - 1];
+  if (last > v.ms + 1500) return bad('laps add up to more than the final time');
+  if (last < v.ms - 1500) ms.push(v.ms); // the finish is the last lap
+  else ms[ms.length - 1] = v.ms;
+  const est = (String(l.est || '').match(/\d+/g) || []).map(Number).filter((n) => n >= 1 && n <= ms.length);
+  return { ms, est: [...new Set(est)].sort((a, b) => a - b) };
 }
 
 router.get('/contests/:id/results-corrections', requireAuth, (req, res) => {
@@ -1344,10 +1389,25 @@ router.post('/contests/:id/results-corrections', requireAuth, uploadMemory.singl
       const finalAt = header.findIndex((h) => FINAL_HEADERS.includes(h));
       const cols = headerColumns(rows[i]);
       if (finalAt < 0 || !cols || (cols.bib === undefined && cols.epc === undefined)) continue;
+      // Lap splits, optional: cumulative ("מצטבר 1", "Split 1") or per lap
+      // ("הקפה 1", "Lap 1"); and which of them are estimates.
+      const cum = [], dur = [];
+      header.forEach((h, k) => {
+        let m = h.match(/^(?:מצטבר|split|cumulative|cum\.?)\s*(\d{1,2})$/i);
+        if (m) { cum[Number(m[1]) - 1] = k; return; }
+        m = h.match(/^(?:הקפה|lap)\s*(\d{1,2})$/i);
+        if (m) dur[Number(m[1]) - 1] = k;
+      });
+      const estAt = header.findIndex((h) => ['הקפות משוערות', 'estimated laps', 'estimated'].includes(h));
       for (const cells of rows.slice(i + 1)) {
         const get = (k) => (cols[k] !== undefined ? String(cells[cols[k]] ?? '').trim() : '');
         if (!get('bib') && !get('epc')) continue;
-        lines.push({ bib: normBib(get('bib')), epc: get('epc'), distance: get('distance'), final: cells[finalAt] });
+        const pick = (idx) => idx.map((k) => (k === undefined ? '' : cells[k]));
+        lines.push({
+          bib: normBib(get('bib')), epc: get('epc'), distance: get('distance'), final: cells[finalAt],
+          cum: cum.length ? pick(cum) : null, dur: !cum.length && dur.length ? pick(dur) : null,
+          est: estAt >= 0 ? String(cells[estAt] ?? '') : '',
+        });
       }
       break;
     }
@@ -1400,27 +1460,31 @@ router.post('/contests/:id/results-corrections', requireAuth, uploadMemory.singl
       });
       good = [pick];
     }
-    decided.push({ key, r, v: good[good.length - 1].v });
+    const line = good[good.length - 1];
+    decided.push({ key, r, v: line.v, laps: lineLaps(line.l, line.v, key, errors) });
   }
 
-  let corrected = 0, statuses = 0, unchanged = 0;
+  let corrected = 0, statuses = 0, unchanged = 0, withLaps = 0;
   db.transaction(() => {
     db.prepare('DELETE FROM result_overrides WHERE contest_id = ?').run(contest.id);
-    const ins = db.prepare('INSERT INTO result_overrides (contest_id, bib, elapsed_ms, status) VALUES (?,?,?,?)');
-    for (const { key, r, v } of decided) {
+    const ins = db.prepare('INSERT INTO result_overrides (contest_id, bib, elapsed_ms, status, lap_ms, lap_est) VALUES (?,?,?,?,?,?)');
+    for (const { key, r, v, laps } of decided) {
       if (!normBib(r.bib)) { if (errors.length < 30) errors.push(`${key}: no bib — cannot be corrected`); continue; }
-      // The same as the chips already say: nothing to correct.
+      // The same as the chips already say: nothing to correct (unless the
+      // sheet brings lap splits, which the chips may not have).
       if (v.status && r.status === v.status) { unchanged++; continue; }
-      if (v.ms && r.status === 'finished' && Math.abs((r.elapsed_ms || 0) - v.ms) < 100) { unchanged++; continue; }
-      ins.run(contest.id, normBib(r.bib), v.ms || null, v.status || '');
+      if (!laps && v.ms && r.status === 'finished' && Math.abs((r.elapsed_ms || 0) - v.ms) < 100) { unchanged++; continue; }
+      ins.run(contest.id, normBib(r.bib), v.ms || null, v.status || '',
+        laps ? JSON.stringify(laps.ms) : '', laps && laps.est.length ? JSON.stringify(laps.est) : '');
       if (v.status) statuses++; else corrected++;
+      if (laps) withLaps++;
     }
     db.prepare("UPDATE contests SET results_at = datetime('now') WHERE id = ?").run(contest.id);
   })();
   auditLog(req.user.id, 'results.corrections', 'contest', contest.id, `${corrected} times, ${statuses} statuses`);
   sseBroadcast(contest.id, 'tag_reads', { reads: [] });
   res.json({
-    corrected, statuses, unchanged,
+    corrected, statuses, unchanged, with_laps: withLaps,
     empty: empty.slice(0, 50), unknown: [...unknown].slice(0, 50),
     conflicts: conflicts.slice(0, 50), errors,
   });
@@ -1819,7 +1883,7 @@ function resultsCsv(results) {
       const laps = [];
       for (let j = 0; j < maxLaps; j++) {
         laps.push(r.lap_ms && j < r.lap_ms.length
-          ? formatElapsed(r.lap_ms[j] - (j > 0 ? r.lap_ms[j - 1] : 0)) : '');
+          ? ((r.lap_estimated || []).includes(j + 1) ? '≈' : '') + formatElapsed(r.lap_ms[j] - (j > 0 ? r.lap_ms[j - 1] : 0)) : '');
       }
       const diff = r.elapsed_ms === leaderMs ? '-' : '+' + formatElapsed(r.elapsed_ms - leaderMs);
       const back = r.elapsed_ms === leaderMs ? '-' : '+' + pct((r.elapsed_ms - leaderMs) / leaderMs * 100);

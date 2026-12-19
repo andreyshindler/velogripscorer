@@ -63,7 +63,9 @@ test('the sheet for correction: one row per racer, chip time and a filled-in Fin
   const res = await request(app).get(`/api/contests/${race.id}/results-correction.xlsx`).set(auth(admin)).buffer(true).parse(binary);
   assert.equal(res.status, 200);
   const rows = parseXlsxSheets(res.body)[0].rows;
-  assert.deepEqual(rows[0], ['Bib', 'Chip ID', 'Name', 'Distance', 'Category', 'Team name', 'Gender', 'Wave', 'Laps', 'Chip time', 'Final result (תוצאה סופית)']);
+  assert.deepEqual(rows[0].slice(0, 11), ['Bib', 'Chip ID', 'Name', 'Distance', 'Category', 'Team name', 'Gender', 'Wave', 'Laps', 'Chip time', 'Final result (תוצאה סופית)']);
+  // a lap race (10K = 4 laps) adds the split columns at the end
+  assert.deepEqual(rows[0].slice(11), ['מצטבר 1', 'מצטבר 2', 'מצטבר 3', 'מצטבר 4', 'הקפות משוערות']);
   const r351 = rows.find((r) => String(r[0]) === '351');
   assert.equal(String(r351[1]), '7614', 'the chip as written on the band');
   assert.equal(r351[3], '10K');
@@ -149,4 +151,49 @@ test('clearing the corrections brings the chip results back; strangers are refus
   assert.equal(a.elapsed, '20:00.0');
   assert.ok(!a.corrected);
   assert.equal((await upload(Buffer.from('Name,Time\nX,1:00'), 'bad.csv')).status, 400, 'no bib / final column');
+});
+
+test('lap splits ride along: cumulative columns, estimates marked, the last lap is the finish', async () => {
+  const H = ['מקום', 'חזה', 'שם', 'מרחק', 'קטגוריה', 'קבוצה', 'מין', 'זמן סופי',
+    'הקפה 1', 'הקפה 2', 'הקפה 3', 'הקפה 4', 'מצטבר 1', 'מצטבר 2', 'מצטבר 3', 'מצטבר 4', 'הקפות משוערות'];
+  const sheet = writeXlsx([H,
+    [1, 351, 'Ten Fast', '10K', '', '', '', '40:17.2', '10:00.0', '10:00.0', '10:08.6', '10:08.6', '10:00.0', '20:00.0', '30:08.6', '40:17.2', '3, 4'],
+    [2, 359, 'Ten Second', '10K', '', '', '', '40:42.5', '', '', '', '', '10:12.0', '20:18.0', '50:00.0', '40:42.5', ''],
+    [1, 101, 'Five Fast', '5K', '', '', '', '19:47.7', '10:00.0', '9:47.7', '', '', '10:00.0', '', '', '', '—'],
+    [2, 102, 'Five Out', '5K', '', '', '', 'DNF', '', '', '', '', '', '', '', '', ''],
+  ]);
+  const r = await upload(sheet, 'laps.xlsx');
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.with_laps, 2, '351 and 101');
+  assert.match(r.body.errors.join(' '), /359: laps out of order/, 'a bad row loses its laps, keeps its final');
+
+  const a = await row('351');
+  assert.deepEqual(a.lap_splits, ['10:00.0', '20:00.0', '30:08.6', '40:17.2']);
+  assert.equal(a.laps, 4);
+  assert.deepEqual(a.lap_estimated, [3, 4]);
+  const b = await row('101');
+  assert.deepEqual(b.lap_splits, ['10:00.0', '19:47.7'], 'one split given + the finish');
+  assert.ok(!b.lap_estimated);
+  assert.equal((await row('359')).elapsed, '40:42.5');
+  assert.equal((await row('102')).status, 'DNF');
+
+  // the CSV marks the estimated laps
+  const csv = (await request(app).get(`/api/contests/${race.id}/race-results?format=csv`).set(auth(admin))).text;
+  const line351 = csv.split('\n').find((l) => l.includes(',351,'));
+  assert.match(line351, /10:00\.0,10:00\.0,≈10:08\.6,≈10:08\.6/);
+
+  // downloaded again, the splits come back with it
+  const res = await request(app).get(`/api/contests/${race.id}/results-correction.xlsx`).set(auth(admin)).buffer(true).parse(binary);
+  const rows = parseXlsxSheets(res.body)[0].rows;
+  const back = rows.find((x) => String(x[0]) === '351');
+  assert.deepEqual(back.slice(11), ['10:00.0', '20:00.0', '30:08.6', '40:17.2', '3, 4']);
+});
+
+test('per-lap durations work as well as cumulative splits', async () => {
+  const sheet = writeXlsx([['Bib', 'Final result', 'Lap 1', 'Lap 2', 'Lap 3', 'Lap 4'],
+    [351, '40:17.2', '10:01.3', '10:08.5', '10:03.7', '10:03.7']]);
+  const r = await upload(sheet, 'dur.xlsx');
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual((await row('351')).lap_splits, ['10:01.3', '20:09.8', '30:13.5', '40:17.2']);
+  await request(app).delete(`/api/contests/${race.id}/results-corrections`).set(auth(admin));
 });
