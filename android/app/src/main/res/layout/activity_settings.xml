@@ -226,6 +226,38 @@
                     android:layout_height="wrap_content" />
             </LinearLayout>
 
+            <!-- Finish-line camera: a "is it recording?" strip before the first
+                 gun, and a full-screen flash at every gun so the start is marked
+                 in the video. -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingVertical="8dp">
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/label_camera_check"
+                        android:textSize="16sp" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/label_camera_check_help"
+                        android:textColor="@color/text_muted"
+                        android:textSize="12sp" />
+                </LinearLayout>
+                <Switch
+                    android:id="@+id/cameraCheck"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+
             <TextView style="@style/SettingsHeader" android:text="@string/section_wifi" />
             <TextView
                 android:layout_width="match_parent"

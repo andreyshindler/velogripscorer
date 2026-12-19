@@ -61,6 +61,9 @@
   <div id="toast" role="status" aria-live="polite"></div>
   <script src="vendor/qrcode.js"></script>
   <script src="i18n.js"></script>
+  <!-- video.js first: app.js runs the first route as it loads, and a page
+       opened straight on #/video/<id> needs viewVideo defined by then. -->
+  <script src="video.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -696,6 +696,18 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
     await send.message(chatId, text);
   }
 
+  // ---- finish camera: the answer to the reminder ----
+  async function setCameraState(chatId, id, value) {
+    const c = getContest(id);
+    if (!c) { await send.message(chatId, 'Race not found.'); return; }
+    const state = value === 'rec' ? 'recording' : value === 'none' ? 'none' : null;
+    if (!state) return;
+    db.prepare('UPDATE contests SET camera_state = ? WHERE id = ?').run(state, c.id);
+    await send.message(chatId, state === 'recording'
+      ? `✅ 🎥 מצלמה מקליטה — <b>${esc(c.title)}</b>.\nאחרי המרוץ: באתר ← ניהול ← 🎥 סרטון הסיום, לבדיקת הזמנים מול הסרטון.`
+      : `🔕 בלי מצלמה — <b>${esc(c.title)}</b>. לא אזכיר שוב במרוץ הזה.`);
+  }
+
   // ---- private race: hidden until the results are checked ----
   // Private hides the race page, its results, the live view and its points in
   // the league table from everyone but its organizers; timing carries on as
@@ -2121,6 +2133,7 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
     if (tag === 'rrej') return rejectRunner(chatId, a, cq.from);
     if (tag === 'use') return useRace(chatId, a);
     if (tag === 'vis') return setPrivacy(chatId, a, b);
+    if (tag === 'cam') return setCameraState(chatId, a, b);
     if (tag === 'go') return runMenuAction(chatId, a);
     if (tag === 'lp') return cmdList(chatId, listQuery.get(chatId) || '', Number(a) || 0, cq.message && cq.message.message_id);
     if (tag === 'opadd') return addOperator(chatId, a);
@@ -2711,6 +2724,11 @@ function startBot({ port, basePath } = {}) {
       .then((r) => { if (r.races) console.log(`Live links: ${r.races} race(s), ${r.messages} message(s).`); })
       .catch((err) => console.error('live link sweep failed:', err.message));
     setInterval(runLiveLinks, 60 * 1000).unref();
+    // "Is the finish camera recording?" a few minutes before each start.
+    const runCamera = () => sendCameraReminders({ send, now: new Date() })
+      .then((r) => { if (r.races) console.log(`Camera reminders: ${r.races} race(s), ${r.messages} message(s).`); })
+      .catch((err) => console.error('camera reminder sweep failed:', err.message));
+    setInterval(runCamera, 60 * 1000).unref();
     // Traffic: the Sunday 09:00 summary and each race's audience after it ends.
     // BOT_TRAFFIC_REPORTS=off silences both (/stats still answers).
     if (String(process.env.BOT_TRAFFIC_REPORTS || '').toLowerCase() !== 'off') {
@@ -2859,6 +2877,66 @@ async function sendLiveLinks({ send, now = new Date() } = {}) {
     for (const chatId of chats) {
       try { await send.message(chatId, text); messages++; }
       catch (err) { console.error(`live link to ${chatId} failed:`, err.message); }
+    }
+  }
+  return { races: due.length, messages };
+}
+
+// ---------- finish camera ----------
+//
+// A few minutes before the scheduled start (CAMERA_REMINDER_MIN, default 10;
+// 0 = off) the operators are asked whether the finish camera is recording.
+// Once per race, and not for a race whose gun has already fired or whose
+// operator already answered. The answer is kept on the race (camera_state).
+
+function cameraReminderMinutes() {
+  const raw = process.env.CAMERA_REMINDER_MIN;
+  if (raw === undefined || String(raw).trim() === '') return 10;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? Math.min(n, 180) : 0;
+}
+
+function pendingCameraReminders(nowMs = Date.now(), minutes = cameraReminderMinutes()) {
+  if (!minutes) return [];
+  const now = new Date(nowMs).toISOString();
+  const soon = new Date(nowMs + minutes * 60 * 1000).toISOString();
+  return db.prepare(
+    `SELECT * FROM contests c
+      WHERE c.kind = 'race' AND c.status = 'active' AND c.camera_reminder_sent_at IS NULL
+        AND c.camera_state = '' AND c.timing_ended_at IS NULL
+        AND datetime(c.start_at) > datetime(?) AND datetime(c.start_at) <= datetime(?)
+        AND NOT EXISTS (SELECT 1 FROM waves w WHERE w.contest_id = c.id AND w.started_at IS NOT NULL)
+      ORDER BY datetime(c.start_at)`
+  ).all(now, soon);
+}
+
+function cameraReminderMessage(c, nowMs = Date.now()) {
+  const mins = Math.max(1, Math.round((Date.parse(c.start_at) - nowMs) / 60000));
+  const at = new Date(c.start_at).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', hour12: false });
+  return [
+    `🎥 <b>בדיקת מצלמה — עוד ${mins} דקות זינוק</b>`,
+    `🏁 ${esc(c.title)} · ${esc(at)}`,
+    '',
+    'הדלק את ה-GoPro והתחל להקליט לפני היריה.',
+  ].join('\n');
+}
+
+function cameraReminderKeyboard(id) {
+  return kb([[btn('✓ מקליטה', `cam:${id}:rec`), btn('🔕 אין מצלמה במרוץ הזה', `cam:${id}:none`)]]);
+}
+
+async function sendCameraReminders({ send, now = new Date() } = {}) {
+  const due = pendingCameraReminders(now.getTime());
+  if (!due.length) return { races: 0, messages: 0 };
+  const chats = adminChatIds();
+  const mark = db.prepare('UPDATE contests SET camera_reminder_sent_at = ? WHERE id = ?');
+  let messages = 0;
+  for (const c of due) {
+    mark.run(now.toISOString(), c.id); // first, so an overlapping sweep can't send it twice
+    const text = cameraReminderMessage(c, now.getTime());
+    for (const chatId of chats) {
+      try { await send.message(chatId, text, { reply_markup: cameraReminderKeyboard(c.id) }); messages++; }
+      catch (err) { console.error(`camera reminder to ${chatId} failed:`, err.message); }
     }
   }
   return { races: due.length, messages };
@@ -3025,5 +3103,6 @@ module.exports = {
   startBot, createBotCore,
   pendingRaceReminders, raceReminderMessage, sendRaceReminders,
   pendingLiveLinks, liveLinkMessage, sendLiveLinks, publicRaceUrl,
+  pendingCameraReminders, cameraReminderMessage, sendCameraReminders,
   fetchRetry,
 };

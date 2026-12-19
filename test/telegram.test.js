@@ -1632,3 +1632,20 @@ test('🔎 Chip says whether a chip is taken, by whom, in which races and sports
   await text(ALLOWED, '99887');
   assert.match(send.last('message').text, /not registered/);
 });
+
+test('the camera reminder\'s buttons keep the answer on the race', async () => {
+  const org = { Authorization: `Bearer ${organizer.token}` };
+  const id = (await request(app).post('/api/contests').set(org)
+    .send({ kind: 'race', title: 'Camera answer race', start_at: past, end_at: future })).body.id;
+  const { db } = require('../server/db');
+  const state = () => db.prepare('SELECT camera_state FROM contests WHERE id = ?').get(id).camera_state;
+  assert.equal(state(), '');
+  send.reset();
+  await tap(ALLOWED, `cam:${id}:rec`);
+  assert.equal(state(), 'recording');
+  assert.match(send.last('message').text, /מצלמה מקליטה/);
+  assert.match(send.last('message').text, /סרטון הסיום/, 'points at the video page for afterwards');
+  await tap(ALLOWED, `cam:${id}:none`);
+  assert.equal(state(), 'none');
+  assert.match(send.last('message').text, /לא אזכיר שוב/);
+});

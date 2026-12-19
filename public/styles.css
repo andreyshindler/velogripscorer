@@ -588,3 +588,62 @@ html[dir="rtl"] #toast { transform: translateX(50%); }
   background: rgba(124, 58, 237, 0.07); border: 1px dashed rgba(124, 58, 237, 0.5); font-size: 0.9rem;
 }
 :root[data-theme="dark"] .private-banner { background: rgba(167, 139, 250, 0.12); border-color: rgba(167, 139, 250, 0.6); }
+
+/* ---------- finish video page ---------- */
+.video-card { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+.video-page { max-width: 1400px; margin: 0 auto; }
+.video-file { display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; padding:10px 14px; margin-bottom:14px; border:1px dashed var(--border-strong); border-radius:10px; cursor:pointer; }
+.video-file:hover { border-color: var(--primary); }
+.video-wrap { display:grid; grid-template-columns: minmax(0, 1fr) 360px; gap:16px; align-items:start; }
+@media (max-width: 960px) { .video-wrap { grid-template-columns: 1fr; } }
+.video-player { background:#000; border-radius:12px; overflow:hidden; }
+.video-frame { position:relative; background:#000; aspect-ratio: 16 / 9; }
+.video-frame video { width:100%; height:100%; display:block; object-fit:contain; }
+.video-empty { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#8a95ad; text-align:center; padding:20px; }
+.video-ov-clock { position:absolute; top:12px; left:12px; direction:ltr; background:rgba(0,0,0,.72); border:1px solid rgba(132,212,68,.6); border-radius:10px; padding:5px 12px; pointer-events:none; }
+.video-ov-clock .k { font-size:11px; color:#b9c6d6; letter-spacing:.5px; }
+.video-ov-clock .v { font-family:ui-monospace, Menlo, Consolas, monospace; font-size:32px; font-weight:800; color:#84D444; line-height:1.05; }
+.video-ov-read { position:absolute; top:12px; right:12px; max-width:55%; background:rgba(0,0,0,.72); border:1px solid rgba(79,163,255,.55); border-radius:10px; padding:7px 12px; color:#eef3fb; font-size:14px; pointer-events:none; }
+.video-ov-read b { color:#9ccaff; }
+.video-ov-read .old { color:#8a95ad; font-size:12px; }
+.video-controls { background:#0a0e18; padding:10px 12px 12px; color:#e8edf7; }
+.video-bar { position:relative; height:26px; direction:ltr; cursor:pointer; }
+.video-bar .track { position:absolute; top:11px; left:0; right:0; height:5px; background:#2a3246; border-radius:3px; }
+.video-bar .done { position:absolute; top:11px; left:0; height:5px; background:#7c8cff; border-radius:3px; }
+.video-bar .tick { position:absolute; top:6px; width:2px; height:15px; background:#4FA3FF; opacity:.85; }
+.video-bar .tick.lap { height:9px; top:9px; opacity:.55; }
+.video-bar .gun { position:absolute; top:0; width:3px; height:26px; background:#84D444; }
+.video-bar .knob { position:absolute; top:6px; width:15px; height:15px; margin-left:-7px; border-radius:50%; background:#fff; box-shadow:0 0 0 3px rgba(124,140,255,.4); }
+.video-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:6px; direction:ltr; }
+.video-row select { width:auto; max-width:160px; padding:6px 8px; }
+.video-row .video-gun, .video-row .video-add, .video-row select { direction: rtl; }
+.video-empty[hidden], .video-ov-clock[hidden], .video-ov-read[hidden] { display:none; }
+.video-play { width:36px; height:36px; border-radius:50%; border:0; background:#fff; color:#000; font-size:14px; cursor:pointer; }
+.video-time { font-family:ui-monospace, Menlo, Consolas, monospace; font-size:14px; color:#c9d3e6; }
+.video-gun { background:rgba(132,212,68,.16) !important; color:#c8f09d !important; border:1px solid rgba(132,212,68,.55) !important; }
+.video-add { background:rgba(227,154,43,.16) !important; color:#ffcf85 !important; border:1px solid rgba(227,154,43,.6) !important; }
+.video-hint { font-size:0.8rem; margin-top:8px; }
+.video-hint a { color:#9ccaff; }
+.video-side { background: var(--surface); border:1px solid var(--border); border-radius:12px; overflow:hidden; max-height: 78vh; display:flex; flex-direction:column; }
+.video-side-hd { padding:10px 12px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.video-tabs { display:flex; flex-wrap:wrap; gap:6px; padding:8px 10px; }
+.video-tabs .tab { border:0; padding:4px 10px; border-radius:14px; background: rgba(127,127,127,.15); color:inherit; font-size:12px; cursor:pointer; }
+.video-tabs .tab.on { background: var(--primary); color:#0d1120; font-weight:700; }
+#v-list { overflow-y:auto; }
+.video-li { display:grid; grid-template-columns: 26px 46px 1fr 70px 62px; gap:6px; align-items:center; padding:7px 10px; border-top:1px solid var(--border); font-size:14px; cursor:pointer; }
+.video-li:hover { background: rgba(124,140,255,.10); }
+.video-li .p { opacity:.65; font-weight:700; } .video-li .b { font-weight:800; }
+.video-li .tm { font-family:ui-monospace, Menlo, Consolas, monospace; direction:ltr; text-align:right; font-size:13px; font-weight:700; }
+.video-li .v { font-family:ui-monospace, Menlo, Consolas, monospace; direction:ltr; text-align:center; font-size:12px; color:#3b82f6; background:rgba(79,163,255,.12); border-radius:6px; padding:2px 0; }
+.video-li.miss .v { color:#b8741a; background:rgba(227,154,43,.14); }
+:root[data-theme="dark"] .video-li .v { color:#9ccaff; }
+:root[data-theme="dark"] .video-li.miss .v { color:#ffcf85; }
+.video-modal-bg { position:fixed; inset:0; z-index:1000; background:rgba(5,8,16,.62); display:flex; align-items:center; justify-content:center; padding:16px; }
+.video-modal { width:min(470px, 100%); background: var(--surface); color: inherit; border:1px solid var(--border); border-radius:14px; padding:18px 20px; box-shadow:0 20px 60px rgba(0,0,0,.5); }
+.video-modal h3 { margin:0 0 10px; }
+.video-modal label { display:block; font-size:12px; opacity:.7; margin:10px 0 4px; }
+.video-modal select, .video-modal input { width:100%; }
+.video-calc { background: rgba(127,127,127,.12); border-radius:10px; padding:10px 12px; font-size:14px; line-height:1.7; margin-top:12px; }
+.video-calc b { font-family:ui-monospace, Menlo, Consolas, monospace; font-size:20px; color:#2e7d32; }
+:root[data-theme="dark"] .video-calc b { color:#84D444; }
+.video-acts { display:flex; gap:10px; margin-top:14px; }

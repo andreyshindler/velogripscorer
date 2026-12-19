@@ -80,6 +80,8 @@ public class RaceTimingActivity extends BaseActivity {
     private TextView dnsReturnBanner;
     /** The winner of each distance, and (leader rule) how many will finish short. */
     private TextView raceEndBanner;
+    /** Finish camera: "is it recording?" before the first gun. */
+    private View cameraBanner;
     /** Leader rule: racers still out who will finish short, and by how many laps. */
     private final java.util.Map<String, Integer> shortByBib = new java.util.HashMap<>();
 
@@ -211,6 +213,13 @@ public class RaceTimingActivity extends BaseActivity {
             java.util.Iterator<String> it = dnsReturns.iterator();
             if (it.hasNext()) askAboutDnsReturn(it.next());
         });
+        cameraBanner = findViewById(R.id.cameraBanner);
+        View.OnClickListener cameraAnswered = v -> {
+            prefs.setCameraAnswered(cameraKey());
+            cameraBanner.setVisibility(View.GONE);
+        };
+        findViewById(R.id.cameraYes).setOnClickListener(cameraAnswered);
+        findViewById(R.id.cameraNone).setOnClickListener(cameraAnswered);
         hint = findViewById(R.id.timingHint);
         syncStatus = findViewById(R.id.syncStatus);
         startWaveLabel = findViewById(R.id.startWaveLabel);
@@ -363,6 +372,8 @@ public class RaceTimingActivity extends BaseActivity {
         findViewById(R.id.finishCounter).setBackground(card(0xFF1F3A2A, 0, 10));
         dnsReturnBanner.setBackground(card(0xFFF5821F, 0, 14));
         raceEndBanner.setBackground(card(0xFF2B2610, 0xFFC9A227, 16));
+        cameraBanner.setBackground(card(0xFF2A2214, 0xFFE39A2B, 14));
+        findViewById(R.id.cameraYes).setBackground(card(0xFFE39A2B, 0, 10));
         startWaveButton.setBackground(card(0xFF43B54F, 0, 18));
     }
 
@@ -498,7 +509,96 @@ public class RaceTimingActivity extends BaseActivity {
             if (!w.name.isEmpty()) store.startWave(w.name, gun, true);
         }
         Toast.makeText(this, R.string.race_started_mass, Toast.LENGTH_LONG).show();
+        showStartFlash("", gun);
         scheduleRender();
+    }
+
+    // ---- finish camera ----
+
+    /** Which race the camera strip was answered for: the server race when there
+     *  is one, plus its title, so a different race asks again. */
+    private String cameraKey() {
+        return prefs.contestId() + "|" + String.valueOf(prefs.contestTitle()).trim();
+    }
+
+    /** The strip shows before the first gun, until it is answered for this race. */
+    private void updateCameraBanner() {
+        if (cameraBanner == null) return;
+        boolean show = prefs.cameraCheck() && !anyGun && !cameraKey().equals(prefs.cameraAnswered());
+        cameraBanner.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
+    /**
+     * The "clapper": a second and a half of bright full screen at the gun —
+     * GO!, the wave, the gun's time to a tenth, the race and the date — fired
+     * with the horn. With the tablet in the camera's view (or the horn in its
+     * sound) the start is marked in the finish video, which is what the
+     * website's video page lines the race clock up against. A tap clears it
+     * early; it never holds a tap meant for the console after that.
+     */
+    private void showStartFlash(String waveName, long gunMs) {
+        if (!prefs.cameraCheck()) return;
+        final android.view.ViewGroup root = (android.view.ViewGroup) getWindow().getDecorView();
+        final android.widget.FrameLayout overlay = new android.widget.FrameLayout(this);
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(0xFFF4FFF0);
+        bg.setStroke(dp(16), 0xFF84D444);
+        overlay.setBackground(bg);
+        overlay.setClickable(true);
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER);
+        float widthDp = getResources().getDisplayMetrics().widthPixels / getResources().getDisplayMetrics().density;
+        float clockSp = Math.min(88f, widthDp / 6.8f);
+
+        TextView go = new TextView(this);
+        go.setText("GO!");
+        go.setTextDirection(View.TEXT_DIRECTION_LTR);
+        go.setTextColor(0xFF2E7D32);
+        go.setTextSize(clockSp * 0.8f);
+        go.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        go.setGravity(Gravity.CENTER);
+        col.addView(go);
+
+        if (waveName != null && !waveName.isEmpty()) {
+            TextView w = new TextView(this);
+            w.setText(waveName);
+            w.setTextColor(0xFF0B1A07);
+            w.setTextSize(clockSp * 0.38f);
+            w.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            w.setGravity(Gravity.CENTER);
+            col.addView(w);
+        }
+
+        TextView clock = new TextView(this);
+        String hms = new java.text.SimpleDateFormat("HH:mm:ss", Locale.US).format(new java.util.Date(gunMs));
+        clock.setText(hms + "." + ((gunMs % 1000) / 100));
+        clock.setTextDirection(View.TEXT_DIRECTION_LTR);
+        clock.setTextColor(0xFF0B1A07);
+        clock.setTextSize(clockSp);
+        clock.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD));
+        clock.setGravity(Gravity.CENTER);
+        col.addView(clock);
+
+        TextView meta = new TextView(this);
+        String title = String.valueOf(prefs.contestTitle() == null ? "" : prefs.contestTitle()).trim();
+        String day = new java.text.SimpleDateFormat("dd/MM/yyyy", Locale.US).format(new java.util.Date(gunMs));
+        meta.setText(title.isEmpty() ? day : title + " · " + day);
+        meta.setTextColor(0xFF3B4A36);
+        meta.setTextSize(Math.max(14f, clockSp * 0.22f));
+        meta.setGravity(Gravity.CENTER);
+        col.addView(meta);
+
+        overlay.addView(col, new android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
+        root.addView(overlay, new android.view.ViewGroup.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+        final Runnable remove = () -> { if (overlay.getParent() != null) root.removeView(overlay); };
+        overlay.setOnClickListener(v -> remove.run());
+        overlay.postDelayed(remove, 1500);
     }
 
     /** The line under the start bar before the first gun: clock adjustment
@@ -649,6 +749,7 @@ public class RaceTimingActivity extends BaseActivity {
         for (Long g : gunByWave.values()) if (g != null) anyGun = true;
         prefs.setRaceLive(anyGun && !prefs.raceFinalized());
         updatePreGunOptions();
+        updateCameraBanner();
         if (!multiWave) {
             waveFilter = null;
             waveChipClocks.clear();
@@ -2963,6 +3064,7 @@ public class RaceTimingActivity extends BaseActivity {
         long at = System.currentTimeMillis();
         StartSound.fire(this, prefs, waveClip(waveName));
         store.startWave(waveName, at, force);
+        showStartFlash(waveName, at);
         Toast.makeText(this, getString(R.string.wave_gun_recorded, waveName), Toast.LENGTH_LONG).show();
         scheduleRender();
     }

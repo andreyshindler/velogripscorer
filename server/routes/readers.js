@@ -1411,6 +1411,45 @@ router.post('/contests/:id/waves/swap', requireAuth, (req, res) => {
   res.json({ ok: true, moved });
 });
 
+// ---- Finish video (the website's video page) ----
+// The video itself never reaches the server: the browser plays it from the
+// organizer's own disk. All that is kept is where one wave's gun falls in it —
+// every other moment (other waves, each crossing) follows from the gun times
+// already stored — so the page opens lined up on any device, by anyone who
+// manages the race.
+function videoSyncOf(contest) {
+  try {
+    const v = JSON.parse(contest.video_sync || 'null');
+    return v && Number.isFinite(Number(v.video_s)) ? v : null;
+  } catch { return null; }
+}
+
+router.get('/contests/:id/video-sync', requireAuth, (req, res) => {
+  const contest = organizerContest(req, res);
+  if (!contest) return;
+  res.json({ sync: videoSyncOf(contest), camera_state: contest.camera_state || '' });
+});
+
+router.put('/contests/:id/video-sync', requireAuth, (req, res) => {
+  const contest = organizerContest(req, res);
+  if (!contest) return;
+  if (req.body?.sync === null) {
+    db.prepare("UPDATE contests SET video_sync = '' WHERE id = ?").run(contest.id);
+    return res.json({ sync: null });
+  }
+  const wave = String(req.body?.wave ?? '').slice(0, 80);
+  const videoS = Number(req.body?.video_s);
+  if (!Number.isFinite(videoS) || videoS < 0 || videoS > 48 * 3600) {
+    return res.status(400).json({ error: 'video_s must be the gun\'s position in the video, in seconds' });
+  }
+  const w = db.prepare('SELECT started_at FROM waves WHERE contest_id = ? AND name = ?').get(contest.id, wave);
+  if (!w || !w.started_at) return res.status(400).json({ error: 'that wave has no gun time to line up with' });
+  const sync = { wave, video_s: Math.round(videoS * 1000) / 1000, file: String(req.body?.file || '').slice(0, 200) };
+  db.prepare('UPDATE contests SET video_sync = ? WHERE id = ?').run(JSON.stringify(sync), contest.id);
+  auditLog(req.user.id, 'video.sync', 'contest', contest.id, `${wave} @ ${sync.video_s}s`);
+  res.json({ sync });
+});
+
 router.delete('/contests/:id/waves/:wid', requireAuth, (req, res) => {
   const contest = organizerContest(req, res);
   if (!contest) return;
@@ -1773,10 +1812,13 @@ router.post('/contests/:id/manual-read', requireAuth, (req, res) => {
   const at = req.body?.at && !Number.isNaN(Date.parse(req.body.at))
     ? new Date(req.body.at).toISOString()
     : new Date().toISOString();
+  // A time picked off the finish video is still a manual time, but says where
+  // it came from, so a later look at the reads can tell the two apart.
+  const source = req.body?.source === 'video' ? 'video' : 'manual';
   db.prepare(
-    "INSERT INTO tag_reads (reader_id, contest_id, epc, rssi, manual, read_at, source) VALUES (?,?,?,?,1,?,'manual')")
-    .run(manual.id, contest.id, assignment.epc, null, at);
-  auditLog(req.user.id, 'read.manual', 'contest', contest.id, `bib ${bib} @ ${at}`);
+    'INSERT INTO tag_reads (reader_id, contest_id, epc, rssi, manual, read_at, source) VALUES (?,?,?,?,1,?,?)')
+    .run(manual.id, contest.id, assignment.epc, null, at, source);
+  auditLog(req.user.id, 'read.manual', 'contest', contest.id, `bib ${bib} @ ${at}${source === 'video' ? ' (video)' : ''}`);
   sseBroadcast(contest.id, 'tag_reads', {
     reader: { id: manual.id, name: manual.name, location: manual.location },
     reads: [{ epc: assignment.epc, rssi: null, read_at: at, bib: assignment.bib, participant: assignment.participant }],

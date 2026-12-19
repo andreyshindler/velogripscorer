@@ -217,6 +217,14 @@ public final class Prefs {
     // Race start options.
     public long clockAdjustMs() { return sp.getLong("clockAdjustMs", 0); }
     public void setClockAdjustMs(long ms) { sp.edit().putLong("clockAdjustMs", ms).apply(); }
+    /** Finish-line camera: the "is it recording?" strip before the first gun
+     *  and the flash at every gun. On by default — the strip is one tap. */
+    public boolean cameraCheck() { return sp.getBoolean("cameraCheck", true); }
+    public void setCameraCheck(boolean on) { sp.edit().putBoolean("cameraCheck", on).apply(); }
+    /** The race the camera strip was answered for ("contestId|title"), so it
+     *  does not come back for the same race after a restart of the screen. */
+    public String cameraAnswered() { return sp.getString("cameraAnswered", ""); }
+    public void setCameraAnswered(String key) { sp.edit().putString("cameraAnswered", key).apply(); }
     public boolean liveResults() { return sp.getBoolean("liveResults", false); }
     public void setLiveResults(boolean on) { sp.edit().putBoolean("liveResults", on).apply(); }
 

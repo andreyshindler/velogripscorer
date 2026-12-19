@@ -437,6 +437,14 @@ for (const stmt of [
   `ALTER TABLE contests ADD COLUMN audience_sent_at TEXT`,
   // Reports the bot has sent, by key (e.g. weekly:2026-12-06), so none goes twice.
   `CREATE TABLE IF NOT EXISTS bot_reports (key TEXT PRIMARY KEY, sent_at TEXT NOT NULL)`,
+  // Finish camera. The bot's "is the camera recording?" a few minutes before
+  // the start (once per race), and the operator's answer to it: '' not yet,
+  // 'recording', or 'none' (no camera at this race).
+  `ALTER TABLE contests ADD COLUMN camera_reminder_sent_at TEXT`,
+  `ALTER TABLE contests ADD COLUMN camera_state TEXT NOT NULL DEFAULT ''`,
+  // Where the race's gun falls in the finish video, set on the website's video
+  // page: JSON {wave, video_s, file}. The rest of the race is lined up from it.
+  `ALTER TABLE contests ADD COLUMN video_sync TEXT NOT NULL DEFAULT ''`,
 ]) {
   try {
     db.exec(stmt);

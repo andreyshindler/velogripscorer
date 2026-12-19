@@ -878,4 +878,10 @@
         <item quantity="other">%d laps</item>
     </plurals>
     <string name="kpi_men_women">Men/Women</string>
+    <string name="label_camera_check">Finish camera check</string>
+    <string name="label_camera_check_help">Before the first gun: \"Is the camera recording?\". At every gun: a full-screen flash with the time, so the start is marked in the video.</string>
+    <string name="camera_check_title">🎥 Is the camera recording?</string>
+    <string name="camera_check_sub">Start the GoPro before the gun, for a video of the finish line</string>
+    <string name="camera_check_yes">✓ Recording</string>
+    <string name="camera_check_none">No camera</string>
 </resources>

@@ -878,4 +878,10 @@
         <item quantity="other">%d הקפות</item>
     </plurals>
     <string name="kpi_men_women">גברים/נשים</string>
+    <string name="label_camera_check">בדיקת מצלמת סיום</string>
+    <string name="label_camera_check_help">לפני היריה הראשונה: \"המצלמה מקליטה?\". בכל יריה: הבהוב מסך מלא עם השעה, כדי שרגע הזינוק יסומן בסרטון.</string>
+    <string name="camera_check_title">🎥 המצלמה מקליטה?</string>
+    <string name="camera_check_sub">הדלק את ה-GoPro והתחל להקליט לפני הזינוק, כדי שיהיה סרטון של קו הסיום</string>
+    <string name="camera_check_yes">✓ כן, מקליטה</string>
+    <string name="camera_check_none">אין מצלמה</string>
 </resources>

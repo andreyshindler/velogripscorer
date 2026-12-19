@@ -342,6 +342,7 @@ function setActiveNav(page) {
 async function route() {
   closeSse();
   stopLivePoll();
+  if (typeof videoTeardown === 'function') videoTeardown(); // eslint-disable-line no-undef
   const hash = location.hash.slice(1) || '/';
   const [, page, arg, sub] = hash.match(/^\/([^/]*)\/?([^/]*)\/?([^/]*)/) || [];
   setActiveNav(page);
@@ -360,6 +361,7 @@ async function route() {
     else if (page === 'contact') await viewContact();
     else if (page === 'league') await viewLeague(Number(arg), sub || 'teams');
     else if (page === 'contest') await viewContest(Number(arg), sub || '');
+    else if (page === 'video') await viewVideo(Number(arg)); // eslint-disable-line no-undef
     else if (page === 'profile') await viewProfile(Number(arg));
     else if (page === 'admin') await viewAdmin(arg || 'leagues');
     else await viewHome();
@@ -2390,6 +2392,14 @@ async function renderManage(box, c) {
             <button class="ghost tag-del" data-epc="${esc(a.epc)}" aria-label="${t('delete')}">🗑</button>
           </div>`).join('') || `<p class="muted">${t('no_startlist')}</p>`}
       </div>
+    </div>
+
+    <div class="card mt video-card">
+      <div>
+        <h3 style="margin:0">🎥 ${t('video_title')}</h3>
+        <p class="muted" style="margin:4px 0 0;font-size:0.85rem">${t('video_card_help')}</p>
+      </div>
+      <a class="btn small" href="#/video/${c.id}">${t('video_open')}</a>
     </div>
 
     <div class="card mt">
