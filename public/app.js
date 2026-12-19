@@ -1543,17 +1543,22 @@ async function viewPublicResults(id, tab) {
       <div class="pubtabs">
         ${tabs.map(([k, key]) => `<a class="pubtab ${tab === k ? 'active' : ''}" href="#/results/${id}/${k}">${t(key)}</a>`).join('')}
       </div>
-      ${state.user ? `<div style="text-align:center;margin:8px 0">
-        <button class="btn small secondary" id="dl-csv">⬇ ${t('export_csv')}</button>
-        <button class="btn small secondary" id="dl-taps">⬇ ${t('export_taps')}</button>
-        ${c.is_organizer && c.visibility !== 'private' ? `<button class="btn small secondary" id="vis-private" title="${t('vis_private_hint')}">🔒 ${t('vis_make_private')}</button>` : ''}
-      </div>` : ''}
+      <div style="text-align:center;margin:8px 0">
+        ${data.results.some((r) => r.status === 'finished') ? `<button class="btn small" id="dl-pdf">⬇ ${t('results_pdf')}</button>` : ''}
+        ${c.is_organizer ? `
+        <button class="btn small secondary" id="dl-csv" title="${t('organizer_only')}">🔒 ${t('export_csv')}</button>
+        <button class="btn small secondary" id="dl-taps" title="${t('organizer_only')}">🔒 ${t('export_taps')}</button>
+        ${c.visibility !== 'private' ? `<button class="btn small secondary" id="vis-private" title="${t('vis_private_hint')}">🔒 ${t('vis_make_private')}</button>` : ''}` : ''}
+      </div>
       <div id="pubbody"></div>
     </div>`;
 
   if (liveGun && c.started && c.status !== 'finished') startRaceClocks();
 
   wireVisibility(c, () => viewPublicResults(id, tab));
+  const pdfBtn = document.getElementById('dl-pdf');
+  if (pdfBtn) pdfBtn.onclick = () => downloadAuthed(`/contests/${id}/race-results?format=pdf`,
+    `${String(c.title || 'results').replace(/[\\/:*?"<>|]+/g, ' ').trim()} - results.pdf`);
   const csvBtn = document.getElementById('dl-csv');
   if (csvBtn) csvBtn.onclick = () => downloadAuthed(`/contests/${id}/race-results?format=csv`, `race-results-${id}.csv`);
   const tapsBtn = document.getElementById('dl-taps');

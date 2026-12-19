@@ -1768,11 +1768,12 @@ router.get('/contests/:id/race-results', async (req, res) => {
   }
   if (req.query.format === 'pdf') {
     const doc = req.query.doc;
-    // The league PDFs — this race's team points and the season's individual
-    // and team standings — are public, as the league page's own PDFs are:
-    // anyone who can see the race can download them. The race's own results
-    // sheet stays organizer-only, as the CSV export does.
-    const publicDoc = ['teampoints', 'individual', 'team'].includes(doc);
+    // Every PDF is for the racers: the race's results sheet, its team points
+    // and the season's standings — anyone who can see the race can download
+    // them (a private race is already shut to everyone but its organizers by
+    // viewableContest). The raw exports — the CSV and the taps log — stay
+    // organizer-only.
+    const publicDoc = !doc || ['teampoints', 'individual', 'team'].includes(doc);
     if (!publicDoc && !isOrganizer(contest, req.user)) return res.status(403).json({ error: 'organizer only' });
     // A download is traffic too (the race's audience report counts them).
     try { require('../analytics').recordHit(req, { kind: 'pdf', contestId: contest.id }); } catch { /* never blocks the file */ }

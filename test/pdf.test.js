@@ -53,11 +53,21 @@ test('race-results?format=pdf returns a PDF to the organizer', async () => {
   assert.match(res.headers['content-disposition'], new RegExp(`race-results-${contest.id}\\.pdf`));
 });
 
-test('race-results?format=pdf is organizer-gated', async () => {
+test('the results PDF is for the racers: anyone who can see the race downloads it', async () => {
   const nobody = await request(app).get(`/api/contests/${contest.id}/race-results?format=pdf`).set(auth(other));
-  assert.equal(nobody.status, 403);
-  const anon = await request(app).get(`/api/contests/${contest.id}/race-results?format=pdf`);
-  assert.equal(anon.status, 403);
+  assert.equal(nobody.status, 200);
+  const anon = await request(app).get(`/api/contests/${contest.id}/race-results?format=pdf`)
+    .buffer(true).parse((r, cb) => { const c = []; r.on('data', (d) => c.push(Buffer.from(d))); r.on('end', () => cb(null, Buffer.concat(c))); });
+  assert.equal(anon.status, 200);
+  assert.ok(isPdf(anon));
+  // the raw exports stay with the organizer
+  assert.equal((await request(app).get(`/api/contests/${contest.id}/race-results?format=csv`)).status, 403);
+  assert.equal((await request(app).get(`/api/contests/${contest.id}/taps`).set(auth(other))).status, 403);
+  // and a private race keeps its PDF to its organizers too
+  await request(app).patch(`/api/contests/${contest.id}`).set(auth(org)).send({ visibility: 'private' });
+  assert.equal((await request(app).get(`/api/contests/${contest.id}/race-results?format=pdf`)).status, 403);
+  assert.equal((await request(app).get(`/api/contests/${contest.id}/race-results?format=pdf`).set(auth(org))).status, 200);
+  await request(app).patch(`/api/contests/${contest.id}`).set(auth(org)).send({ visibility: 'public' });
 });
 
 test('league standings?format=pdf returns a PDF for team and individual', async () => {
@@ -106,7 +116,7 @@ test('per-race team points PDF is public: anyone who can see the race', async ()
   assert.ok(isPdf(anon), 'teampoints: a PDF without signing in');
 });
 
-test('per-race league PDFs are public; the results sheet stays organizer-only', async () => {
+test('per-race league PDFs are public, like the results sheet', async () => {
   for (const doc of ['individual', 'team']) {
     const anon = await request(app).get(`/api/contests/${contest.id}/race-results?format=pdf&doc=${doc}`);
     assert.equal(anon.status, 200, `${doc}: anyone may download it`);
@@ -114,8 +124,7 @@ test('per-race league PDFs are public; the results sheet stays organizer-only', 
     assert.equal(nobody.status, 200, `${doc}: another user too`);
   }
   const sheet = await request(app).get(`/api/contests/${contest.id}/race-results?format=pdf`).set(auth(other));
-  assert.equal(sheet.status, 403, 'results sheet: organizer only');
-  assert.equal((await request(app).get(`/api/contests/${contest.id}/race-results?format=pdf`)).status, 403);
+  assert.equal(sheet.status, 200, 'results sheet: for the racers too');
 });
 
 test('per-race standings PDFs 400 when the race is not in a league', async () => {
