@@ -1705,12 +1705,15 @@ function lapTimesTables(results) {
     const lapDur = (r, i) => (i < r.lap_ms.length
       ? ((r.lap_estimated || []).includes(i + 1) ? '≈ ' : '') + fmtElapsedMs(r.lap_ms[i] - (i > 0 ? r.lap_ms[i - 1] : 0)) : null);
     const anyEst = rows.some((r) => (r.lap_estimated || []).length);
+    // The place within this distance: the server's rank counts every distance
+    // together, so the 10K's winner read 79th behind the whole 5K field.
+    const places = sharedPlaces(rows);
     const lapCols = Array.from({ length: maxLaps }, (_, i) => `<th>${t('lap')} ${i + 1}</th>`).join('');
     html += `<div style="overflow-x:auto"><table class="board mt"><thead>
       <tr><th colspan="${3 + maxLaps + 1}">${esc(d || t('overall'))}</th></tr>
       <tr><th>${t('place')}</th><th>${t('bib')}</th><th>${t('participant')}</th>${lapCols}<th>${t('elapsed_col')}</th></tr></thead>
-      <tbody>${rows.map((r) => `<tr>
-        <td><strong>${r.rank}</strong></td><td><strong>${esc(r.bib || '')}</strong></td><td>${esc(r.participant)}</td>
+      <tbody>${rows.map((r, i) => `<tr>
+        <td><strong>${places[i]}</strong></td><td><strong>${esc(r.bib || '')}</strong></td><td>${esc(r.participant)}</td>
         ${Array.from({ length: maxLaps }, (_, i) => `<td style="font-variant-numeric:tabular-nums">${lapDur(r, i) || '–'}</td>`).join('')}
         <td style="font-variant-numeric:tabular-nums"><strong>${r.elapsed}</strong></td></tr>`).join('')}</tbody></table></div>
       ${anyEst ? `<p class="muted" style="font-size:0.8rem;margin:4px 0 0">${t('lap_estimated_note')}</p>` : ''}`;
@@ -1853,9 +1856,10 @@ function liveRaceView(results, id, dist, cat, gender, raceDone, checkpoints) {
   const stat = (n, label, cls) => `<div class="stat-tile ${cls}">
     <div class="stat-num">${n}</div>
     <div class="muted stat-label">${label}</div></div>`;
+  const livePlaces = sharedPlaces(finished); // within this distance (and filter), not the whole race
   const finishedHtml = finished.map((r, i) => {
     const diff = gapToLeader(r, leader, i === 0);
-    return `<tr><td><strong>${r.rank}</strong></td><td>${esc(r.bib || '')}</td><td>${nameCell(r)}</td>
+    return `<tr><td><strong>${livePlaces[i]}</strong></td><td>${esc(r.bib || '')}</td><td>${nameCell(r)}</td>
       <td style="font-variant-numeric:tabular-nums"><strong>${r.elapsed}</strong>${lapsDownChip(r)}</td>
       <td class="muted" style="font-variant-numeric:tabular-nums">${diff}</td>${cpCells(r)}</tr>`;
   }).join('') || `<tr><td colspan="${5 + cps.length}" class="muted">${t('no_results_yet')}</td></tr>`;
