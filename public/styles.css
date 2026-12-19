@@ -666,3 +666,8 @@ html[dir="rtl"] #toast { transform: translateX(50%); }
 .corr-ok { color: var(--ok); font-weight:700; }
 .corr-warn { color:#b8741a; }
 :root[data-theme="dark"] .corr-warn { color:#ffcf85; }
+
+/* ---------- private / public card ---------- */
+.vis-card { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+.vis-card.is-private { border:1px dashed rgba(124, 58, 237, 0.5); background: rgba(124, 58, 237, 0.06); }
+:root[data-theme="dark"] .vis-card.is-private { border-color: rgba(167, 139, 250, 0.6); background: rgba(167, 139, 250, 0.08); }

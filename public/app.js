@@ -1530,7 +1530,9 @@ async function viewPublicResults(id, tab) {
   if (c.is_organizer) tabs.push(['arrivals', 'arrival_times']);
   main.innerHTML = `
     <div class="pubresults">
-      ${c.visibility === 'private' ? `<div class="private-banner">${t('private_banner')}<br><span class="muted">${t('private_banner_how')}</span></div>` : ''}
+      ${c.visibility === 'private' ? `<div class="private-banner">${t('private_banner')}
+        ${c.is_organizer ? `<div style="margin-top:8px"><button class="btn small" id="vis-public">🌐 ${t('vis_make_public')}</button>
+          <span class="muted" style="font-size:0.8rem;margin-inline-start:6px">${t('private_banner_how')}</span></div>` : ''}</div>` : ''}
       <h1 style="text-align:center;margin-bottom:2px">${esc(c.title)}</h1>
       <p style="text-align:center;margin:0 0 ${c.started && c.status !== 'finished' && !c.timing_ended_at ? '8px' : '12px'};color:var(--muted)">${esc(fmtDate(c.start_at))} — ${c.status === 'finished' ? t('final_results_label') : t('results_word')}</p>
       ${c.started && c.status !== 'finished' && !c.timing_ended_at
@@ -1544,12 +1546,14 @@ async function viewPublicResults(id, tab) {
       ${state.user ? `<div style="text-align:center;margin:8px 0">
         <button class="btn small secondary" id="dl-csv">⬇ ${t('export_csv')}</button>
         <button class="btn small secondary" id="dl-taps">⬇ ${t('export_taps')}</button>
+        ${c.is_organizer && c.visibility !== 'private' ? `<button class="btn small secondary" id="vis-private" title="${t('vis_private_hint')}">🔒 ${t('vis_make_private')}</button>` : ''}
       </div>` : ''}
       <div id="pubbody"></div>
     </div>`;
 
   if (liveGun && c.started && c.status !== 'finished') startRaceClocks();
 
+  wireVisibility(c, () => viewPublicResults(id, tab));
   const csvBtn = document.getElementById('dl-csv');
   if (csvBtn) csvBtn.onclick = () => downloadAuthed(`/contests/${id}/race-results?format=csv`, `race-results-${id}.csv`);
   const tapsBtn = document.getElementById('dl-taps');
@@ -1729,6 +1733,26 @@ function lapTimesTables(results) {
       ${anyEst ? `<p class="muted" style="font-size:0.8rem;margin:4px 0 0">${t('lap_estimated_note')}</p>` : ''}`;
   }
   return html || `<p class="muted">${t('no_lap_races')}</p>`;
+}
+
+// ---------- private / public, from the website ----------
+// The same switch as the bot's 🔒 Private: private hides the race page, its
+// results, the live view and its league points from everyone but its
+// organizers. Wired wherever the page shows the buttons (#vis-public /
+// #vis-private), then the page is drawn again.
+function wireVisibility(c, redraw) {
+  const flip = async (visibility, ask) => {
+    if (!confirm(ask)) return;
+    try {
+      await api(`/contests/${c.id}`, { method: 'PATCH', body: { visibility } });
+      toast(visibility === 'public' ? `🌐 ${t('vis_now_public')}` : `🔒 ${t('vis_now_private')}`);
+      redraw();
+    } catch (err) { toast(err.message, true); }
+  };
+  const pub = document.getElementById('vis-public');
+  if (pub) pub.onclick = () => flip('public', t('vis_public_confirm'));
+  const priv = document.getElementById('vis-private');
+  if (priv) priv.onclick = () => flip('private', t('vis_private_confirm'));
 }
 
 // ---------- arrival times (organizer only) ----------
@@ -2458,6 +2482,16 @@ async function renderManage(box, c) {
       </div>
     </div>
 
+    <div class="card mt vis-card ${c.visibility === 'private' ? 'is-private' : ''}">
+      <div>
+        <h3 style="margin:0">${c.visibility === 'private' ? `🔒 ${t('vis_is_private')}` : `🌐 ${t('vis_is_public')}`}</h3>
+        <p class="muted" style="margin:4px 0 0;font-size:0.85rem">${c.visibility === 'private' ? t('vis_private_help') : t('vis_public_help')}</p>
+      </div>
+      ${c.visibility === 'private'
+        ? `<button class="btn small" id="vis-public">🌐 ${t('vis_make_public')}</button>`
+        : `<button class="btn small secondary" id="vis-private">🔒 ${t('vis_make_private')}</button>`}
+    </div>
+
     <div class="card mt corr-card">
       <div class="corr-head">
         <div>
@@ -2735,6 +2769,8 @@ async function renderManage(box, c) {
     } catch (err) { toast(err.message, true); }
     resultsFile.value = '';
   };
+
+  wireVisibility(c, () => viewContest(c.id, 'manage'));
 
   // ---- corrected results: download the sheet, fix "Final result", upload ----
   const corrName = `${String(c.title || 'results').replace(/[\\/:*?"<>|]+/g, ' ').trim()} - results for correction.xlsx`;
