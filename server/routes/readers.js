@@ -10,7 +10,7 @@ const { parseXlsxSheets, writeXlsx } = require('../xlsx');
 const { getContest, isOrganizer, canView } = require('./contests');
 const { computeRaceResults, formatElapsed, isFemaleG, isMaleG, genderLabelG } = require('../race-results');
 const { normalizeSettings, computeLeagueStandings, scoreRace } = require('../league-scoring');
-const { raceResultsPdf, leagueIndividualPdf, leagueTeamPdf, raceTeamPointsPdf } = require('../results-pdf');
+const { arrivalOrderPdf, raceResultsPdf, leagueIndividualPdf, leagueTeamPdf, raceTeamPointsPdf } = require('../results-pdf');
 
 const uploadMemory = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
@@ -1773,11 +1773,19 @@ router.get('/contests/:id/race-results', async (req, res) => {
     // them (a private race is already shut to everyone but its organizers by
     // viewableContest). The raw exports — the CSV and the taps log — stay
     // organizer-only.
+    // ...except the arrival order (bib + result), which the timer sends to
+    // the race's organizer from the bot: organizer-only.
     const publicDoc = !doc || ['teampoints', 'individual', 'team'].includes(doc);
     if (!publicDoc && !isOrganizer(contest, req.user)) return res.status(403).json({ error: 'organizer only' });
     // A download is traffic too (the race's audience report counts them).
     try { require('../analytics').recordHit(req, { kind: 'pdf', contestId: contest.id }); } catch { /* never blocks the file */ }
     try {
+      if (doc === 'arrivals') {
+        const buf = await arrivalOrderPdf(contest, results);
+        return res.type('application/pdf')
+          .set('Content-Disposition', `attachment; filename="arrival-order-${contest.id}.pdf"`)
+          .send(buf);
+      }
       // This race's team points worked out rider by rider, by the league's rules.
       if (doc === 'teampoints') {
         const lr = db.prepare('SELECT league_id FROM league_races WHERE contest_id = ?').get(contest.id);

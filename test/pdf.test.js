@@ -135,3 +135,14 @@ test('per-race standings PDFs 400 when the race is not in a league', async () =>
     assert.equal(res.status, 400, `${doc}: not in a league`);
   }
 });
+
+test('the arrival-order PDF (bib + result) is for the organizer only', async () => {
+  const url = `/api/contests/${contest.id}/race-results?format=pdf&doc=arrivals`;
+  assert.equal((await request(app).get(url)).status, 403);
+  assert.equal((await request(app).get(url).set(auth(other))).status, 403);
+  const res = await request(app).get(url).set(auth(org)).buffer(true)
+    .parse((r, cb) => { const c = []; r.on('data', (d) => c.push(Buffer.from(d))); r.on('end', () => cb(null, Buffer.concat(c))); });
+  assert.equal(res.status, 200);
+  assert.ok(isPdf(res));
+  assert.match(res.headers['content-disposition'], /arrival-order-/);
+});

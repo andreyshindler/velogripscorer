@@ -443,6 +443,7 @@ const HELP = [
   '/pdf — download the results PDF',
   '/league — season league standings + CSV/PDF',
   '/link — the race\'s public link, to forward to spectators (sent by itself when the race goes live)',
+  '/arrivals — 🏁 PDF of bib + result in arrival order, to send to the race organizer',
   '/whois &lt;chip&gt; — 🔎 is this chip registered? To whom, in which races and sports (all races, not just the selected one)',
   '/private — 🔒 hide the race (page, results, league points) until the results are checked, and back to public',
   '/stats — site traffic: visitors, views, who is watching now (a weekly summary comes by itself on Sunday 09:00, and each race\'s audience after it ends)',
@@ -1576,14 +1577,17 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
     const inLeague = db.prepare('SELECT 1 FROM league_races WHERE contest_id = ?').get(c.id);
     const resultsPdf = btn('📑 Results PDF', 'rpdf:results');
     const emailResults = btn('📧 Email results', `emask:rr:${c.id}:results`);
+    // Bib + result in finishing order: the sheet for the race's organizer.
+    const arrivals = btn('🏁 Arrival order PDF (bib + result)', 'rpdf:arrivals');
     const rows = inLeague
       ? [
         [resultsPdf, btn('🧮 Team points PDF', 'rpdf:teampoints')],
+        [arrivals],
         [btn('📑 Individual PDF', 'rpdf:individual'), btn('📑 Team PDF', 'rpdf:team')],
         [emailResults],
         [btn('📧 Email Individual', `emask:rr:${c.id}:individual`), btn('📧 Email Team', `emask:rr:${c.id}:team`)],
       ]
-      : [[resultsPdf, emailResults]];
+      : [[resultsPdf, emailResults], [arrivals]];
     await send.message(chatId, inLeague ? 'Results / league standings:' : 'Results PDF / email:', { reply_markup: kb(rows) });
   }
 
@@ -1594,6 +1598,12 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
       const res = await A('GET', `/contests/${c.id}/race-results?format=pdf`);
       if (res.status >= 400 || !res.buffer) { await send.message(chatId, '⚠️ Could not build the PDF.'); return; }
       await send.document(chatId, `race-results-${c.id}.pdf`, res.buffer, `${c.title} — results`);
+      return;
+    }
+    if (doc === 'arrivals') {
+      const res = await A('GET', `/contests/${c.id}/race-results?format=pdf&doc=arrivals`);
+      if (res.status >= 400 || !res.buffer) { await send.message(chatId, '⚠️ Could not build the PDF.'); return; }
+      await send.document(chatId, `arrival-order-${c.id}.pdf`, res.buffer, `${c.title} — סדר הגעה (ביב + תוצאה)`);
       return;
     }
     if (doc === 'teampoints') {
@@ -2116,6 +2126,7 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
       case '/league': return cmdLeague(chatId);
       case '/link': return cmdLink(chatId);
       case '/private': return cmdPrivacy(chatId);
+      case '/arrivals': return raceStandingsPdf(chatId, 'arrivals');
       case '/whois':
       case '/chipinfo': return cmdWhois(chatId, rest);
       case '/stats': return cmdStats(chatId, 'today');
@@ -2667,6 +2678,7 @@ const OPERATOR_COMMANDS = [
   { command: 'pdf', description: 'Download the results PDF' },
   { command: 'league', description: 'Season league standings' },
   { command: 'link', description: 'Public link of the race, for spectators' },
+  { command: 'arrivals', description: 'PDF: bib + result in arrival order (for the organizer)' },
   { command: 'whois', description: 'Is a chip registered, and to whom (all races)' },
   { command: 'private', description: 'Hide the race until results are checked (on/off)' },
   { command: 'stats', description: 'Site traffic: visitors, views, who is watching' },

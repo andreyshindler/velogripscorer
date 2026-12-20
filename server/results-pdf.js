@@ -27,7 +27,7 @@ const H = {
   place: 'מקום', bib: 'מס׳', name: 'שם', team: 'קבוצה', category: 'קטגוריה',
   gender: 'מין', time: 'זמן', behind: 'פער', status: 'סטטוס', distance: 'מרחק',
   total: 'סה״כ', overall: 'כללי', female: 'נשים', male: 'גברים',
-  finishers: 'מסיימים', dnf: 'לא סיימו', league_absent: 'רוכבי הליגה שלא השתתפו', races: 'מרוצים', counted: 'נספרים',
+  finishers: 'מסיימים', dnf: 'לא סיימו', league_absent: 'רוכבי הליגה שלא השתתפו', arrival_order: 'סדר הגעה', races: 'מרוצים', counted: 'נספרים',
   teamStandings: 'ניקוד קבוצתי', individualStandings: 'ניקוד אישי',
   // הקפה / הקפות, as the web UI says it (public/i18n.js he.lap / he.laps).
   // This used to read 'סיבובים', which nothing rendered and the website never
@@ -510,4 +510,61 @@ function categorySections(rows) {
 
 // raceSectionRows is exported for the tests: it carries the placing, tie and
 // gap rules, none of which can be read back out of a rendered PDF.
-module.exports = { raceResultsPdf, leagueTeamPdf, leagueIndividualPdf, raceTeamPointsPdf, raceSectionRows, categorySections };
+// ---------------------------------------------------------------------------
+// Arrival order: bib and result only, in the order they crossed the line —
+// the sheet a timer hands the race's organizer. Every distance together, by
+// the moment of the finish (wave gun + time), three columns to a page;
+// non-finishers close it, the status where the time goes.
+// ---------------------------------------------------------------------------
+async function arrivalOrderPdf(contest, results) {
+  const ctx = await newDoc(false);
+  addPage(ctx);
+  const at = (r) => {
+    const g = r.wave_started_at ? Date.parse(r.wave_started_at) + (r.wave_gun_offset_ms || 0) : 0;
+    return (Number.isNaN(g) ? 0 : g) + (r.elapsed_ms || 0);
+  };
+  const finished = results.filter((r) => r.status === 'finished').sort((a, b) => at(a) - at(b));
+  const out = results.filter((r) => ['DNF', 'DSQ'].includes(r.status) && !r.league_no_show)
+    .sort((a, b) => String(a.bib).localeCompare(String(b.bib), undefined, { numeric: true }));
+  const rows = [
+    ...finished.map((r, i) => ({ n: i + 1, bib: r.bib, time: r.elapsed })),
+    ...out.map((r) => ({ n: '', bib: r.bib, time: STATUS_HE[r.status] || r.status })),
+  ];
+  const cols = [
+    { header: '#', width: 34, align: 'r', render: (r) => r.n },
+    { header: 'ביב', width: 50, align: 'r', render: (r) => r.bib },
+    { header: 'תוצאה', width: 70, align: 'r', render: (r) => r.time },
+  ];
+  const blockW = cols.reduce((sum, c) => sum + c.width, 0);
+  const GAP = 26, PER_PAGE = 3;
+  const fullW = blockW * PER_PAGE + GAP * (PER_PAGE - 1);
+  const left = (ctx.size.W - fullW) / 2;
+  drawTitle(ctx, contest.title || 'Results', 15, left, fullW);
+  drawSub(ctx, `${H.arrival_order} · ${finished.length} ${H.finishers}${out.length ? ` · ${out.length} ${H.dnf}` : ''}`, left, fullW);
+
+  let i = 0;
+  let top = ctx.y;
+  while (i < rows.length) {
+    const fit = Math.max(1, Math.floor((top - MARGIN) / ROW_H) - 1); // one row is the header
+    // RTL: the first block on the right, then leftwards.
+    for (let b = 0; b < PER_PAGE && i < rows.length; b++) {
+      const x0 = left + (PER_PAGE - 1 - b) * (blockW + GAP);
+      ctx.y = top;
+      drawHeaderRow(ctx, cols, x0);
+      for (let k = 0; k < fit && i < rows.length; k++, i++) {
+        if (k % 2 === 1) ctx.page.drawRectangle({ x: x0, y: ctx.y - ROW_H + 3, width: blockW, height: ROW_H, color: ROW_ALT });
+        const ty = ctx.y - ROW_H + 7;
+        let x = x0;
+        for (const c of cols.slice().reverse()) {
+          drawCell(ctx, c.render(rows[i]), c, x, ty, CELL_SIZE, false);
+          x += c.width;
+        }
+        ctx.y -= ROW_H;
+      }
+    }
+    if (i < rows.length) { addPage(ctx); top = ctx.y; }
+  }
+  return Buffer.from(await ctx.doc.save());
+}
+
+module.exports = { arrivalOrderPdf, raceResultsPdf, leagueTeamPdf, leagueIndividualPdf, raceTeamPointsPdf, raceSectionRows, categorySections };

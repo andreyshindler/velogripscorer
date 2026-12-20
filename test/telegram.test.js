@@ -1649,3 +1649,16 @@ test('the camera reminder\'s buttons keep the answer on the race', async () => {
   assert.equal(state(), 'none');
   assert.match(send.last('message').text, /לא אזכיר שוב/);
 });
+
+test('/arrivals sends the arrival-order PDF of the selected race', async () => {
+  const org = { Authorization: `Bearer ${organizer.token}` };
+  const id = (await request(app).post('/api/contests').set(org)
+    .send({ kind: 'race', title: 'Arrivals race', start_at: past, end_at: future })).body.id;
+  await text(ALLOWED, `/use ${id}`);
+  send.reset();
+  await text(ALLOWED, '/arrivals');
+  const doc = send.last('document');
+  assert.ok(doc, 'a document was sent');
+  assert.equal(doc.filename, `arrival-order-${id}.pdf`);
+  assert.match(doc.caption, /סדר הגעה/);
+});
