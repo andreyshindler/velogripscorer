@@ -19,6 +19,7 @@ const { logActivity } = require('./activity-log');
 const { signToken } = require('./auth');
 const { getContest, isOrganizer } = require('./routes/contests');
 const { computeRaceResults, genderLabelG } = require('./race-results');
+const { nameFromDisposition } = require('./filenames');
 const { compareCategories } = require('./league-scoring');
 const defaultMailer = require('./mailer');
 
@@ -1548,7 +1549,7 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
     if (!c) return;
     const res = await A('GET', `/contests/${c.id}/race-results?format=csv`);
     if (res.status >= 400) { await send.message(chatId, '⚠️ Could not build the CSV.'); return; }
-    await send.document(chatId, `race-results-${c.id}.csv`, res.text, `${c.title} — results`);
+    await send.document(chatId, res.filename || `race-results-${c.id}.csv`, res.text, `${c.title} — results`);
   }
 
   // Site traffic: today / week / month / year, or the most watched races and
@@ -1571,7 +1572,7 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
     if (!c) return;
     const res = await A('GET', `/contests/${c.id}/race-results?format=pdf`);
     if (res.status >= 400 || !res.buffer) { await send.message(chatId, '⚠️ Could not build the PDF.'); return; }
-    await send.document(chatId, `race-results-${c.id}.pdf`, res.buffer, `${c.title} — results`);
+    await send.document(chatId, res.filename || `race-results-${c.id}.pdf`, res.buffer, `${c.title} — results`);
     // Offer the results PDF again and by email, plus (for a league race) the
     // season PDFs.
     const inLeague = db.prepare('SELECT 1 FROM league_races WHERE contest_id = ?').get(c.id);
@@ -1597,26 +1598,26 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
     if (doc === 'results') {
       const res = await A('GET', `/contests/${c.id}/race-results?format=pdf`);
       if (res.status >= 400 || !res.buffer) { await send.message(chatId, '⚠️ Could not build the PDF.'); return; }
-      await send.document(chatId, `race-results-${c.id}.pdf`, res.buffer, `${c.title} — results`);
+      await send.document(chatId, res.filename || `race-results-${c.id}.pdf`, res.buffer, `${c.title} — results`);
       return;
     }
     if (doc === 'arrivals') {
       const res = await A('GET', `/contests/${c.id}/race-results?format=pdf&doc=arrivals`);
       if (res.status >= 400 || !res.buffer) { await send.message(chatId, '⚠️ Could not build the PDF.'); return; }
-      await send.document(chatId, `arrival-order-${c.id}.pdf`, res.buffer, `${c.title} — סדר הגעה (ביב + תוצאה)`);
+      await send.document(chatId, res.filename || `arrival-order-${c.id}.pdf`, res.buffer, `${c.title} — סדר הגעה (ביב + תוצאה)`);
       return;
     }
     if (doc === 'teampoints') {
       // this race's team score worked out: each rider's place and points
       const res = await A('GET', `/contests/${c.id}/race-results?format=pdf&doc=teampoints`);
       if (res.status >= 400 || !res.buffer) { await send.message(chatId, '⚠️ Could not build the PDF.'); return; }
-      await send.document(chatId, `team-points-${c.id}.pdf`, res.buffer, `${c.title} — team points`);
+      await send.document(chatId, res.filename || `team-points-${c.id}.pdf`, res.buffer, `${c.title} — team points`);
       return;
     }
     const which = doc === 'team' ? 'team' : 'individual';
     const res = await A('GET', `/contests/${c.id}/race-results?format=pdf&doc=${which}`);
     if (res.status >= 400 || !res.buffer) { await send.message(chatId, '⚠️ Could not build the PDF.'); return; }
-    await send.document(chatId, `${which}-standings-${c.id}.pdf`, res.buffer, `${c.title} — ${which} standings`);
+    await send.document(chatId, res.filename || `${which}-standings-${c.id}.pdf`, res.buffer, `${c.title} — ${which} standings`);
   }
 
   // ---- league standings ----
@@ -1681,14 +1682,14 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
     const which = table === 'team' ? 'team' : 'individual';
     const res = await A('GET', `/leagues/${id}/standings?format=csv&table=${which}`);
     if (res.status >= 400) { await send.message(chatId, '⚠️ Could not build the CSV.'); return; }
-    await send.document(chatId, `league-${id}-${which}.csv`, res.text, `League standings — ${which}`);
+    await send.document(chatId, res.filename || `league-${id}-${which}.csv`, res.text, `League standings — ${which}`);
   }
 
   async function leaguePdf(chatId, id, table) {
     const which = table === 'team' ? 'team' : 'individual';
     const res = await A('GET', `/leagues/${id}/standings?format=pdf&table=${which}`);
     if (res.status >= 400 || !res.buffer) { await send.message(chatId, '⚠️ Could not build the PDF.'); return; }
-    await send.document(chatId, `league-${id}-${which}.pdf`, res.buffer, `League standings — ${which}`);
+    await send.document(chatId, res.filename || `league-${id}-${which}.pdf`, res.buffer, `League standings — ${which}`);
   }
 
   // ---- email a standings/results PDF to a predefined recipient ----
@@ -1766,7 +1767,7 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
       await mailer.sendMail({
         to: to.email, subject: doc.subject,
         text: `${doc.subject}\n\nSent from VeloGripScorer.`,
-        attachments: [{ filename: doc.filename, content: res.buffer }],
+        attachments: [{ filename: res.filename || doc.filename, content: res.buffer }],
       });
     } catch (err) {
       return send.message(chatId, `⚠️ Email failed: ${esc(String(err.message || err))}`);
@@ -2655,14 +2656,17 @@ function localApi(apiBase) {
     }), { connectOnly: method !== 'GET' });
     // Binary responses (PDF) come back as a Buffer; text/JSON keep their path.
     const ctype = res.headers.get('content-type') || '';
+    // The readable file name the server gave the download ("<race> - תוצאות -
+    // 18.12.2026.pdf"), so a document sent from the bot is named the same.
+    const filename = nameFromDisposition(res.headers.get('content-disposition'));
     if (/application\/pdf|application\/octet-stream/.test(ctype)) {
       const buffer = Buffer.from(await res.arrayBuffer());
-      return { status: res.status, buffer };
+      return { status: res.status, buffer, filename };
     }
     const text = await res.text();
     let json;
     try { json = JSON.parse(text); } catch { /* non-JSON (CSV) */ }
-    return { status: res.status, json, text };
+    return { status: res.status, json, text, filename };
   };
 }
 

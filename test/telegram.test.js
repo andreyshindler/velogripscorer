@@ -14,6 +14,7 @@ process.env.TELEGRAM_ALLOWED_USER_IDS = '42'; // only user 42 may talk to the bo
 const request = require('supertest');
 const { app, seedAdmin } = require('../server/index');
 const { createBotCore } = require('../server/telegram');
+const { nameFromDisposition } = require('../server/filenames');
 
 seedAdmin();
 
@@ -33,12 +34,14 @@ const api = async (method, p, { token, body } = {}) => {
   let r = request(app)[method.toLowerCase()](`/api${p}`);
   if (token) r = r.set('Authorization', `Bearer ${token}`);
   if (body !== undefined) r = r.send(body);
+  // like the real client, it hands back the readable name the server gave the file
+  const named = (res) => nameFromDisposition(res.headers['content-disposition']);
   if (/[?&]format=pdf(&|$)/.test(p)) {
     const res = await r.buffer(true).parse(binaryParser);
-    return { status: res.status, buffer: res.body };
+    return { status: res.status, buffer: res.body, filename: named(res) };
   }
   const res = await r;
-  return { status: res.status, json: res.body, text: res.text };
+  return { status: res.status, json: res.body, text: res.text, filename: named(res) };
 };
 
 // collecting fake Telegram transport
@@ -259,7 +262,7 @@ test('/csv sends a document with a UTF-8 BOM', async () => {
   await text(ALLOWED, '/csv');
   const doc = send.last('document');
   assert.ok(doc, 'a document was sent');
-  assert.equal(doc.filename, `race-results-${contestId}.csv`);
+  assert.match(doc.filename, /^Telegram race - תוצאות - \d{2}\.\d{2}\.\d{4}\.csv$/);
   assert.ok(doc.content.startsWith('﻿'), 'CSV starts with the Excel BOM');
 });
 
@@ -289,13 +292,13 @@ test('/league lists leagues, shows standings, and sends CSVs', async () => {
   await tap(ALLOWED, `lgcsv:${league.id}:individual`);
   let doc = send.last('document');
   assert.ok(doc, 'individual CSV sent');
-  assert.equal(doc.filename, `league-${league.id}-individual.csv`);
+  assert.match(doc.filename, /^Bot League 2026 - דירוג אישי - \d{2}\.\d{2}\.\d{4}\.csv$/);
   assert.ok(doc.content.startsWith('﻿'), 'CSV starts with the Excel BOM');
 
   send.reset();
   await tap(ALLOWED, `lgcsv:${league.id}:team`);
   doc = send.last('document');
-  assert.equal(doc.filename, `league-${league.id}-team.csv`);
+  assert.match(doc.filename, /^Bot League 2026 - דירוג קבוצתי - \d{2}\.\d{2}\.\d{4}\.csv$/);
 });
 
 test('the add wizard offers existing categories and teams (this race + its league), and a new one', async () => {
@@ -420,7 +423,7 @@ test('/pdf sends a PDF document', async () => {
   await text(ALLOWED, '/pdf');
   const doc = send.last('document');
   assert.ok(doc, 'a document was sent');
-  assert.equal(doc.filename, `race-results-${contestId}.pdf`);
+  assert.match(doc.filename, /^Telegram race - תוצאות - \d{2}\.\d{2}\.\d{4}\.pdf$/);
   assert.ok(Buffer.isBuffer(doc.content), 'PDF content is a Buffer');
   assert.equal(doc.content.subarray(0, 5).toString('latin1'), '%PDF-');
 
@@ -435,7 +438,7 @@ test('/pdf sends a PDF document', async () => {
   await tap(ALLOWED, 'rpdf:results');
   const again = send.last('document');
   assert.ok(again, 'Results PDF button sent a document');
-  assert.equal(again.filename, `race-results-${contestId}.pdf`);
+  assert.match(again.filename, /^Telegram race - תוצאות - \d{2}\.\d{2}\.\d{4}\.pdf$/);
   assert.equal(again.content.subarray(0, 5).toString('latin1'), '%PDF-');
 
   // and Team points PDF sends this race's team score worked out
@@ -443,7 +446,7 @@ test('/pdf sends a PDF document', async () => {
   await tap(ALLOWED, 'rpdf:teampoints');
   const tp = send.last('document');
   assert.ok(tp, 'Team points PDF button sent a document');
-  assert.equal(tp.filename, `team-points-${contestId}.pdf`);
+  assert.match(tp.filename, /^Telegram race - ניקוד קבוצתי - \d{2}\.\d{2}\.\d{4}\.pdf$/);
   assert.equal(tp.content.subarray(0, 5).toString('latin1'), '%PDF-');
 });
 
@@ -467,7 +470,7 @@ test('league PDF buttons send PDF documents', async () => {
     await tap(ALLOWED, `lgpdf:${league.id}:${which}`);
     const doc = send.last('document');
     assert.ok(doc, `${which} PDF sent`);
-    assert.equal(doc.filename, `league-${league.id}-${which}.pdf`);
+    assert.match(doc.filename, new RegExp(`^Bot League 2026 - ${which === 'team' ? 'דירוג קבוצתי' : 'דירוג אישי'} - \\d{2}\\.\\d{2}\\.\\d{4}\\.pdf$`));
     assert.ok(Buffer.isBuffer(doc.content), 'PDF content is a Buffer');
     assert.equal(doc.content.subarray(0, 5).toString('latin1'), '%PDF-');
   }
@@ -502,7 +505,7 @@ test('email flow: pick a predefined recipient and the PDF is mailed', async () =
   await etap(`emto:rr:${contestId}:results:0`);
   assert.equal(mailed.length, 1, 'one email sent');
   assert.equal(mailed[0].to, 'committee@club.org');
-  assert.equal(mailed[0].attachments[0].filename, `race-results-${contestId}.pdf`);
+  assert.match(mailed[0].attachments[0].filename, /^Telegram race - תוצאות - \d{2}\.\d{2}\.\d{4}\.pdf$/);
   assert.ok(Buffer.isBuffer(mailed[0].attachments[0].content), 'PDF attached as a Buffer');
   assert.match(esend.last('message').text, /Sent/);
 });
@@ -1659,6 +1662,6 @@ test('/arrivals sends the arrival-order PDF of the selected race', async () => {
   await text(ALLOWED, '/arrivals');
   const doc = send.last('document');
   assert.ok(doc, 'a document was sent');
-  assert.equal(doc.filename, `arrival-order-${id}.pdf`);
+  assert.match(doc.filename, /^Arrivals race - סדר הגעה - \d{2}\.\d{2}\.\d{4}\.pdf$/, 'named for people');
   assert.match(doc.caption, /סדר הגעה/);
 });

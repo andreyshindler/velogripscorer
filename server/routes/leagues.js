@@ -13,6 +13,7 @@ const { computeRaceResults, genderLabelG } = require('../race-results');
 const { normalizeSettings, computeLeagueStandings, presetSettings } = require('../league-scoring');
 const { leagueTeamPdf, leagueIndividualPdf } = require('../results-pdf');
 const { isTimeOnlySport } = require('../race-results');
+const { niceName, disposition, leagueAbout } = require('../filenames');
 const { canView } = require('./contests');
 
 const router = express.Router();
@@ -182,7 +183,7 @@ router.get('/leagues/:id/standings', async (req, res) => {
     const table = req.query.table === 'team' ? 'team' : 'individual';
     const csv = table === 'team' ? teamCsv(teams, raceList) : individualCsv(individual, raceList);
     return res.type('text/csv; charset=utf-8')
-      .set('Content-Disposition', `attachment; filename="league-${league.id}-${table}.csv"`)
+      .set('Content-Disposition', disposition(niceName(leagueAbout(league), table, lastRaceAt || new Date().toISOString(), 'csv'), `league-${league.id}-${table}.csv`))
       .send('﻿' + csv); // BOM so Excel reads Hebrew as UTF-8
   }
   if (req.query.format === 'pdf') {
@@ -193,7 +194,7 @@ router.get('/leagues/:id/standings', async (req, res) => {
         ? await leagueTeamPdf(leagueJson(league), teams, raceList)
         : await leagueIndividualPdf(leagueJson(league), individual, raceList);
       return res.type('application/pdf')
-        .set('Content-Disposition', `attachment; filename="league-${league.id}-${table}.pdf"`)
+        .set('Content-Disposition', disposition(niceName(leagueAbout(league), table, lastRaceAt || new Date().toISOString(), 'pdf'), `league-${league.id}-${table}.pdf`))
         .send(buf);
     } catch (err) {
       return res.status(500).json({ error: 'pdf build failed' });

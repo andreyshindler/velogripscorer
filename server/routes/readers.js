@@ -7,6 +7,7 @@ const { requireAuth, requireAdmin } = require('../auth');
 const { sseBroadcast } = require('../events');
 const multer = require('multer');
 const { parseXlsxSheets, writeXlsx } = require('../xlsx');
+const { niceName, disposition, leagueAbout } = require('../filenames');
 const { getContest, isOrganizer, canView } = require('./contests');
 const { computeRaceResults, formatElapsed, isFemaleG, isMaleG, genderLabelG } = require('../race-results');
 const { normalizeSettings, computeLeagueStandings, scoreRace } = require('../league-scoring');
@@ -528,7 +529,7 @@ router.get('/contests/:id/reads', requireAuth, (req, res) => {
     const header = 'read_at,epc,bib,participant,reader,location,rssi';
     const cell = (v) => (/[",\n]/.test(String(v ?? '')) ? `"${String(v).replace(/"/g, '""')}"` : String(v ?? ''));
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="reads-${contest.id}.csv"`);
+    res.setHeader('Content-Disposition', disposition(niceName(contest.title, 'reads', contest.start_at, 'csv'), `reads-${contest.id}.csv`));
     return res.send(
       '﻿' + [header, ...rows.map((x) => [x.read_at, x.epc, cell(x.bib), cell(x.participant), cell(x.reader_name), cell(x.reader_location), x.rssi ?? ''].join(','))].join('\n') + '\n'
     );
@@ -639,9 +640,8 @@ router.get('/contests/:id/startlist.xlsx', requireAuth, (req, res) => {
     ]);
   }
   const file = `start-list-${contest.id}.xlsx`;
-  const nice = `${String(contest.title || 'start list').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80)} - start list.xlsx`;
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-  res.setHeader('Content-Disposition', `attachment; filename="${file}"; filename*=UTF-8''${encodeURIComponent(nice)}`);
+  res.setHeader('Content-Disposition', disposition(niceName(contest.title, 'startlist', contest.start_at, 'xlsx'), file));
   res.send(writeXlsx(out));
 });
 
@@ -1294,9 +1294,8 @@ router.get('/contests/:id/results-correction.xlsx', requireAuth, (req, res) => {
       ...(lapHeader.length ? lapCells(withLaps.get(normBib(r.bib)), nLaps) : []),
     ]);
   }
-  const nice = `${String(contest.title || 'results').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80)} - results for correction.xlsx`;
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-  res.setHeader('Content-Disposition', `attachment; filename="results-correction-${contest.id}.xlsx"; filename*=UTF-8''${encodeURIComponent(nice)}`);
+  res.setHeader('Content-Disposition', disposition(niceName(contest.title, 'correction', contest.start_at, 'xlsx'), `results-correction-${contest.id}.xlsx`));
   res.send(writeXlsx(out));
 });
 
@@ -1763,7 +1762,7 @@ router.get('/contests/:id/race-results', async (req, res) => {
     // CSV export is organizer-only; the public page still reads the JSON results.
     if (!isOrganizer(contest, req.user)) return res.status(403).json({ error: 'organizer only' });
     return res.type('text/csv; charset=utf-8')
-      .set('Content-Disposition', `attachment; filename="race-results-${contest.id}.csv"`)
+      .set('Content-Disposition', disposition(niceName(contest.title, 'results', contest.start_at, 'csv'), `race-results-${contest.id}.csv`))
       .send('﻿' + resultsCsv(results)); // BOM so Excel reads Hebrew as UTF-8
   }
   if (req.query.format === 'pdf') {
@@ -1783,7 +1782,7 @@ router.get('/contests/:id/race-results', async (req, res) => {
       if (doc === 'arrivals') {
         const buf = await arrivalOrderPdf(contest, results);
         return res.type('application/pdf')
-          .set('Content-Disposition', `attachment; filename="arrival-order-${contest.id}.pdf"`)
+          .set('Content-Disposition', disposition(niceName(contest.title, 'arrivals', contest.start_at, 'pdf'), `arrival-order-${contest.id}.pdf`))
           .send(buf);
       }
       // This race's team points worked out rider by rider, by the league's rules.
@@ -1794,7 +1793,7 @@ router.get('/contests/:id/race-results', async (req, res) => {
         const settings = normalizeSettings(league.settings);
         const buf = await raceTeamPointsPdf(contest, scoreRace(computeRaceResults(contest), settings), settings);
         return res.type('application/pdf')
-          .set('Content-Disposition', `attachment; filename="team-points-${contest.id}.pdf"`)
+          .set('Content-Disposition', disposition(niceName(contest.title, 'teampoints', contest.start_at, 'pdf'), `team-points-${contest.id}.pdf`))
           .send(buf);
       }
       // Season standings PDFs (team / per-category individual) require the race
@@ -1813,12 +1812,12 @@ router.get('/contests/:id/race-results', async (req, res) => {
           name = `individual-standings-${contest.id}.pdf`;
         }
         return res.type('application/pdf')
-          .set('Content-Disposition', `attachment; filename="${name}"`)
+          .set('Content-Disposition', disposition(niceName(leagueAbout(lc.league), doc, contest.start_at, 'pdf'), name))
           .send(buf);
       }
       const buf = await raceResultsPdf(contest, results); // async; Express 4 won't catch a rejection
       return res.type('application/pdf')
-        .set('Content-Disposition', `attachment; filename="race-results-${contest.id}.pdf"`)
+        .set('Content-Disposition', disposition(niceName(contest.title, 'results', contest.start_at, 'pdf'), `race-results-${contest.id}.pdf`))
         .send(buf);
     } catch (err) {
       return res.status(500).json({ error: 'pdf build failed' });
@@ -2029,7 +2028,7 @@ router.get('/contests/:id/taps', (req, res) => {
     [i + 1, cell(r.bib), cell(r.epc), cell(r.name), r.tap, r.timeTap, '',
       cell(r.distance), cell(r.category), cell(r.team), cell(r.gender), cell(r.reader), r.antenna, r.peak, r.timeOfDay].join(','));
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader('Content-Disposition', `attachment; filename="race-${contest.id}-taps.csv"`);
+  res.setHeader('Content-Disposition', disposition(niceName(contest.title, 'taps', contest.start_at, 'csv'), `race-${contest.id}-taps.csv`));
   res.send('﻿' + [header.join(','), ...lines].join('\n') + '\n'); // BOM so Excel reads Hebrew
 });
 

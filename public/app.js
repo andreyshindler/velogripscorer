@@ -129,7 +129,13 @@ async function downloadAuthed(path, filename) {
     const blob = await res.blob();
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = filename;
+    // The server names every download for people ("<race> - תוצאות - 18.12.2026.pdf");
+    // the name passed in is only the fallback.
+    const cd = res.headers.get('content-disposition') || '';
+    const star = cd.match(/filename\*=UTF-8''([^;]+)/i);
+    let named = '';
+    if (star) { try { named = decodeURIComponent(star[1].trim()); } catch { named = ''; } }
+    a.download = named || filename;
     document.body.appendChild(a);
     a.click();
     a.remove();

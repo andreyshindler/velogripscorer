@@ -146,3 +146,15 @@ test('the arrival-order PDF (bib + result) is for the organizer only', async () 
   assert.ok(isPdf(res));
   assert.match(res.headers['content-disposition'], /arrival-order-/);
 });
+
+test('downloads are named for people: race, what, and the race day', async () => {
+  const res = await request(app).get(`/api/contests/${contest.id}/race-results?format=pdf`).set(auth(org));
+  const { nameFromDisposition } = require('../server/filenames');
+  assert.match(nameFromDisposition(res.headers['content-disposition']), /^מרוץ הנגב - תוצאות - \d{2}\.\d{2}\.\d{4}\.pdf$/);
+  const csv = await request(app).get(`/api/contests/${contest.id}/race-results?format=csv`).set(auth(org));
+  assert.match(nameFromDisposition(csv.headers['content-disposition']), /^מרוץ הנגב - תוצאות - .*\.csv$/);
+  const taps = await request(app).get(`/api/contests/${contest.id}/taps`).set(auth(org));
+  assert.match(nameFromDisposition(taps.headers['content-disposition']), /^מרוץ הנגב - יומן חציות - .*\.csv$/);
+  const lg = await request(app).get(`/api/leagues/${league.id}/standings?format=pdf&table=team`);
+  assert.match(nameFromDisposition(lg.headers['content-disposition']), /^ליגת הנגב 2026 - דירוג קבוצתי - .*\.pdf$/);
+});
