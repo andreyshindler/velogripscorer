@@ -444,7 +444,7 @@ const HELP = [
   '/pdf — download the results PDF',
   '/league — season league standings + CSV/PDF',
   '/link — the race\'s public link, to forward to spectators (sent by itself when the race goes live)',
-  '/arrivals — 🏁 PDF of bib + result in arrival order, to send to the race organizer',
+  '/arrivals — 🏁 PDF of bib + result, ranked by time, to send to the race organizer',
   '/whois &lt;chip&gt; — 🔎 is this chip registered? To whom, in which races and sports (all races, not just the selected one)',
   '/private — 🔒 hide the race (page, results, league points) until the results are checked, and back to public',
   '/stats — site traffic: visitors, views, who is watching now (a weekly summary comes by itself on Sunday 09:00, and each race\'s audience after it ends)',
@@ -1579,7 +1579,7 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
     const resultsPdf = btn('📑 Results PDF', 'rpdf:results');
     const emailResults = btn('📧 Email results', `emask:rr:${c.id}:results`);
     // Bib + result in finishing order: the sheet for the race's organizer.
-    const arrivals = btn('🏁 Arrival order PDF (bib + result)', 'rpdf:arrivals');
+    const arrivals = btn('🏁 Bib + result PDF (by time)', 'rpdf:arrivals');
     const rows = inLeague
       ? [
         [resultsPdf, btn('🧮 Team points PDF', 'rpdf:teampoints')],
@@ -1604,7 +1604,7 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
     if (doc === 'arrivals') {
       const res = await A('GET', `/contests/${c.id}/race-results?format=pdf&doc=arrivals`);
       if (res.status >= 400 || !res.buffer) { await send.message(chatId, '⚠️ Could not build the PDF.'); return; }
-      await send.document(chatId, res.filename || `arrival-order-${c.id}.pdf`, res.buffer, `${c.title} — סדר הגעה (ביב + תוצאה)`);
+      await send.document(chatId, res.filename || `arrival-order-${c.id}.pdf`, res.buffer, `${c.title} — ביב ותוצאה, לפי זמן`);
       return;
     }
     if (doc === 'teampoints') {
@@ -2682,7 +2682,7 @@ const OPERATOR_COMMANDS = [
   { command: 'pdf', description: 'Download the results PDF' },
   { command: 'league', description: 'Season league standings' },
   { command: 'link', description: 'Public link of the race, for spectators' },
-  { command: 'arrivals', description: 'PDF: bib + result in arrival order (for the organizer)' },
+  { command: 'arrivals', description: 'PDF: bib + result, by time (for the organizer)' },
   { command: 'whois', description: 'Is a chip registered, and to whom (all races)' },
   { command: 'private', description: 'Hide the race until results are checked (on/off)' },
   { command: 'stats', description: 'Site traffic: visitors, views, who is watching' },

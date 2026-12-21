@@ -27,7 +27,7 @@ const H = {
   place: 'מקום', bib: 'מס׳', name: 'שם', team: 'קבוצה', category: 'קטגוריה',
   gender: 'מין', time: 'זמן', behind: 'פער', status: 'סטטוס', distance: 'מרחק',
   total: 'סה״כ', overall: 'כללי', female: 'נשים', male: 'גברים',
-  finishers: 'מסיימים', dnf: 'לא סיימו', league_absent: 'רוכבי הליגה שלא השתתפו', arrival_order: 'סדר הגעה', races: 'מרוצים', counted: 'נספרים',
+  finishers: 'מסיימים', dnf: 'לא סיימו', league_absent: 'רוכבי הליגה שלא השתתפו', arrival_order: 'סדר הגעה', by_result: 'ביב ותוצאה, לפי זמן', races: 'מרוצים', counted: 'נספרים',
   teamStandings: 'ניקוד קבוצתי', individualStandings: 'ניקוד אישי',
   // הקפה / הקפות, as the web UI says it (public/i18n.js he.lap / he.laps).
   // This used to read 'סיבובים', which nothing rendered and the website never
@@ -511,25 +511,36 @@ function categorySections(rows) {
 // raceSectionRows is exported for the tests: it carries the placing, tie and
 // gap rules, none of which can be read back out of a rendered PDF.
 // ---------------------------------------------------------------------------
-// Arrival order: bib and result only, in the order they crossed the line —
-// the sheet a timer hands the race's organizer. Every distance together, by
-// the moment of the finish (wave gun + time), three columns to a page;
-// non-finishers close it, the status where the time goes.
+// Bib and result only — the sheet a timer hands the race's organizer. Every
+// distance together, ranked by the result (net time from the racer's own gun;
+// more laps first in a lap sport), three columns to a page; non-finishers
+// close it, the status where the time goes.
+//
+// Not by the clock at the line: with waves gunned a few seconds apart, a 5K
+// runner who set off 3 s earlier reached the line first with a longer time,
+// and the list read as out of order.
 // ---------------------------------------------------------------------------
+/** The rows of the bib + result sheet, in its order (exported for the tests). */
+function bibResultRows(contest, results) {
+  const timeOnly = isTimeOnlySport(contest.sport);
+  const finished = results.filter((r) => r.status === 'finished')
+    .sort((a, b) => (timeOnly ? 0 : (b.laps || 0) - (a.laps || 0)) || (a.elapsed_ms - b.elapsed_ms)
+      || String(a.bib).localeCompare(String(b.bib), undefined, { numeric: true }));
+  const out = results.filter((r) => ['DNF', 'DSQ'].includes(r.status) && !r.league_no_show)
+    .sort((a, b) => String(a.bib).localeCompare(String(b.bib), undefined, { numeric: true }));
+  return {
+    finished: finished.length, out: out.length,
+    rows: [
+      ...finished.map((r, i) => ({ n: i + 1, bib: r.bib, time: r.elapsed })),
+      ...out.map((r) => ({ n: '', bib: r.bib, time: STATUS_HE[r.status] || r.status })),
+    ],
+  };
+}
+
 async function arrivalOrderPdf(contest, results) {
   const ctx = await newDoc(false);
   addPage(ctx);
-  const at = (r) => {
-    const g = r.wave_started_at ? Date.parse(r.wave_started_at) + (r.wave_gun_offset_ms || 0) : 0;
-    return (Number.isNaN(g) ? 0 : g) + (r.elapsed_ms || 0);
-  };
-  const finished = results.filter((r) => r.status === 'finished').sort((a, b) => at(a) - at(b));
-  const out = results.filter((r) => ['DNF', 'DSQ'].includes(r.status) && !r.league_no_show)
-    .sort((a, b) => String(a.bib).localeCompare(String(b.bib), undefined, { numeric: true }));
-  const rows = [
-    ...finished.map((r, i) => ({ n: i + 1, bib: r.bib, time: r.elapsed })),
-    ...out.map((r) => ({ n: '', bib: r.bib, time: STATUS_HE[r.status] || r.status })),
-  ];
+  const { rows, finished: nFinished, out: nOut } = bibResultRows(contest, results);
   const cols = [
     { header: '#', width: 34, align: 'r', render: (r) => r.n },
     { header: 'ביב', width: 50, align: 'r', render: (r) => r.bib },
@@ -540,7 +551,7 @@ async function arrivalOrderPdf(contest, results) {
   const fullW = blockW * PER_PAGE + GAP * (PER_PAGE - 1);
   const left = (ctx.size.W - fullW) / 2;
   drawTitle(ctx, contest.title || 'Results', 15, left, fullW);
-  drawSub(ctx, `${H.arrival_order} · ${finished.length} ${H.finishers}${out.length ? ` · ${out.length} ${H.dnf}` : ''}`, left, fullW);
+  drawSub(ctx, `${H.by_result} · ${nFinished} ${H.finishers}${nOut ? ` · ${nOut} ${H.dnf}` : ''}`, left, fullW);
 
   let i = 0;
   let top = ctx.y;
@@ -567,4 +578,4 @@ async function arrivalOrderPdf(contest, results) {
   return Buffer.from(await ctx.doc.save());
 }
 
-module.exports = { arrivalOrderPdf, raceResultsPdf, leagueTeamPdf, leagueIndividualPdf, raceTeamPointsPdf, raceSectionRows, categorySections };
+module.exports = { bibResultRows, arrivalOrderPdf, raceResultsPdf, leagueTeamPdf, leagueIndividualPdf, raceTeamPointsPdf, raceSectionRows, categorySections };

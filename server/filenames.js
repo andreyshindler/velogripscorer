@@ -12,7 +12,7 @@
 
 const KIND = {
   results: 'תוצאות',
-  arrivals: 'סדר הגעה',
+  arrivals: 'ביב ותוצאה',
   teampoints: 'ניקוד קבוצתי',
   individual: 'דירוג אישי',
   team: 'דירוג קבוצתי',

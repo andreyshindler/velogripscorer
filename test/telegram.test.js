@@ -1662,6 +1662,6 @@ test('/arrivals sends the arrival-order PDF of the selected race', async () => {
   await text(ALLOWED, '/arrivals');
   const doc = send.last('document');
   assert.ok(doc, 'a document was sent');
-  assert.match(doc.filename, /^Arrivals race - סדר הגעה - \d{2}\.\d{2}\.\d{4}\.pdf$/, 'named for people');
-  assert.match(doc.caption, /סדר הגעה/);
+  assert.match(doc.filename, /^Arrivals race - ביב ותוצאה - \d{2}\.\d{2}\.\d{4}\.pdf$/, 'named for people');
+  assert.match(doc.caption, /ביב ותוצאה/);
 });
