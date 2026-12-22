@@ -14,6 +14,10 @@
   <link rel="apple-touch-icon" href="icon-512.png">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#2e7d32">
+  <!-- Opened from an iPhone's home screen: full screen, under its own name. -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="VeloGrip">
   <script>
     // Apply the saved (or system) theme, and the saved (or default Hebrew)
     // language + direction, before first paint to avoid a flash.
@@ -59,6 +63,10 @@
     <span data-i18n="footer_tagline">Race timing with live results.</span>
     <a href="openapi.yaml" id="footer-api" data-i18n="footer_api" hidden>API spec</a>
   </footer>
+  <!-- No connection: the page shows what was saved, and says when (sw.js). -->
+  <div id="offline-bar" role="status" aria-live="polite" hidden></div>
+  <!-- "Install VeloGrip on the home screen" (Android prompt / iPhone steps). -->
+  <div id="install-bar" hidden></div>
   <div id="toast" role="status" aria-live="polite"></div>
   <script src="vendor/qrcode.js"></script>
   <script src="i18n.js"></script>

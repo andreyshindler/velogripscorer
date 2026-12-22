@@ -104,6 +104,10 @@ async function api(path, { method = 'GET', body, form } = {}) {
   if (state.token) headers.Authorization = `Bearer ${state.token}`;
   if (body) headers['Content-Type'] = 'application/json';
   const res = await fetch(`${BASE}/api${path}`, { method, headers, body: form || (body ? JSON.stringify(body) : undefined) });
+  // No connection: the service worker (sw.js) answers with the copy it saved,
+  // stamped with when — or says it has none.
+  if (method === 'GET') offlineNote(res.headers.get('X-VGS-Saved-At'));
+  if (res.headers.get('X-VGS-Offline')) throw new Error(t('offline_nothing_saved'));
   const data = await res.json().catch(() => ({}));
   // A 401 while we believed we were signed in means the token expired or was
   // revoked. Clear the stale session (the cached user still drives the admin
@@ -156,6 +160,11 @@ function toast(msg, isError) {
 }
 
 function setSession(token, user) {
+  // Signing out also drops the pages saved for offline use: they were this
+  // viewer's, private races included.
+  if (!token && state.token) {
+    try { navigator.serviceWorker && navigator.serviceWorker.controller && navigator.serviceWorker.controller.postMessage('vgs-clear-data'); } catch { /* no worker */ }
+  }
   state.token = token;
   state.user = user;
   try {
@@ -377,6 +386,83 @@ async function route() {
   }
 }
 window.addEventListener('hashchange', route);
+
+// ---------- the site as a phone app (PWA, phase 1a) ----------
+// sw.js keeps the site's files and the pages last seen, for use with no
+// signal. Relative to the site's own prefix, so staging is a separate app.
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register(`${BASE}/sw.js`, { scope: `${BASE}/` }).catch(() => { /* not on http, or blocked */ });
+  });
+}
+
+// "No connection · saved at 09:14" while pages come from the saved copies;
+// gone as soon as a fresh answer arrives, and the page reloads its data when
+// the connection comes back.
+function offlineNote(savedAt) {
+  const bar = document.getElementById('offline-bar');
+  if (!bar) return;
+  if (!savedAt) { bar.hidden = true; return; }
+  const d = new Date(savedAt);
+  const time = Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString(LANG === 'he' ? 'he-IL' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
+  const day = Number.isNaN(d.getTime()) || d.toDateString() === new Date().toDateString() ? '' : d.toLocaleDateString(LANG === 'he' ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'numeric' }) + ' ';
+  bar.textContent = `📡 ${t('offline_saved_at', { time: day + time })}`;
+  bar.hidden = false;
+}
+window.addEventListener('online', () => {
+  const bar = document.getElementById('offline-bar');
+  if (bar && !bar.hidden) { bar.hidden = true; route(); }
+});
+
+// "Install VeloGrip": Android/Chrome hands us its own install prompt; an
+// iPhone has none, so it gets the two steps (Share -> Add to Home Screen).
+// Not shown once installed, and a dismissal is remembered for a month.
+const INSTALL_SNOOZE = 'vg_install_snoozed';
+let installPrompt = null;
+const isStandalone = () => (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent)
+  || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function installSnoozed() {
+  try { return Date.now() - Number(localStorage.getItem(INSTALL_SNOOZE) || 0) < 30 * 864e5; } catch { return false; }
+}
+function showInstallBar() {
+  const bar = document.getElementById('install-bar');
+  if (!bar || isStandalone() || installSnoozed() || (!installPrompt && !isIos())) return;
+  bar.innerHTML = `<span class="ib-icon" aria-hidden="true">VG</span>
+    <span class="ib-text"><strong>${t('install_title')}</strong><small>${t('install_why')}</small></span>
+    <button class="btn small" id="ib-go">${t('install_go')}</button>
+    <button class="ib-x" id="ib-x" aria-label="${t('close')}">✕</button>`;
+  bar.hidden = false;
+  bar.querySelector('#ib-x').onclick = () => {
+    try { localStorage.setItem(INSTALL_SNOOZE, String(Date.now())); } catch { /* fine */ }
+    bar.hidden = true;
+  };
+  bar.querySelector('#ib-go').onclick = async () => {
+    if (installPrompt) {
+      installPrompt.prompt();
+      try { await installPrompt.userChoice; } catch { /* dismissed */ }
+      installPrompt = null;
+      bar.hidden = true;
+      return;
+    }
+    openModal(t('install_title'), `<ol class="ib-steps">
+        <li>${t('install_ios_1')} <span class="ib-share" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></span></li>
+        <li>${t('install_ios_2')}</li>
+        <li>${t('install_ios_3')}</li>
+      </ol><p class="muted">${t('install_ios_note')}</p>`);
+  };
+}
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installPrompt = e;
+  showInstallBar();
+});
+window.addEventListener('appinstalled', () => {
+  installPrompt = null;
+  const bar = document.getElementById('install-bar');
+  if (bar) bar.hidden = true;
+});
+setTimeout(showInstallBar, 1500); // the iPhone case: no event to wait for
 
 // ---------- home ----------
 
