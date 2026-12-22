@@ -394,6 +394,35 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register(`${BASE}/sw.js`, { scope: `${BASE}/` }).catch(() => { /* not on http, or blocked */ });
   });
+  // The worker saves only what passes through it, and on the app's first
+  // open it is not in charge yet. An iPhone's home-screen app also starts
+  // with storage of its own, empty of anything seen in Safari. So once the
+  // worker is in charge, fetch the pages a runner is most likely to open at a
+  // finish line with no signal, and they are saved without being visited.
+  navigator.serviceWorker.addEventListener('controllerchange', () => warmOffline());
+  navigator.serviceWorker.ready.then(() => { if (navigator.serviceWorker.controller) warmOffline(); }).catch(() => {});
+}
+const WARM_KEY = 'vg_offline_warmed';
+async function warmOffline() {
+  if (!navigator.onLine || !navigator.serviceWorker || !navigator.serviceWorker.controller) return;
+  try {
+    if (Date.now() - Number(localStorage.getItem(WARM_KEY) || 0) < 10 * 60e3) return; // at most every 10 minutes
+    localStorage.setItem(WARM_KEY, String(Date.now()));
+  } catch { /* no storage: warm every time, still cheap */ }
+  const get = (p) => fetch(`${BASE}/api${p}`, { headers: state.token ? { Authorization: `Bearer ${state.token}` } : {} })
+    .then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const [finished, leagues] = await Promise.all([get('/contests?status=finished'), get('/leagues'), get('/contests/live')]);
+  const paths = [];
+  // The latest finished races: their page and results.
+  const when = (c) => Date.parse(c.results_at || c.finished_at || c.start_at) || 0;
+  for (const c of ((finished && finished.contests) || []).slice().sort((a, b) => when(b) - when(a)).slice(0, 6)) {
+    paths.push(`/contests/${c.id}`, `/contests/${c.id}/race-results`);
+  }
+  for (const l of ((leagues && leagues.leagues) || [])) paths.push(`/leagues/${l.id}/standings`);
+  // The numbers this device follows ("My number").
+  const mine = typeof myBibs === 'function' ? myBibs() : []; // eslint-disable-line no-undef
+  for (const m of mine) paths.push(`/leagues/${m.league_id}/riders/${encodeURIComponent(m.bib)}`);
+  for (let i = 0; i < paths.length; i += 3) await Promise.all(paths.slice(i, i + 3).map(get)); // three at a time
 }
 
 // "No connection · saved at 09:14" while pages come from the saved copies;
