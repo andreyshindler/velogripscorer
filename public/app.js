@@ -1397,19 +1397,26 @@ async function renderRaceResults(box, c) {
 }
 
 // Elapsed helpers for the result editor: ms <-> "h:mm:ss" / "m:ss".
+// The results editor's times, to the tenth like the results themselves
+// (formatElapsed on the server). Whole seconds here used to drop the tenths:
+// 54:08.1 could not be typed, and saving a crossing as shown cut 32:33.7 to
+// 32:33.0.
 function msToClock(ms) {
   if (ms == null || ms < 0) return '';
-  const s = Math.floor(ms / 1000), pad = (n) => String(n).padStart(2, '0');
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
-  return h ? `${h}:${pad(m)}:${pad(sec)}` : `${m}:${pad(sec)}`;
+  const tenths = Math.round(ms / 100), pad = (n) => String(n).padStart(2, '0');
+  const h = Math.floor(tenths / 36000), m = Math.floor((tenths % 36000) / 600);
+  const sec = Math.floor((tenths % 600) / 10), t = tenths % 10;
+  return (h ? `${h}:${pad(m)}` : `${m}`) + `:${pad(sec)}.${t}`;
 }
 function parseClock(str) {
   const parts = String(str || '').trim().split(':').map((x) => x.trim());
-  if (!parts.length || parts.some((p) => !/^\d+$/.test(p))) return null;
-  const n = parts.map(Number);
+  // Only the seconds may carry a fraction (54:08.1, or 54:08,1).
+  if (!parts.length || parts.slice(0, -1).some((p) => !/^\d+$/.test(p))
+    || !/^\d+(?:[.,]\d+)?$/.test(parts[parts.length - 1])) return null;
+  const n = parts.map((p) => Number(p.replace(',', '.')));
   const s = n.length === 1 ? n[0] : n.length === 2 ? n[0] * 60 + n[1]
     : n.length === 3 ? n[0] * 3600 + n[1] * 60 + n[2] : null;
-  return s == null ? null : s * 1000;
+  return s == null ? null : Math.round(s * 1000);
 }
 
 // Organizer result editor: results are recomputed from raw crossings + a status
