@@ -674,3 +674,51 @@ html[dir="rtl"] #toast { transform: translateX(50%); }
 .vis-card { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
 .vis-card.is-private { border:1px dashed rgba(124, 58, 237, 0.5); background: rgba(124, 58, 237, 0.06); }
 :root[data-theme="dark"] .vis-card.is-private { border-color: rgba(167, 139, 250, 0.6); background: rgba(167, 139, 250, 0.08); }
+
+/* ---------- My number (#/me): a runner's own page and race report ---------- */
+.me-page { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+.me-setup { max-width: 520px; margin: 0 auto; }
+.me-setup h2 { margin: 0 0 6px; }
+.me-setup form { display: grid; gap: 8px; margin-top: 12px; }
+.me-setup #me-bib { font-size: 1.6rem; font-weight: 800; text-align: center; letter-spacing: 2px; direction: ltr; }
+.me-note { font-size: .85rem; color: var(--muted); margin: 12px 0 0; }
+.me-miss { color: var(--danger); margin: 12px 0 0; }
+.me-who { margin-top: 14px; padding: 12px; border-radius: var(--radius); background: var(--primary-tint); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.me-who-btns { display: flex; gap: 8px; }
+.me-switch { display: flex; gap: 6px; flex-wrap: wrap; }
+.me-switch .pill { text-decoration: none; }
+.me-switch .me-on { background: var(--primary); color: #fff; }
+.me-switch .me-add { background: transparent; border: 1px dashed var(--border-strong); color: var(--primary); }
+.me-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0; }
+.me-id { display: flex; gap: 12px; align-items: center; min-width: 0; }
+.me-id h2 { margin: 0; font-size: 1.35rem; line-height: 1.2; }
+.me-bib { flex: none; min-width: 58px; height: 58px; padding: 0 8px; border-radius: 14px; background: var(--primary); color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 1.25rem; direction: ltr; }
+.me-league { font-size: .85rem; }
+.me-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.me-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.me-stats div { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 8px; text-align: center; box-shadow: var(--shadow-sm); }
+.me-stats strong { display: block; font-size: clamp(1.15rem, 4.5vw, 1.7rem); line-height: 1.15; white-space: nowrap; }
+.me-stats span { color: var(--muted); font-size: .8rem; }
+.me-num { font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }
+.me-line { margin: 0; padding: 10px 12px; border-radius: var(--radius); background: var(--surface-2); line-height: 1.45; }
+.me-h { margin: 8px 0 0; font-size: 1.05rem; }
+.me-races { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.me-race { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); }
+.me-race a { display: flex; align-items: center; gap: 10px; width: 100%; color: inherit; text-decoration: none; }
+.me-race:has(a) { padding: 0; } .me-race:has(a) a { padding: 10px 12px; }
+.me-race:has(a):hover { border-color: var(--primary); }
+.me-r-title { flex: 1; min-width: 0; }
+.me-r-title small, .me-r-res small { display: block; color: var(--muted); font-size: .8rem; }
+.me-r-res { text-align: end; }
+.me-chev { color: var(--faint); font-size: 1.3rem; }
+.me-place { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: .85rem; background: var(--surface-2); }
+.me-m1 { background: #f5c542; color: #1d1600; } .me-m2 { background: #cfd5e4; color: #16191f; } .me-m3 { background: #d08a4f; color: #1d1000; }
+.me-laps { display: flex; gap: 6px; flex-wrap: wrap; }
+.me-laps div { flex: 1 1 90px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px; text-align: center; }
+.me-laps span { display: block; color: var(--muted); font-size: .8rem; }
+.me-laps .me-fast { border-color: var(--ok); }
+.me-laps .me-fast strong { color: var(--ok); }
+.me-back { font-weight: 600; }
+.me-small { font-size: .8rem; margin: 0; }
+.me-empty { text-align: center; }
+.me-setup .btn { justify-content: center; text-align: center; }

@@ -1,0 +1,286 @@
+'use strict';
+
+/* global api, esc, t, fmtDate, main, LANG */
+
+// "My number": a runner types their bib once and gets their own page in a
+// league (standing, the riders either side, the team, every race) and a report
+// for each race (time, pace, places, laps, who was just ahead and behind).
+//
+//   #/me                       saved number -> its page; none saved -> the form
+//   #/me/<league>/<bib>        a rider's page (a link anyone can open)
+//   #/me/<league>/<bib>/<race> that rider's report for one race
+//
+// No account: the numbers this viewer follows are kept in this browser only.
+// Everything shown is already public in the results and the standings.
+
+const MYBIB_KEY = 'vg_mybibs';
+function myBibs() {
+  try {
+    const v = JSON.parse(localStorage.getItem(MYBIB_KEY) || '[]');
+    return Array.isArray(v) ? v.filter((x) => x && x.league_id && x.bib) : [];
+  } catch { return []; }
+}
+function saveMyBibs(list) {
+  try { localStorage.setItem(MYBIB_KEY, JSON.stringify(list.slice(0, 8))); } catch { /* private window: nothing kept */ }
+}
+const sameBib = (a, b) => String(a.league_id) === String(b.league_id) && String(a.bib) === String(b.bib);
+
+// 1:02:03.4 / 21:51.5, like the results.
+function meTime(ms) {
+  if (ms == null || !Number.isFinite(ms)) return '';
+  const tn = Math.round(ms / 100);
+  const h = Math.floor(tn / 36000), m = Math.floor((tn % 36000) / 600), s = Math.floor((tn % 600) / 10), d = tn % 10;
+  const p = (n) => String(n).padStart(2, '0');
+  return (h ? `${h}:${p(m)}` : `${m}`) + `:${p(s)}.${d}`;
+}
+// A gap: "12.3 שניות" under a minute, else 1:02.4.
+function meGap(ms) {
+  if (ms < 60000) return t('me_seconds', { n: (Math.round(ms / 100) / 10).toFixed(1) });
+  return meTime(ms);
+}
+function mePace(msPerKm) {
+  const s = Math.round(msPerKm / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+const bdi = (s) => `<bdi>${esc(s)}</bdi>`;
+// "5K · גברים 45-49": the gender only when the category doesn't already say it.
+function meGroup(r) {
+  const cat = r.category || '';
+  const says = /גבר|נש|\bmen\b|women|male|female/i.test(cat);
+  const g = !says && r.gender ? t(r.gender === 'Female' ? 'female' : 'male') : '';
+  return [r.distance, g, cat].filter(Boolean).join(' · ');
+}
+// "לא סיים" for DNF and so on; an unknown status as it is.
+function meStatus(st) {
+  const k = 'me_status_' + String(st || '').toLowerCase();
+  const txt = t(k);
+  return txt === k ? esc(st || '') : txt;
+}
+
+async function viewMe() {
+  const parts = location.hash.replace(/^#\/?/, '').split('?')[0].split('/'); // me, league, bib, race
+  const [, leagueId, bib, raceId] = parts;
+  const query = new URLSearchParams(location.hash.split('?')[1] || '');
+  if (!leagueId || !bib) {
+    const saved = myBibs();
+    if (saved.length && !query.has('new')) { location.replace(`#/me/${saved[0].league_id}/${encodeURIComponent(saved[0].bib)}`); return; }
+    return meSetup(null, query.has('new'));
+  }
+  if (query.has('change')) return meSetup({ league_id: leagueId, bib }, false);
+  let data;
+  try { data = await api(`/leagues/${leagueId}/riders/${encodeURIComponent(bib)}`); } catch (err) {
+    main.innerHTML = `<div class="card me-empty"><p>${esc(err.message)}</p><a class="btn" href="#/me?new">${t('me_try_other')}</a></div>`;
+    return;
+  }
+  if (raceId) return meReport(data, Number(raceId));
+  return mePage(data);
+}
+
+// ---- the form: league, number, then "is this you?" ----
+async function meSetup(current, adding) {
+  const { leagues } = await api('/leagues');
+  const list = leagues.filter((l) => l.race_count > 0);
+  const preferred = current ? String(current.league_id)
+    : String((list.find((l) => l.finished_race_count > 0) || list[0] || {}).id || '');
+  main.innerHTML = `
+    <div class="card me-setup">
+      <h2>${t(current ? 'me_change_title' : 'me_setup_title')}</h2>
+      <p class="muted">${t(current ? 'me_change_hint' : 'me_setup_hint')}</p>
+      <form id="me-form">
+        <label for="me-league">${t('nav_leagues')}</label>
+        <select id="me-league">${list.map((l) => `<option value="${l.id}" ${String(l.id) === preferred ? 'selected' : ''}>${esc(l.name)}${l.season && !String(l.name).includes(l.season) ? ' ' + esc(l.season) : ''}</option>`).join('')}</select>
+        <label for="me-bib">${t('me_bib_label')}</label>
+        <input id="me-bib" inputmode="numeric" autocomplete="off" maxlength="10" value="${esc(current ? current.bib : '')}" placeholder="156">
+        <button class="btn" type="submit">${t('me_find')}</button>
+      </form>
+      <div id="me-who"></div>
+      ${current ? `<p class="me-note">${t('me_change_note')}</p>` : ''}
+    </div>`;
+  if (!list.length) { document.getElementById('me-form').innerHTML = `<p class="muted">${t('league_no_scores')}</p>`; return; }
+  const form = document.getElementById('me-form');
+  const who = document.getElementById('me-who');
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const lid = document.getElementById('me-league').value;
+    const b = document.getElementById('me-bib').value.trim();
+    if (!b) return;
+    who.innerHTML = `<p class="muted">${t('me_loading')}</p>`;
+    let d;
+    try { d = await api(`/leagues/${lid}/riders/${encodeURIComponent(b)}`); } catch {
+      who.innerHTML = `<p class="me-miss">${t('me_not_found', { bib: esc(b) })}</p>`;
+      return;
+    }
+    const r = d.rider;
+    who.innerHTML = `
+      <div class="me-who">
+        <div><strong>${bdi(r.name)}</strong> <span class="muted">#${esc(r.bib)}</span><br>
+          <span class="muted">${esc([r.team, meGroup(r)].filter(Boolean).join(' · '))}</span></div>
+        <div class="me-who-btns">
+          <button class="btn" id="me-yes">${t('me_its_me')}</button>
+          <button class="btn secondary" id="me-no">${t('me_not_me')}</button>
+        </div>
+      </div>`;
+    document.getElementById('me-no').onclick = () => { who.innerHTML = ''; document.getElementById('me-bib').select(); };
+    document.getElementById('me-yes').onclick = () => {
+      const entry = { league_id: Number(lid), bib: r.bib, name: r.name };
+      // A changed number replaces the mistyped one; an added one goes after
+      // the runner's own; otherwise the new number becomes their own.
+      let saved = myBibs().filter((x) => !sameBib(x, entry));
+      if (current) {
+        const at = saved.findIndex((x) => sameBib(x, current));
+        if (at >= 0) saved.splice(at, 1, entry); else saved.unshift(entry);
+      } else if (adding && saved.length) saved.splice(1, 0, entry);
+      else saved.unshift(entry);
+      saveMyBibs(saved);
+      location.hash = `#/me/${lid}/${encodeURIComponent(r.bib)}`;
+    };
+  };
+}
+
+// ---- the rider's page ----
+function mePage(d) {
+  const { rider, standing: st, team, races, league } = d;
+  const saved = myBibs();
+  const here = { league_id: league.id, bib: rider.bib };
+  const isSaved = saved.some((x) => sameBib(x, here));
+  const finished = races.filter((r) => r.result && r.result.status === 'finished');
+  const raced = races.filter((r) => r.result && ['finished', 'DNF'].includes(r.result.status)).length;
+
+  // Where they stand, in words: the gap to the riders either side.
+  let gapLine = '';
+  if (st.place === 1 && st.behind) gapLine = t('me_leading', { n: st.total - st.behind.total, name: bdi(st.behind.name), pts: st.behind.total });
+  else if (st.place === 1) gapLine = t('me_leading_alone');
+  else if (st.place && st.ahead) {
+    gapLine = t('me_behind', { n: st.ahead.total - st.total, name: bdi(st.ahead.name), place: st.place - 1 });
+    if (st.behind) gapLine += ' ' + t('me_ahead_of', { n: st.total - st.behind.total, name: bdi(st.behind.name) });
+  } else if (!st.place) gapLine = t('me_no_points');
+
+  // The last two finishes over the same distance: faster or slower.
+  const lastTwo = finished.slice(-2);
+  let trend = '';
+  if (lastTwo.length === 2 && lastTwo[0].result.distance === lastTwo[1].result.distance) {
+    const diff = lastTwo[0].result.elapsed_ms - lastTwo[1].result.elapsed_ms;
+    trend = diff > 0 ? t('me_faster', { gap: meGap(diff) }) : diff < 0 ? t('me_slower', { gap: meGap(-diff) }) : '';
+  }
+  const last = finished[finished.length - 1];
+  const pace = last && last.result.pace_ms_per_km ? t('me_pace', { pace: mePace(last.result.pace_ms_per_km) }) : '';
+
+  const others = saved.filter((x) => !sameBib(x, here));
+  const raceRow = (r) => {
+    const date = r.start_at ? fmtDate(r.start_at).split(',')[0] : '';
+    const head = `<span class="me-r-title"><strong>R${r.round}</strong> ${esc(r.title)}<small>${esc(date)}</small></span>`;
+    if (r.hidden) return `<li class="me-race">${head}<span class="pill private-pill">${t('private_review')}</span></li>`;
+    if (!r.entered) return `<li class="me-race muted">${head}<span>${r.status === 'finished' ? '–' : t('me_upcoming')}</span></li>`;
+    const res = r.result;
+    if (res.status !== 'finished') {
+      const label = ['DNF', 'DNS', 'DSQ'].includes(res.status) ? res.status : t('me_upcoming');
+      const pts = res.points ? ` · ${t('me_pts', { n: res.points })}` : '';
+      return `<li class="me-race">${head}<span class="muted">${label}${pts}</span></li>`;
+    }
+    const medal = res.category_place <= 3 ? ` me-m${res.category_place}` : '';
+    return `<li class="me-race"><a href="#/me/${league.id}/${encodeURIComponent(rider.bib)}/${r.contest_id}">
+        <span class="me-place${medal}">${res.category_place}</span>${head}
+        <span class="me-r-res"><strong class="me-num">${esc(res.elapsed)}</strong><small>${t('me_of', { p: res.category_place, n: res.category_count })}${res.points != null ? ` · ${t('me_pts', { n: res.points })}` : ''}</small></span>
+        <span class="me-chev" aria-hidden="true">${LANG === 'he' ? '‹' : '›'}</span></a></li>`;
+  };
+
+  main.innerHTML = `
+    <div class="me-page">
+      ${others.length || isSaved ? `<div class="me-switch">${[here, ...others].map((x) => sameBib(x, here)
+        ? `<span class="pill me-on">#${esc(x.bib)} ${esc(x.name || rider.name)}</span>`
+        : `<a class="pill" href="#/me/${x.league_id}/${encodeURIComponent(x.bib)}">#${esc(x.bib)} ${esc(x.name || '')}</a>`).join('')}
+        <a class="pill me-add" href="#/me?new">＋ ${t('me_add')}</a></div>` : ''}
+      <div class="card me-head">
+        <div class="me-id">
+          <span class="me-bib">${esc(rider.bib)}</span>
+          <div><h2>${bdi(rider.name)}</h2>
+            <span class="muted">${esc([rider.team, meGroup(rider)].filter(Boolean).join(' · '))}</span><br>
+            <span class="muted me-league">${esc(league.name)}</span></div>
+        </div>
+        <div class="me-actions">
+          ${isSaved ? `<a class="btn small secondary" href="#/me/${league.id}/${encodeURIComponent(rider.bib)}?change">✎ ${t('me_change')}</a>`
+            : `<button class="btn small" id="me-save">${t('me_save')}</button>`}
+          ${isSaved ? `<button class="btn small secondary" id="me-forget">${t('me_forget')}</button>` : ''}
+        </div>
+      </div>
+      <div class="me-stats">
+        <div><strong>${st.place || '–'}</strong><span>${st.place ? t('me_place_of', { n: st.of }) : t('me_place_in_group')}</span></div>
+        <div><strong>${st.total}</strong><span>${t('me_points')}</span></div>
+        <div><strong>${raced}/${races.length}</strong><span>${t('me_races_run')}</span></div>
+      </div>
+      ${gapLine ? `<p class="me-line">${gapLine}</p>` : ''}
+      ${trend || pace ? `<p class="me-line">⏱️ ${[trend, pace].filter(Boolean).join(' · ')}</p>` : ''}
+      ${team ? `<p class="me-line">🏢 ${t('me_team_line', { team: bdi(team.name), place: team.place || '–', of: team.of, total: team.total, mine: team.mine })}</p>` : ''}
+      <h3 class="me-h">${t('me_my_races')}</h3>
+      <ul class="me-races">${races.map(raceRow).join('')}</ul>
+      <p class="muted me-small">${t('me_best_n', { n: st.best_n })} · ${t('me_private_note')}</p>
+    </div>`;
+  const saveBtn = document.getElementById('me-save');
+  if (saveBtn) saveBtn.onclick = () => {
+    saveMyBibs([{ league_id: league.id, bib: rider.bib, name: rider.name }, ...myBibs().filter((x) => !sameBib(x, here))]);
+    mePage(d);
+  };
+  const forget = document.getElementById('me-forget');
+  if (forget) forget.onclick = () => {
+    if (!confirm(t('me_forget_confirm', { bib: rider.bib, name: rider.name }))) return;
+    saveMyBibs(myBibs().filter((x) => !sameBib(x, here)));
+    location.hash = '#/me';
+  };
+}
+
+// ---- one race, in detail ----
+function meReport(d, raceId) {
+  const { rider, league, races } = d;
+  const i = races.findIndex((r) => r.contest_id === raceId);
+  const race = races[i];
+  const back = `<a class="me-back" href="#/me/${league.id}/${encodeURIComponent(rider.bib)}">${LANG === 'he' ? '→' : '←'} ${t('me_back')}</a>`;
+  if (!race || race.hidden || !race.result) {
+    main.innerHTML = `<div class="me-page">${back}<div class="card me-empty"><p>${t(race && race.hidden ? 'private_review' : 'me_no_result')}</p></div></div>`;
+    return;
+  }
+  const res = race.result;
+  const date = race.start_at ? fmtDate(race.start_at).split(',')[0] : '';
+  const head = `${back}
+    <div class="card me-head"><div class="me-id"><span class="me-bib">${esc(rider.bib)}</span>
+      <div><h2>${esc(race.title)}</h2><span class="muted">${esc(date)} · ${bdi(rider.name)}</span></div></div></div>`;
+  if (res.status !== 'finished') {
+    main.innerHTML = `<div class="me-page">${head}
+      <p class="me-line">${meStatus(res.status)}${res.points ? ' · ' + t('me_dnf_points', { n: res.points }) : ''}</p>
+      <a class="btn secondary" href="#/results/${race.contest_id}/full">${t('me_full_results')}</a></div>`;
+    return;
+  }
+
+  const lines = [];
+  if (res.pace_ms_per_km) lines.push(`⏱️ ${t('me_pace', { pace: mePace(res.pace_ms_per_km) })}`);
+  // Against the previous finish over the same distance.
+  const prev = races.slice(0, i).reverse().find((r) => r.result && r.result.status === 'finished' && r.result.distance === res.distance);
+  if (prev) {
+    const diff = prev.result.elapsed_ms - res.elapsed_ms;
+    if (diff) lines.push(diff > 0 ? `📈 ${t('me_vs_prev_faster', { gap: meGap(diff), race: esc(prev.title) })}` : `📉 ${t('me_vs_prev_slower', { gap: meGap(-diff), race: esc(prev.title) })}`);
+  }
+  if (res.ahead) lines.push(`⬆️ ${t('me_ahead_was', { name: bdi(res.ahead.name), gap: meGap(res.ahead.gap_ms) })}`);
+  if (res.behind) lines.push(`⬇️ ${t('me_behind_was', { name: bdi(res.behind.name), gap: meGap(res.behind.gap_ms) })}`);
+  if (res.points != null) lines.push(`🏅 ${t(res.counted ? 'me_points_counted' : 'me_points_not_counted', { n: res.points })}${res.team_points ? ' · ' + t('me_team_points', { n: res.team_points, team: bdi(rider.team) }) : ''}`);
+
+  // Laps: each one, the fastest marked, and how the last compares to the first.
+  const laps = res.lap_times_ms || [];
+  let lapHtml = '';
+  if (laps.length > 1) {
+    const fastest = Math.min(...laps);
+    lapHtml = `<h3 class="me-h">${t('me_laps')}</h3>
+      <div class="me-laps">${laps.map((ms, k) => `<div class="${ms === fastest ? 'me-fast' : ''}"><strong class="me-num">${(res.lap_estimated || []).includes(k + 1) ? '≈' : ''}${meTime(ms)}</strong><span>${t('me_lap_n', { n: k + 1 })}</span></div>`).join('')}</div>`;
+    const diff = laps[0] - laps[laps.length - 1];
+    if (Math.abs(diff) >= 100) lines.unshift(diff > 0 ? `💪 ${t('me_negative_split', { gap: meGap(diff) })}` : `🐢 ${t('me_positive_split', { gap: meGap(-diff) })}`);
+  }
+
+  main.innerHTML = `<div class="me-page">${head}
+    <div class="me-stats">
+      <div><strong class="me-num">${esc(res.elapsed)}</strong><span>${t('me_time')}</span></div>
+      <div><strong>${res.category_place}/${res.category_count}</strong><span>${t('me_in_category')}</span></div>
+      <div><strong>${res.distance_place}/${res.distance_count}</strong><span>${t('me_in_distance', { d: esc(res.distance || t('overall')) })}</span></div>
+    </div>
+    ${lapHtml}
+    ${lines.map((l) => `<p class="me-line">${l}</p>`).join('')}
+    <a class="btn secondary" href="#/results/${race.contest_id}/full">${t('me_full_results')}</a>
+  </div>`;
+}

@@ -10,7 +10,7 @@ const express = require('express');
 const { db, auditLog } = require('../db');
 const { requireAuth } = require('../auth');
 const { computeRaceResults, genderLabelG } = require('../race-results');
-const { normalizeSettings, computeLeagueStandings, presetSettings } = require('../league-scoring');
+const { normalizeSettings, computeLeagueStandings, presetSettings, scoreRace } = require('../league-scoring');
 const { leagueTeamPdf, leagueIndividualPdf } = require('../results-pdf');
 const { isTimeOnlySport } = require('../race-results');
 const { niceName, disposition, leagueAbout } = require('../filenames');
@@ -119,15 +119,14 @@ router.get('/leagues/:id', (req, res) => {
   res.json({ league: leagueJson(league), races: leagueRaces(league.id) });
 });
 
-router.get('/leagues/:id/standings', async (req, res) => {
-  const league = getLeague(req.params.id);
-  if (!league || !canSeeLeague(league, req.user)) return res.status(404).json({ error: 'league not found' });
+// The league's races with their results, as this viewer may see them, and the
+// season standings they make: the standings page and a rider's own page both
+// start here, so the two can never disagree.
+function leagueSeason(league, user) {
   const settings = normalizeSettings(league.settings);
-
-  const attached = leagueRaces(league.id);
-  const races = attached.map((row) => {
+  const races = leagueRaces(league.id).map((row) => {
     const contest = db.prepare('SELECT * FROM contests WHERE id = ?').get(row.contest_id);
-    const visible = canView(contest, req.user, null);
+    const visible = canView(contest, user, null);
     return {
       contest: {
         id: contest.id, title: contest.title, start_at: contest.start_at, end_at: contest.end_at,
@@ -141,8 +140,14 @@ router.get('/leagues/:id/standings', async (req, res) => {
       results: visible ? computeRaceResults(contest) : [],
     };
   });
-
   const { individual, teams } = computeLeagueStandings(races, settings);
+  return { settings, races, individual, teams };
+}
+
+router.get('/leagues/:id/standings', async (req, res) => {
+  const league = getLeague(req.params.id);
+  if (!league || !canSeeLeague(league, req.user)) return res.status(404).json({ error: 'league not found' });
+  const { settings, races, individual, teams } = leagueSeason(league, req.user);
   const raceList = races.map((r) => ({
     contest_id: r.contest.id, round: r.round, title: r.contest.title,
     start_at: r.contest.start_at, end_at: r.contest.end_at, status: r.contest.status,
@@ -202,6 +207,98 @@ router.get('/leagues/:id/standings', async (req, res) => {
   }
 
   res.json({ league: leagueJson(league), races: raceList, individual, teams, meta, roster: leagueRoster(races) });
+});
+
+// ---- one rider's season ("my number") ----
+//
+// What a runner sees after typing their bib: who they are, where they stand in
+// their group and how far from the riders either side, the team, and each
+// race in detail (time, places, laps, the riders just ahead and behind) for
+// the race report. Public, like the standings it is computed with; a private
+// race the viewer may not open shows as under review, with nothing from it.
+
+// "5K" / "10 ק"מ" / "21.1km" -> kilometres, for a pace. MTB labels have none.
+function distanceKm(label) {
+  const m = String(label || '').match(/(\d+(?:[.,]\d+)?)\s*(?:k|ק)/i);
+  const km = m ? Number(m[1].replace(',', '.')) : NaN;
+  return km > 0 && km < 400 ? km : null;
+}
+
+router.get('/leagues/:id/riders/:bib', (req, res) => {
+  const league = getLeague(req.params.id);
+  if (!league || !canSeeLeague(league, req.user)) return res.status(404).json({ error: 'league not found' });
+  const bib = String(req.params.bib || '').trim();
+  const { settings, races, individual, teams } = leagueSeason(league, req.user);
+
+  // The rider's latest appearance on a start list names them.
+  let me = null;
+  for (const race of races) {
+    const r = race.results.find((x) => String(x.bib || '').trim() === bib && !x.league_no_show);
+    if (r) me = r;
+  }
+  if (!me) return res.status(404).json({ error: 'no rider with that number in this league' });
+  const groupOf = (r) => `${(r.distance || '').trim()}|${genderLabelG(r.gender)}|${(r.category || '').trim()}`;
+
+  // Season standing in the rider's group, with the neighbours on either side.
+  const group = individual.find((g) => g.rows.some((row) => row.bib === bib))
+    || individual.find((g) => `${g.distance}|${g.gender}|${g.category}` === groupOf(me));
+  const rows = group ? group.rows : [];
+  const idx = rows.findIndex((row) => row.bib === bib);
+  const brief = (row) => (row ? { bib: row.bib, name: row.name, team: row.team, total: row.total } : null);
+  const mine = idx >= 0 ? rows[idx] : null;
+
+  const teamName = String(me.team || '').trim();
+  const teamIdx = teamName ? teams.findIndex((t) => t.team === teamName) : -1;
+
+  const raceRows = races.map((race) => {
+    const c = race.contest;
+    const base = { contest_id: c.id, round: race.round, title: c.title, start_at: c.start_at, status: c.status, hidden: c.hidden };
+    if (c.hidden) return base;
+    const r = race.results.find((x) => String(x.bib || '').trim() === bib && !x.league_no_show);
+    if (!r) return { ...base, entered: false };
+    const out = { ...base, entered: true, result: { status: r.status, distance: r.distance || '', category: r.category || '' } };
+    const scored = scoreRace(race.results, settings).riders.find((x) => x.bib === bib);
+    if (scored) Object.assign(out.result, { points: scored.points, team_points: scored.team_points, league_place: scored.place });
+    out.result.counted = !!(mine && mine.counted_ids.includes(c.id));
+    if (r.status !== 'finished') return out;
+
+    // Places among the finishers of the same distance, and of the same group.
+    const fin = race.results.filter((x) => x.status === 'finished' && (x.distance || '') === (r.distance || ''));
+    const inGroup = fin.filter((x) => groupOf(x) === groupOf(r));
+    const gi = inGroup.indexOf(r);
+    const neighbour = (x) => (x ? { bib: x.bib, name: x.participant, gap_ms: Math.abs(x.elapsed_ms - r.elapsed_ms) } : null);
+    const cum = Array.isArray(r.lap_ms) ? r.lap_ms : [];
+    const km = distanceKm(r.distance);
+    Object.assign(out.result, {
+      elapsed: r.elapsed, elapsed_ms: r.elapsed_ms, laps: r.laps,
+      lap_times_ms: cum.map((v, i) => v - (i ? cum[i - 1] : 0)),
+      lap_estimated: r.lap_estimated || [],
+      category_place: r.category_rank, category_count: inGroup.length,
+      distance_place: fin.indexOf(r) + 1, distance_count: fin.length,
+      ahead: neighbour(inGroup[gi - 1]), behind: neighbour(inGroup[gi + 1]),
+      pace_ms_per_km: km ? Math.round(r.elapsed_ms / km) : null,
+    });
+    return out;
+  });
+
+  res.json({
+    league: { id: league.id, name: league.name, season: league.season, preset: league.preset },
+    rider: {
+      bib, name: me.participant, team: teamName, distance: (me.distance || '').trim(),
+      gender: genderLabelG(me.gender), category: (me.category || '').trim(),
+    },
+    standing: {
+      place: idx >= 0 ? idx + 1 : null, of: rows.length, total: mine ? mine.total : 0,
+      counted: mine ? mine.counted_ids.length : 0, best_n: settings.individual_best_n,
+      ahead: brief(rows[idx - 1]), behind: idx >= 0 ? brief(rows[idx + 1]) : null, leader: brief(rows[0]),
+    },
+    team: teamName ? {
+      name: teamName, place: teamIdx >= 0 ? teamIdx + 1 : null, of: teams.length,
+      total: teamIdx >= 0 ? teams[teamIdx].total : 0,
+      mine: raceRows.reduce((s, x) => s + ((x.result && x.result.team_points) || 0), 0),
+    } : null,
+    races: raceRows,
+  });
 });
 
 // Everyone on any of the league's start lists, points or not, by bib — so a

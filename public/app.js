@@ -337,7 +337,7 @@ function stopLivePoll() {
 // League / Start lists / Admin), like the standings tabs.
 function setActiveNav(page) {
   const key = { '': 'home', live: 'live', finished: 'finished', leagues: 'leagues', league: 'leagues', myleagues: 'leagues', contact: 'contact', startlists: 'startlists', checkpoints: 'checkpoints', admin: 'admin' }[page || ''];
-  const linkKey = { '#/': 'home', '#/live': 'live', '#/finished': 'finished', '#/leagues': 'leagues', '#/contact': 'contact', '#/startlists': 'startlists', '#/checkpoints': 'checkpoints', '#/admin': 'admin' };
+  const linkKey = { '#/': 'home', '#/live': 'live', '#/finished': 'finished', '#/leagues': 'leagues', '#/me': 'me', '#/contact': 'contact', '#/startlists': 'startlists', '#/checkpoints': 'checkpoints', '#/admin': 'admin' };
   document.querySelectorAll('.topnav a').forEach((a) => {
     const on = key && linkKey[a.getAttribute('href')] === key;
     a.classList.toggle('active', !!on);
@@ -363,6 +363,7 @@ async function route() {
     else if (page === 'checkpoints') await viewMyCheckpoints();
     else if (page === 'results') await viewPublicResults(Number(arg), sub || 'winners');
     else if (page === 'leagues') await viewLeagues();
+    else if (page === 'me') await viewMe(); // eslint-disable-line no-undef
     else if (page === 'myleagues') await viewMyLeagues();
     else if (page === 'contact') await viewContact();
     else if (page === 'league') await viewLeague(Number(arg), sub || 'teams');
