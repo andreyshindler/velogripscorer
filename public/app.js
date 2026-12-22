@@ -1288,7 +1288,8 @@ async function renderRaceResults(box, c) {
           ? `<span class="pill finished">${t('final_results_label')}</span>`
           : c.timing_ended_at ? `<span class="pill finished">${t('race_ended')}</span>`
           : c.started ? `<span class="live-indicator">● ${t('live')}</span>`
-          : `<span class="pill">${t('not_started_yet')}</span>`}</h3>
+          : `<span class="pill">${t('not_started_yet')}</span>`}
+          <span class="pill" id="rr-count"></span></h3>
         <div style="display:flex;gap:8px;align-items:center">
           ${categories.length ? `<select id="cat-filter" aria-label="${t('category')}">
             <option value="">${t('all_cats')}</option>
@@ -1332,6 +1333,10 @@ async function renderRaceResults(box, c) {
 
   const draw = (results) => {
     currentResults = results;
+    // Entrants of this race (as the race info panel counts them), in the
+    // sport's word: runners for a run or walk, riders otherwise.
+    const countEl = box.querySelector('#rr-count');
+    if (countEl) countEl.textContent = competitorsLabel(c.sport, results.filter((r) => !r.league_no_show).length);
     const filter = box.querySelector('#cat-filter');
     const cat = filter ? filter.value : '';
     const rows = results.filter((r) => !cat || r.category === cat);
@@ -1883,6 +1888,10 @@ function fmtElapsedMs(ms) {
 
 // Sports scored on a single crossing, ranked on elapsed time alone — a lap
 // count there carries no placing. Mirrors the server's rule in race-results.js.
+// "103 רצים" / "52 רוכבים": the entrants in the sport's own word.
+function competitorsLabel(sport, n) {
+  return `${n} ${t(isTimeOnlySport(sport) ? 'runners_count' : 'riders_count')}`;
+}
 function isTimeOnlySport(sport) {
   return /run|walk/i.test(String(sport || ''));
 }
