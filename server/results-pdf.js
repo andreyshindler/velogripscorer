@@ -458,7 +458,8 @@ async function raceTeamPointsPdf(contest, scored, settings) {
   // Overall mode: the whole field in finishing order, so every 100, 99, … can
   // be traced, riders without a team included.
   if (overall) {
-    const all = scored.riders.slice().sort((a, b) => a.overall_place - b.overall_place);
+    // finishers only: a scoring DNF (dnf_scores) has no overall place
+    const all = scored.riders.filter((r) => r.status !== 'DNF').sort((a, b) => a.overall_place - b.overall_place);
     const allCols = [
       { header: 'מקום כללי', width: 62, align: 'r', render: (r) => r.overall_place },
       { header: H.bib, width: 38, align: 'r', render: (r) => r.bib },

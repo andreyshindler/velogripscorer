@@ -3936,6 +3936,7 @@ async function renderLeagueManager(box, scope, refresh) {
           <label>${t('league_ind_points')}<input data-f="individual_points" value="${s.individual_points.join(', ')}"></label>
           <label>${t('league_ind_other_points')}<input data-f="individual_other_points" type="number" min="0" value="${s.individual_other_points}"></label>
           <label>${t('league_ind_best_n')}<input data-f="individual_best_n" type="number" min="1" value="${s.individual_best_n}"></label>
+          <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-f="dnf_scores" style="width:auto" ${s.dnf_scores ? 'checked' : ''}>${t('league_dnf_scores')}</label>
           <label>${t('league_team_mode')}<select data-f="team_scoring_mode">
             ${['category', 'overall'].map((m) => `<option value="${m}" ${s.team_scoring_mode === m ? 'selected' : ''}>${t('league_team_mode_' + m)}</option>`).join('')}
           </select></label>
@@ -4045,6 +4046,7 @@ async function renderLeagueManager(box, scope, refresh) {
           individual_points: nums(f('individual_points')),
           individual_other_points: Number(f('individual_other_points')),
           individual_best_n: Number(f('individual_best_n')),
+          dnf_scores: e.target.querySelector('[data-f="dnf_scores"]').checked,
           team_scoring_mode: f('team_scoring_mode'),
           team_points: nums(f('team_points')),
           team_overall_start: Number(f('team_overall_start')),

@@ -22,6 +22,11 @@ const DEFAULT_SETTINGS = {
   team_other_points: 1,          // = start, 2nd = start-1 … floored at this value
   team_top_runners: 5,
   team_best_n: 6, // best race scores counted per team over the season
+
+  // A rider who started and did not finish (DNF) is placed after every
+  // finisher of their group and scores individual points by that place, but
+  // gives the team nothing. Off: only finishers score. DNS/DSQ never score.
+  dnf_scores: false,
 };
 
 /** Merge stored settings over the defaults and validate. Throws on garbage. */
@@ -52,6 +57,7 @@ function normalizeSettings(raw) {
   if (!['category', 'overall'].includes(s.team_scoring_mode)) {
     throw new Error('team_scoring_mode must be "category" or "overall"');
   }
+  if (typeof s.dnf_scores !== 'boolean') throw new Error('dnf_scores must be true or false');
   // keep only known keys so stale/unknown fields never persist
   return Object.fromEntries(Object.keys(DEFAULT_SETTINGS).map((k) => [k, s[k]]));
 }
@@ -84,11 +90,16 @@ function groupKey(r) {
 }
 
 /**
- * Score one race. `results` is the computeRaceResults array; only finishers
- * score. Returns rider points and team race scores.
+ * Score one race. `results` is the computeRaceResults array; finishers score,
+ * and with dnf_scores so do DNFs (after the finishers, individual points
+ * only). Returns rider points and team race scores.
  */
 function scoreRace(results, settings) {
   const finished = results.filter((r) => r.status === 'finished');
+  // DNFs who really started: a league no-show is a DNS row of its own.
+  const dnfs = settings.dnf_scores
+    ? results.filter((r) => r.status === 'DNF' && !r.league_no_show)
+    : [];
 
   // Group finishers, order by laps desc / elapsed asc (resultsCsv's byTime),
   // and assign competition-ranking places: ties share a place, next skips.
@@ -150,10 +161,44 @@ function scoreRace(results, settings) {
     });
   }
 
+  // DNFs go after the finishers of their group, one place each: whoever got
+  // further (more laps) first, then by bib. Individual points by that place;
+  // no team points, and they are not team members (see below).
+  const dnfGroups = new Map();
+  for (const r of dnfs) {
+    const k = groupKey(r);
+    if (!dnfGroups.has(k)) dnfGroups.set(k, []);
+    dnfGroups.get(k).push(r);
+  }
+  for (const [k, arr] of dnfGroups) {
+    arr.sort((a, b) => ((b.laps || 0) - (a.laps || 0))
+      || String(a.bib || '').localeCompare(String(b.bib || ''), undefined, { numeric: true }));
+    const after = (groups.get(k) || []).length;
+    arr.forEach((r, i) => {
+      const place = after + i + 1;
+      riders.push({
+        bib: String(r.bib || '').trim(),
+        participant: r.participant,
+        team: String(r.team || '').trim(),
+        distance: (r.distance || '').trim(),
+        gender: r.gender || '',
+        category: (r.category || '').trim(),
+        place,
+        overall_place: null,
+        laps: r.laps || 0,
+        elapsed: '',
+        elapsed_ms: null,
+        status: 'DNF',
+        points: pointsFor(place, settings.individual_points, settings.individual_other_points),
+        team_points: 0,
+      });
+    });
+  }
+
   // Team race score: sum of the team's best team_top_runners values.
   const byTeam = new Map();
   for (const r of riders) {
-    if (!r.team) continue;
+    if (!r.team || r.status === 'DNF') continue;
     if (!byTeam.has(r.team)) byTeam.set(r.team, []);
     byTeam.get(r.team).push(r);
   }
@@ -228,15 +273,20 @@ function compareCountback(a, b) {
 }
 
 /** Still level: the most recent round decides. Walking back from the latest
- *  race, the first one that separates them wins it; having raced at all beats
- *  having sat it out. */
+ *  race, the first one that separates them wins it — on points, and on equal
+ *  points (past the end of the points table everyone gets the same 1) by the
+ *  place there, so whoever finished ahead stays ahead, as on the organizer's
+ *  sheets. Having raced at all beats having sat it out. */
 function compareRecency(a, b, orderedRaceIds) {
   for (let i = orderedRaceIds.length - 1; i >= 0; i--) {
     const id = orderedRaceIds[i];
     const pa = a.per_race[id], pb = b.per_race[id];
     const ranA = pa !== undefined, ranB = pb !== undefined;
-    if (ranA && ranB) { if (pb !== pa) return pb - pa; }
-    else if (ranA !== ranB) return ranA ? -1 : 1;
+    if (ranA && ranB) {
+      if (pb !== pa) return pb - pa;
+      const la = (a.per_place || {})[id], lb = (b.per_place || {})[id];
+      if (la != null && lb != null && la !== lb) return la - lb;
+    } else if (ranA !== ranB) return ranA ? -1 : 1;
   }
   return 0;
 }
@@ -254,9 +304,10 @@ function computeLeagueStandings(races, settings) {
     const { riders, teams } = scoreRace(race.results, settings);
     for (const r of riders) {
       if (!r.bib) continue; // no bib -> cannot be tracked across the season
-      if (!riderMap.has(r.bib)) riderMap.set(r.bib, { bib: r.bib, per_race: {} });
+      if (!riderMap.has(r.bib)) riderMap.set(r.bib, { bib: r.bib, per_race: {}, per_place: {} });
       const row = riderMap.get(r.bib);
       row.per_race[race.contest.id] = r.points;
+      row.per_place[race.contest.id] = r.place; // for the tie-break (compareRecency)
       // latest appearance wins for display + grouping (races arrive in round order)
       row.name = r.participant;
       row.team = r.team;
@@ -276,7 +327,7 @@ function computeLeagueStandings(races, settings) {
   const groups = new Map();
   for (const row of riderMap.values()) {
     const { total, counted_ids } = bestN(row.per_race, settings.individual_best_n);
-    const out = { bib: row.bib, name: row.name, team: row.team, per_race: row.per_race, counted_ids, total };
+    const out = { bib: row.bib, name: row.name, team: row.team, per_race: row.per_race, per_place: row.per_place, counted_ids, total };
     const key = `${row.distance}|${genderLabelG(row.gender)}|${row.category}`;
     if (!groups.has(key)) {
       groups.set(key, { distance: row.distance, gender: genderLabelG(row.gender), category: row.category, rows: [] });
@@ -324,7 +375,8 @@ function rampDown(start, step, min = 0) {
 
 // Scoring presets a league can be seeded with at creation time.
 const PRESETS = {
-  running: { ...DEFAULT_SETTINGS },
+  // The organizer's sheets score a DNF after the finishers.
+  running: { ...DEFAULT_SETTINGS, dnf_scores: true },
   mtb: {
     ...DEFAULT_SETTINGS,
     // Individual: per-category place, 26,24,22,…,2 (place 14+ -> 0), best 5 of 6.

@@ -148,8 +148,8 @@ test('presetSettings: mtb preset shape', () => {
   assert.equal(m.team_top_runners, 3);
   assert.equal(m.team_best_n, 5);
   assert.throws(() => presetSettings('nope'));
-  // running preset equals the defaults
-  assert.deepEqual(presetSettings('running'), DEFAULT_SETTINGS);
+  // running preset: the defaults, with DNFs scoring as on the organizer's sheets
+  assert.deepEqual(presetSettings('running'), { ...DEFAULT_SETTINGS, dnf_scores: true });
 });
 
 test('scoreRace: MTB overall team points (100,99,…), best 3, individual per category', () => {
@@ -672,6 +672,56 @@ test('computeLeagueStandings: a fully level tie still has a stable order', () =>
   const a = computeLeagueStandings(races, settings).individual[0].rows.map((r) => r.bib);
   const b = computeLeagueStandings(races, settings).individual[0].rows.map((r) => r.bib);
   assert.deepEqual(a, b, 'the same input must always produce the same order');
+});
+
+// The organizer's sheets (running league, round 2): a DNF is placed after the
+// finishers of their category and scores individual points by that place,
+// but adds nothing to the team.
+test('dnf_scores: a DNF scores after the finishers, individual points only', () => {
+  const row = (bib, status, elapsed, team = 'T' + bib) => ({
+    bib, participant: 'R' + bib, status, laps: status === 'finished' ? 1 : 0, elapsed_ms: elapsed,
+    distance: '5K', gender: 'F', category: '50-55', team,
+  });
+  const results = [
+    row('704', 'finished', 1000, 'Maccabi'), row('706', 'finished', 2000),
+    row('710', 'DNF', null), row('703', 'DNF', null, 'Maccabi'),
+    row('705', 'DNS', null), { ...row('707', 'DNS', null), league_no_show: true },
+    row('709', 'DSQ', null),
+  ];
+  const off = scoreRace(results, normalizeSettings({}));
+  assert.deepEqual(off.riders.map((r) => r.bib), ['704', '706'], 'off by default: only finishers score');
+
+  const { riders, teams } = scoreRace(results, normalizeSettings({ dnf_scores: true }));
+  const by = Object.fromEntries(riders.map((r) => [r.bib, r]));
+  assert.deepEqual(riders.map((r) => r.bib), ['704', '706', '703', '710'], 'DNFs after the finishers, then by bib');
+  assert.equal(by['703'].place, 3);
+  assert.equal(by['703'].points, 16);
+  assert.equal(by['710'].place, 4);
+  assert.equal(by['710'].points, 14);
+  assert.equal(by['703'].team_points, 0);
+  assert.equal(by['703'].status, 'DNF');
+  assert.equal(by['705'], undefined, 'DNS never scores');
+  assert.equal(by['709'], undefined, 'DSQ never scores');
+  const maccabi = teams.find((t) => t.team === 'Maccabi');
+  assert.equal(maccabi.points, 10, 'the DNF adds nothing to the team');
+  assert.deepEqual(maccabi.members.map((m) => m.bib), ['704'], 'and is not listed as a team member');
+
+  assert.equal(presetSettings('running').dnf_scores, true, 'the running preset scores DNFs');
+  assert.equal(presetSettings('mtb').dnf_scores, false);
+  assert.throws(() => normalizeSettings({ dnf_scores: 'yes' }));
+});
+
+// Past the end of the points table everyone gets the same point; the one who
+// finished ahead in that race ranks ahead, as on the organizer's sheets.
+test('computeLeagueStandings: equal points in a race go by the place in it', () => {
+  const s = normalizeSettings({ individual_points: [20, 18], individual_other_points: 1 });
+  const results = ['1', '2', '161', '152'].map((bib, i) => ({
+    bib, participant: 'R' + bib, status: 'finished', laps: 1, elapsed_ms: 1000 * (i + 1),
+    distance: '5K', gender: 'M', category: '45-49', team: 'T',
+  }));
+  const rows = computeLeagueStandings([{ contest: { id: 1 }, round: 1, results }], s).individual[0].rows;
+  assert.deepEqual(rows.map((r) => [r.bib, r.total]), [['1', 20], ['2', 18], ['161', 1], ['152', 1]],
+    '161 finished ahead of 152, both on 1 point: 161 first, not the lower bib');
 });
 
 // ---- category order -------------------------------------------------------
