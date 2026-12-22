@@ -1324,9 +1324,10 @@ async function renderRaceResults(box, c) {
 
   const editKey = (r) => r.bib || ('epc:' + r.epc);
   // A league rider shown DNS because they were not on this race's start list
-  // has no entry here to edit — add them to the start list to change that.
+  // has no entry here to edit; what can be done is removing the entry they
+  // come from (another round's start list).
   const editCell = (r) => (canEdit
-    ? r.league_no_show ? '<td></td>' : `<td><button class="btn small secondary rr-edit" data-key="${esc(editKey(r))}">✎ ${t('edit_result')}</button></td>` : '');
+    ? r.league_no_show ? `<td>${leagueRiderDelBtn(r)}</td>` : `<td><button class="btn small secondary rr-edit" data-key="${esc(editKey(r))}">✎ ${t('edit_result')}</button></td>` : '');
   let currentResults = data.results;
 
   const draw = (results) => {
@@ -1382,6 +1383,8 @@ async function renderRaceResults(box, c) {
   // Admin: open the per-racer result editor (status + crossings) on ✎ click.
   if (canEdit) {
     box.querySelector('#race-results-body').addEventListener('click', (e) => {
+      const del = e.target.closest('.rr-lgdel');
+      if (del) { deleteLeagueRider(c, del.dataset.bib, refetch); return; }
       const btn = e.target.closest('.rr-edit');
       if (!btn) return;
       const row = currentResults.find((r) => editKey(r) === btn.dataset.key);
@@ -1499,6 +1502,8 @@ async function openResultEditor(c, row, refetch) {
     } catch (err) { toast(String(err.message || err), true); }
   };
   root.querySelectorAll('.re-del').forEach((b) => (b.onclick = async () => {
+    const shown = root.querySelector(`.re-lap[data-readid="${b.dataset.readid}"]`);
+    if (!confirm(t('delete_crossing_confirm', { time: shown ? shown.value : '' }))) return;
     try {
       await api(`/contests/${c.id}/reads/${b.dataset.readid}?replace_correction=1`, { method: 'DELETE' });
       toast(t('result_saved')); await reopen();
@@ -1528,6 +1533,7 @@ async function openResultEditor(c, row, refetch) {
   };
   const unBtn = root.querySelector('#re-uncorrect');
   if (unBtn) unBtn.onclick = async () => {
+    if (!confirm(t('result_corrected_drop_confirm'))) return;
     try {
       await api(`/contests/${c.id}/results-corrections/${encodeURIComponent(row.bib)}`, { method: 'DELETE' });
       toast(t('result_saved')); await reopen();
@@ -1638,6 +1644,8 @@ async function viewPublicResults(id, tab) {
   // Results tab). The #pubbody element persists across renders, so delegate once.
   if (isAdmin()) {
     document.getElementById('pubbody').addEventListener('click', (e) => {
+      const del = e.target.closest('.rr-lgdel');
+      if (del) { deleteLeagueRider(c, del.dataset.bib, refetch); return; }
       const btn = e.target.closest('.rr-edit');
       if (!btn) return;
       const row = currentResults.find((r) => (r.bib || ('epc:' + r.epc)) === btn.dataset.key);
@@ -2199,13 +2207,39 @@ function topFinishersTables(results) {
   }).join('') || `<p class="muted">${t('no_results_yet')}</p>`;
 }
 
+// A league rider who is DNS here only because another round's start list has
+// them: the organizer can remove that entry from the race(s) it comes from.
+function leagueRiderDelBtn(r) {
+  return `<button class="btn small danger rr-lgdel" data-bib="${esc(r.bib || '')}" title="${t('league_rider_del_hint')}">🗑 ${t('delete')}</button>`;
+}
+async function deleteLeagueRider(c, bib, refetch) {
+  try {
+    const info = await api(`/contests/${c.id}/league-rider/${encodeURIComponent(bib)}`);
+    const free = info.races.filter((r) => !r.has_reads);
+    const held = info.races.filter((r) => r.has_reads);
+    if (!free.length) {
+      toast(held.length ? t('league_rider_del_has_reads', { races: held.map((r) => r.title).join(', ') }) : t('league_rider_del_none'), true);
+      return;
+    }
+    let ask = t('league_rider_del_confirm', {
+      bib, name: info.participant || '', races: free.map((r) => `• ${r.title}`).join('\n'),
+    });
+    if (held.length) ask += '\n\n' + t('league_rider_del_kept', { races: held.map((r) => r.title).join(', ') });
+    if (!confirm(ask)) return;
+    const out = await api(`/contests/${c.id}/league-rider/${encodeURIComponent(bib)}`, { method: 'DELETE' });
+    toast(t('league_rider_deleted', { n: out.removed.length }));
+    await refetch();
+  } catch (err) { toast(String(err.message || err), true); }
+}
+
 // Full results split into a section per distance, each ranked on its own
 // (a 5k time can't be compared to a 10k, so they're separate competitions).
 function fullResultsTable(results, editable, checkpoints) {
   const cps = checkpoints || [];
   const eKey = (r) => r.bib || ('epc:' + r.epc);
   const eCell = (r) => (editable
-    ? `<td><button class="btn small secondary rr-edit" data-key="${esc(eKey(r))}">✎ ${t('edit_result')}</button></td>` : '');
+    ? r.league_no_show ? `<td>${leagueRiderDelBtn(r)}</td>`
+      : `<td><button class="btn small secondary rr-edit" data-key="${esc(eKey(r))}">✎ ${t('edit_result')}</button></td>` : '');
   // A split cell per checkpoint (elapsed-from-gun), blank until the racer passes.
   const cpHeads = cps.map((cp) => `<th title="${esc(cp.location || '')}">${esc(cp.name)}</th>`).join('');
   const cpCells = (r) => cps.map((cp) => {
@@ -2872,8 +2906,13 @@ async function renderManage(box, c) {
   };
   box.querySelectorAll('.tag-del').forEach((btn) => {
     btn.onclick = async () => {
-      await api(`/contests/${c.id}/tags/${btn.dataset.epc}`, { method: 'DELETE' });
-      viewContest(c.id, 'manage');
+      // Deleting a racer takes their start-list entry (both chips) away.
+      const a = tags.find((x) => x.epc === btn.dataset.epc) || {};
+      if (!confirm(t('delete_racer_confirm', { bib: a.bib || '', name: a.participant || btn.dataset.epc }))) return;
+      try {
+        await api(`/contests/${c.id}/tags/${btn.dataset.epc}`, { method: 'DELETE' });
+        viewContest(c.id, 'manage');
+      } catch (err) { toast(err.message, true); }
     };
   });
   box.querySelectorAll('.tag-status').forEach((sel) => {
@@ -4000,6 +4039,8 @@ async function renderLeagueManager(box, scope, refresh) {
     };
     card.querySelectorAll('[data-detach]').forEach((btn) => {
       btn.onclick = async () => {
+        const title = (races.find((r) => String(r.contest_id) === btn.dataset.detach) || {}).title || '';
+        if (!confirm(t('league_detach_confirm', { race: title }))) return;
         try { await api(`/leagues/${league.id}/races/${btn.dataset.detach}`, { method: 'DELETE' }); refresh(); }
         catch (err) { toast(err.message, true); }
       };

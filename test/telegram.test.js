@@ -633,9 +633,14 @@ test('/operators adds a checkpoint marshal and removes via button', async () => 
   const flat = JSON.stringify(send.calls.map((m) => m.extra && m.extra.reply_markup));
   assert.ok(flat.includes(`opdel:${row.id}`), 'a remove button is offered');
 
-  // Remove via the button.
+  // Remove via the button: it asks first, and only "Yes" removes.
   send.reset();
   await tap(ALLOWED, `opdel:${row.id}`);
+  assert.match(send.last('message').text, /Remove .* as a checkpoint operator\?/);
+  assert.ok(JSON.stringify(send.last('message').extra.reply_markup).includes(`opdelyes:${row.id}`));
+  collabs = await collabsOf();
+  assert.ok(collabs.some((u) => u.email === 'tg-marshal@test.co'), 'not removed before the yes');
+  await tap(ALLOWED, `opdelyes:${row.id}`);
   collabs = await collabsOf();
   assert.ok(!collabs.some((u) => u.email === 'tg-marshal@test.co'), 'marshal removed');
 });

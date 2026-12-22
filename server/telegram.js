@@ -912,6 +912,17 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
     return showOperators(chatId, c);
   }
 
+  // Every delete asks first: one tap on 🗑 used to take the operator off.
+  async function askRemoveOperator(chatId, cid) {
+    const c = await needRace(chatId);
+    if (!c) return;
+    const collabs = ((await A('GET', `/contests/${c.id}/collaborators`)).json || {}).collaborators || [];
+    const u = collabs.find((x) => String(x.id) === String(cid));
+    await send.message(chatId, `Remove ${esc(u ? (u.name || u.email) : 'this operator')} as a checkpoint operator?`, {
+      reply_markup: kb([[btn('🗑 Yes, remove', `opdelyes:${cid}`), btn('Cancel', 'delno')]]),
+    });
+  }
+
   async function removeOperator(chatId, cid) {
     const c = await needRace(chatId);
     if (!c) return;
@@ -2149,7 +2160,8 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
     if (tag === 'go') return runMenuAction(chatId, a);
     if (tag === 'lp') return cmdList(chatId, listQuery.get(chatId) || '', Number(a) || 0, cq.message && cq.message.message_id);
     if (tag === 'opadd') return addOperator(chatId, a);
-    if (tag === 'opdel') return removeOperator(chatId, a);
+    if (tag === 'opdel') return askRemoveOperator(chatId, a);
+    if (tag === 'opdelyes') return removeOperator(chatId, a);
     if (tag === 'rl') return listRacesFlat(chatId, a === 'none' ? 'none' : a);
     if (tag === 'racesback') return cmdRaces(chatId, '');
     if (tag === 'rltests') return raceTestLeagues(chatId);

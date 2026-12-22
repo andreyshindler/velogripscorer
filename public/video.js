@@ -232,6 +232,7 @@ async function viewVideo(id) {
     const un = $('#v-unsync');
     if (un) un.onclick = async (e) => {
       e.preventDefault();
+      if (!confirm(t('video_unsync_confirm'))) return;
       await api(`/contests/${id}/video-sync`, { method: 'PUT', body: { sync: null } });
       st.sync = null; hint(); paintTicks(); renderList(); paint();
     };

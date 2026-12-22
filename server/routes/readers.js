@@ -2173,6 +2173,67 @@ router.patch('/contests/:id/reads/:readId', requireAuth, requireAdmin, (req, res
   res.json({ ok: true, read_at: iso });
 });
 
+// ---- League riders shown DNS here from other rounds' start lists ----
+//
+// A finished league round lists every league rider; one who is not on its
+// start list shows as DNS (leagueNoShows), taken from the start list of
+// another race in the league. A stale entry there (a rider whose bib was
+// fixed in one round but not in a copied list) shows up in every round, and
+// the organizer could not remove it from the race where they saw it. These
+// two calls name the races that entry comes from, and remove it from them.
+function leagueRiderSources(contest, bib) {
+  return db.prepare(
+    `SELECT c.id, c.title, c.start_at,
+            (SELECT COUNT(*) FROM tag_reads r WHERE r.contest_id = c.id AND r.epc IN
+               (SELECT x.epc FROM tag_assignments x WHERE x.contest_id = c.id AND TRIM(x.bib) = ?)) AS reads
+       FROM contests c
+      WHERE c.id != ?
+        AND c.id IN (SELECT contest_id FROM league_races WHERE league_id IN
+                      (SELECT league_id FROM league_races WHERE contest_id = ?))
+        AND EXISTS (SELECT 1 FROM tag_assignments a WHERE a.contest_id = c.id AND TRIM(a.bib) = ?)
+      ORDER BY datetime(c.start_at), c.id`
+  ).all(bib, contest.id, contest.id, bib);
+}
+const onOwnList = (contestId, bib) =>
+  !!db.prepare('SELECT 1 FROM tag_assignments WHERE contest_id = ? AND TRIM(bib) = ?').get(contestId, bib);
+
+router.get('/contests/:id/league-rider/:bib', requireAuth, (req, res) => {
+  const contest = organizerContest(req, res);
+  if (!contest) return;
+  const bib = String(req.params.bib || '').trim();
+  if (onOwnList(contest.id, bib)) return res.status(409).json({ error: 'this rider is on this race\'s own start list' });
+  const races = leagueRiderSources(contest, bib);
+  const who = races.length
+    ? db.prepare('SELECT participant FROM tag_assignments WHERE contest_id = ? AND TRIM(bib) = ? LIMIT 1').get(races[races.length - 1].id, bib)
+    : null;
+  res.json({
+    bib, participant: who ? who.participant : '',
+    races: races.map((r) => ({ id: r.id, title: r.title, start_at: r.start_at, has_reads: r.reads > 0 })),
+  });
+});
+
+router.delete('/contests/:id/league-rider/:bib', requireAuth, (req, res) => {
+  const contest = organizerContest(req, res);
+  if (!contest) return;
+  const bib = String(req.params.bib || '').trim();
+  if (onOwnList(contest.id, bib)) return res.status(409).json({ error: 'this rider is on this race\'s own start list' });
+  const removed = [], kept = [];
+  db.transaction(() => {
+    for (const r of leagueRiderSources(contest, bib)) {
+      const target = getContest(r.id);
+      // A race where the rider has crossings keeps them: that is a real
+      // result, not a stale entry. So does a race this user does not run.
+      if (r.reads > 0 || !isOrganizer(target, req.user)) { kept.push({ id: r.id, title: r.title }); continue; }
+      db.prepare('DELETE FROM tag_assignments WHERE contest_id = ? AND TRIM(bib) = ?').run(r.id, bib);
+      db.prepare('DELETE FROM result_overrides WHERE contest_id = ? AND TRIM(bib) = ?').run(r.id, bib);
+      auditLog(req.user.id, 'tag.delete', 'contest', r.id, `league rider ${bib} (from race ${contest.id})`);
+      removed.push({ id: r.id, title: r.title });
+    }
+  })();
+  sseBroadcast(contest.id, 'tag_reads', { reads: [] });
+  res.json({ removed, kept });
+});
+
 // Set a racer's status override (''=auto | DNS | DNF | DSQ) without touching the
 // rest of their start-list row. Applies to every chip of a two-chip racer.
 router.patch('/contests/:id/racer-status', requireAuth, requireAdmin, (req, res) => {
