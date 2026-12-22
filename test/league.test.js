@@ -684,7 +684,8 @@ test('dnf_scores: a DNF scores after the finishers, individual points only', () 
   });
   const results = [
     row('704', 'finished', 1000, 'Maccabi'), row('706', 'finished', 2000),
-    row('710', 'DNF', null), row('703', 'DNF', null, 'Maccabi'),
+    { ...row('710', 'DNF', null), racer_status: 'DNF' }, { ...row('703', 'DNF', null, 'Maccabi'), corrected: true },
+    row('711', 'DNF', null), // never seen by the finished race: not known to have started
     row('705', 'DNS', null), { ...row('707', 'DNS', null), league_no_show: true },
     row('709', 'DSQ', null),
   ];
@@ -701,6 +702,7 @@ test('dnf_scores: a DNF scores after the finishers, individual points only', () 
   assert.equal(by['703'].team_points, 0);
   assert.equal(by['703'].status, 'DNF');
   assert.equal(by['705'], undefined, 'DNS never scores');
+  assert.equal(by['711'], undefined, 'a DNF with no crossing and no organizer call does not score');
   assert.equal(by['709'], undefined, 'DSQ never scores');
   const maccabi = teams.find((t) => t.team === 'Maccabi');
   assert.equal(maccabi.points, 10, 'the DNF adds nothing to the team');

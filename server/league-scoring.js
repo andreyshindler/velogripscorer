@@ -96,9 +96,14 @@ function groupKey(r) {
  */
 function scoreRace(results, settings) {
   const finished = results.filter((r) => r.status === 'finished');
-  // DNFs who really started: a league no-show is a DNS row of its own.
+  // DNFs who really started. A league no-show is a DNS row of its own. And a
+  // racer the finished race simply never saw (no crossing at all) comes out of
+  // computeRaceResults as DNF too, though nothing says they set off: they
+  // score only once the organizer calls it a DNF (the status, or a corrected
+  // result), or when they did cross at least once.
+  const startedDnf = (r) => r.racer_status === 'DNF' || r.corrected || (r.laps || 0) > 0;
   const dnfs = settings.dnf_scores
-    ? results.filter((r) => r.status === 'DNF' && !r.league_no_show)
+    ? results.filter((r) => r.status === 'DNF' && !r.league_no_show && startedDnf(r))
     : [];
 
   // Group finishers, order by laps desc / elapsed asc (resultsCsv's byTime),
