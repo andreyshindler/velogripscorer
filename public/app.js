@@ -1668,7 +1668,9 @@ function raceInfoPanel(c, results) {
     [t('sport'), esc(sportLabel(c.sport))],
     [t('location'), loc],
     [t('start_type'), startType],
-    [t('racers'), results.length],
+    // Entrants on this race's start list: league riders from other rounds'
+    // lists, shown here as DNS, were never entered in this race.
+    [t('racers'), results.filter((r) => !r.league_no_show).length],
     // The protocol comes from the app, which is the only side that knows it. An
     // older build reports none and we fall back to plain "RFID" rather than
     // naming a protocol we are guessing at. A demo run reads no chip at all, so
