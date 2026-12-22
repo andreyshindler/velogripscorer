@@ -661,6 +661,9 @@ html[dir="rtl"] #toast { transform: translateX(50%); }
 .corr-head { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
 .corr-btns { display:flex; gap:6px; flex-wrap:wrap; }
 .corr-btns [hidden] { display:none; }
+.re-corr { display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap;
+  margin-bottom:14px; padding:8px 10px; border-radius:8px; font-size:.9em;
+  background:rgba(245,158,11,.12); border:1px solid rgba(245,158,11,.45); }
 .corr-summary { margin-top:12px; padding:10px 14px; border-radius:10px; background: rgba(127,127,127,.08); font-size:0.88rem; }
 .corr-summary p { margin:4px 0; } .corr-summary ul { margin:2px 0 6px; padding-inline-start:20px; }
 .corr-ok { color: var(--ok); font-weight:700; }

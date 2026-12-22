@@ -710,6 +710,12 @@ router.post('/contests/:id/tags', requireAuth, (req, res) => {
   // them (the bot, the Manage form) leaves them as they are.
   const age = String(req.body?.age ?? '').trim().slice(0, 10);
   const email = String(req.body?.email ?? '').trim().slice(0, 200);
+  // A status changed by this save (the bot's status buttons, the Manage form)
+  // replaces the racer's corrected result. A re-save that keeps the status,
+  // such as a name fix, leaves the correction alone.
+  const prevStatus = bib
+    ? db.prepare('SELECT racer_status FROM tag_assignments WHERE contest_id = ? AND bib = ? LIMIT 1').get(contest.id, bib)
+    : null;
   db.transaction(() => {
     upsert.run(contest.id, epc, bib, participant, req.body?.user_id ?? null,
       waveId, category, distance, team, gender, racerStatus, rowSource, age, email);
@@ -720,6 +726,7 @@ router.post('/contests/:id/tags', requireAuth, (req, res) => {
     // status belongs to the racer, not the chip — keep every chip in sync
     if (bib) db.prepare('UPDATE tag_assignments SET racer_status = ? WHERE contest_id = ? AND bib = ?')
       .run(racerStatus, contest.id, bib);
+    if (prevStatus && (prevStatus.racer_status || '') !== racerStatus) dropCorrection(contest.id, bib, req.user.id);
   })();
   auditLog(req.user.id, 'tag.assign', 'contest', contest.id, `${epc}${epc2 ? '+' + epc2 : ''} -> ${participant}`);
   res.status(201).json({ ok: true });
@@ -1256,6 +1263,24 @@ router.post('/contests/:id/results-file', requireAuth, uploadMemory.single('file
 // stay in their wave and distance, and the corrections are kept apart from the
 // reads (result_overrides), so "clear corrections" gives back the chip results.
 // An upload replaces the previous one: the sheet IS the list of corrections.
+//
+// The organizer's own later change to one racer (a status set in the results
+// editor, the bot or Manage, or a crossing edited in the results editor) is
+// newer than the sheet, so it removes that racer's correction. Otherwise the
+// sheet's time keeps overriding it: the editor shows DNF while the results
+// still show a time. The last thing the organizer did wins. A sheet
+// downloaded afterwards shows the new result, so uploading it again keeps it.
+function dropCorrection(contestId, bib, userId) {
+  const b = String(bib || '').trim();
+  if (!b) return false;
+  const n = db.prepare('DELETE FROM result_overrides WHERE contest_id = ? AND bib = ?').run(contestId, b).changes;
+  if (n) auditLog(userId, 'results.correction.drop', 'contest', contestId, `bib ${b}`);
+  return n > 0;
+}
+const bibOfEpc = (contestId, epc) =>
+  (db.prepare('SELECT bib FROM tag_assignments WHERE contest_id = ? AND epc = ?').get(contestId, epc) || {}).bib || '';
+const wantsReplace = (req) => req.body?.replace_correction === true || req.query?.replace_correction === '1';
+
 const CORRECTION_HEADER = ['Bib', 'Chip ID', 'Name', 'Distance', 'Category', 'Team name', 'Gender', 'Wave',
   'Laps', 'Chip time', 'Final result (תוצאה סופית)'];
 const FINAL_HEADERS = ['final result (תוצאה סופית)', 'final result', 'final', 'final time', 'corrected',
@@ -1363,6 +1388,16 @@ router.delete('/contests/:id/results-corrections', requireAuth, (req, res) => {
   auditLog(req.user.id, 'results.corrections_cleared', 'contest', contest.id, `${n}`);
   sseBroadcast(contest.id, 'tag_reads', { reads: [] });
   res.json({ cleared: n });
+});
+
+// One racer's correction only (the results editor's "remove this correction"):
+// the rest of the sheet stays.
+router.delete('/contests/:id/results-corrections/:bib', requireAuth, (req, res) => {
+  const contest = organizerContest(req, res);
+  if (!contest) return;
+  if (!dropCorrection(contest.id, req.params.bib, req.user.id)) return res.status(404).json({ error: 'no correction for that bib' });
+  sseBroadcast(contest.id, 'tag_reads', { reads: [] });
+  res.json({ ok: true });
 });
 
 router.post('/contests/:id/results-corrections', requireAuth, uploadMemory.single('file'), (req, res) => {
@@ -2088,6 +2123,10 @@ router.post('/contests/:id/manual-read', requireAuth, (req, res) => {
     'INSERT INTO tag_reads (reader_id, contest_id, epc, rssi, manual, read_at, source) VALUES (?,?,?,?,1,?,?)')
     .run(manual.id, contest.id, assignment.epc, null, at, source);
   auditLog(req.user.id, 'read.manual', 'contest', contest.id, `bib ${bib} @ ${at}${source === 'video' ? ' (video)' : ''}`);
+  // From the results editor: the typed crossing replaces this racer's
+  // corrected result (see dropCorrection). Other callers (the tablet's taps,
+  // the video page) leave the corrections alone.
+  if (wantsReplace(req)) dropCorrection(contest.id, bib, req.user.id);
   sseBroadcast(contest.id, 'tag_reads', {
     reader: { id: manual.id, name: manual.name, location: manual.location },
     reads: [{ epc: assignment.epc, rssi: null, read_at: at, bib: assignment.bib, participant: assignment.participant }],
@@ -2107,6 +2146,7 @@ router.delete('/contests/:id/reads/:readId', requireAuth, requireAdmin, (req, re
   if (!row) return res.status(404).json({ error: 'read not found' });
   db.prepare('DELETE FROM tag_reads WHERE id = ?').run(readId);
   auditLog(req.user.id, 'read.delete', 'contest', contest.id, `read ${readId} epc ${row.epc} @ ${row.read_at}`);
+  if (wantsReplace(req)) dropCorrection(contest.id, bibOfEpc(contest.id, row.epc), req.user.id);
   sseBroadcast(contest.id, 'tag_reads', { deleted: [readId] });
   res.json({ ok: true });
 });
@@ -2128,6 +2168,7 @@ router.patch('/contests/:id/reads/:readId', requireAuth, requireAdmin, (req, res
   // says that; `manual` only says the crossing is deliberate.
   db.prepare("UPDATE tag_reads SET read_at = ?, manual = 1, source = 'manual' WHERE id = ?").run(iso, readId);
   auditLog(req.user.id, 'read.edit', 'contest', contest.id, `read ${readId} epc ${row.epc} -> ${iso}`);
+  if (wantsReplace(req)) dropCorrection(contest.id, bibOfEpc(contest.id, row.epc), req.user.id);
   sseBroadcast(contest.id, 'tag_reads', { edited: [{ id: readId, read_at: iso }] });
   res.json({ ok: true, read_at: iso });
 });
@@ -2141,13 +2182,18 @@ router.patch('/contests/:id/racer-status', requireAuth, requireAdmin, (req, res)
   if (status === null) return res.status(400).json({ error: 'status must be one of "", DNS, DNF, DSQ' });
   const bib = String(req.body?.bib || '').trim();
   const epc = String(req.body?.epc || '').toUpperCase().trim();
+  const before = db.prepare(`SELECT bib FROM tag_assignments WHERE contest_id = ? AND ${bib ? 'bib' : 'epc'} = ?`)
+    .get(contest.id, bib || epc);
   const info = bib
     ? db.prepare('UPDATE tag_assignments SET racer_status = ? WHERE contest_id = ? AND bib = ?').run(status, contest.id, bib)
     : db.prepare('UPDATE tag_assignments SET racer_status = ? WHERE contest_id = ? AND epc = ?').run(status, contest.id, epc);
   if (!info.changes) return res.status(404).json({ error: 'no such racer in this contest' });
   auditLog(req.user.id, 'racer.status', 'contest', contest.id, `${bib || epc} -> ${status || 'auto'}`);
+  // Setting a status here is a deliberate call on this racer, newer than the
+  // corrections sheet, even when it repeats the status already stored.
+  const dropped = before ? dropCorrection(contest.id, before.bib, req.user.id) : false;
   sseBroadcast(contest.id, 'tag_reads', { statuses: [{ bib, epc, racer_status: status }] });
-  res.json({ ok: true });
+  res.json({ ok: true, correction_dropped: dropped });
 });
 
 module.exports = { router };

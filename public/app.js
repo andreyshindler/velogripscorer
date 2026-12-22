@@ -1459,7 +1459,18 @@ async function openResultEditor(c, row, refetch) {
        </div>`
     : `<p class="muted" style="margin-top:12px">${t('result_need_wave')}</p>`;
 
+  // A corrected result (the uploaded sheet) overrides the chips and the status
+  // set here, so say so, and offer to drop it for this racer alone. Any change
+  // made in this dialog drops it as well: the latest change wins.
+  const corrNote = row.corrected && row.bib
+    ? `<div class="re-corr" role="note">
+         <span>✏️ ${t('result_corrected_note')} <strong><bdi>${esc(row.status === 'finished' ? (row.elapsed || '') : (row.status || ''))}</bdi></strong>.
+         ${t('result_corrected_hint')}</span>
+         <button class="btn small" id="re-uncorrect">${t('result_corrected_drop')}</button>
+       </div>`
+    : '';
   const body = `
+    ${corrNote}
     <div style="display:flex;gap:8px;align-items:center;margin-bottom:14px">
       <strong>${t('result_status')}:</strong> ${statusSel}
     </div>
@@ -1482,7 +1493,7 @@ async function openResultEditor(c, row, refetch) {
   };
   root.querySelectorAll('.re-del').forEach((b) => (b.onclick = async () => {
     try {
-      await api(`/contests/${c.id}/reads/${b.dataset.readid}`, { method: 'DELETE' });
+      await api(`/contests/${c.id}/reads/${b.dataset.readid}?replace_correction=1`, { method: 'DELETE' });
       toast(t('result_saved')); await reopen();
     } catch (err) { toast(String(err.message || err), true); }
   }));
@@ -1490,7 +1501,7 @@ async function openResultEditor(c, row, refetch) {
     const ms = parseClock(input.value);
     if (ms == null) return toast(t('result_bad_elapsed'), true);
     try {
-      await api(`/contests/${c.id}/reads/${readId}`, { method: 'PATCH', body: { at: new Date(waveStart + ms).toISOString() } });
+      await api(`/contests/${c.id}/reads/${readId}`, { method: 'PATCH', body: { at: new Date(waveStart + ms).toISOString(), replace_correction: true } });
       toast(t('result_saved')); await reopen();
     } catch (err) { toast(String(err.message || err), true); }
   };
@@ -1504,7 +1515,14 @@ async function openResultEditor(c, row, refetch) {
     const ms = parseClock(root.querySelector('#re-elapsed').value);
     if (ms == null) return toast(t('result_bad_elapsed'), true);
     try {
-      await api(`/contests/${c.id}/manual-read`, { method: 'POST', body: { bib: row.bib, at: new Date(waveStart + ms).toISOString() } });
+      await api(`/contests/${c.id}/manual-read`, { method: 'POST', body: { bib: row.bib, at: new Date(waveStart + ms).toISOString(), replace_correction: true } });
+      toast(t('result_saved')); await reopen();
+    } catch (err) { toast(String(err.message || err), true); }
+  };
+  const unBtn = root.querySelector('#re-uncorrect');
+  if (unBtn) unBtn.onclick = async () => {
+    try {
+      await api(`/contests/${c.id}/results-corrections/${encodeURIComponent(row.bib)}`, { method: 'DELETE' });
       toast(t('result_saved')); await reopen();
     } catch (err) { toast(String(err.message || err), true); }
   };
