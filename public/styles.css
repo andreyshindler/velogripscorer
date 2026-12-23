@@ -737,3 +737,11 @@ html[dir="rtl"] #toast { transform: translateX(50%); }
 .ib-x { flex: none; background: none; border: 0; color: var(--faint); font-size: 1.1rem; padding: 8px; cursor: pointer; min-width: 36px; min-height: 36px; }
 .ib-steps { margin: 0 0 10px; padding-inline-start: 22px; display: grid; gap: 10px; line-height: 1.5; }
 .ib-share { display: inline-flex; vertical-align: middle; color: var(--primary); }
+
+/* ---------- external results (timed elsewhere, see server/external-results.js) ---------- */
+.pill.external-pill { background: rgba(245,179,1,.16); color: #a46b00; border: 1px solid rgba(245,179,1,.5); }
+:root[data-theme="dark"] .pill.external-pill { color: #f5c542; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pill.external-pill { color: #f5c542; } }
+.external-note { max-width: 560px; margin: 4px auto 14px; padding: 10px 14px; border-radius: 12px; background: rgba(245,179,1,.12);
+  border: 1px solid rgba(245,179,1,.4); font-size: .92rem; line-height: 1.5; }
+.external-note > div { margin-top: 6px; }

@@ -168,7 +168,7 @@ function mePage(d) {
   const others = saved.filter((x) => !sameBib(x, here));
   const raceRow = (r) => {
     const date = r.start_at ? fmtDate(r.start_at).split(',')[0] : '';
-    const head = `<span class="me-r-title"><strong>R${r.round}</strong> ${esc(r.title)}<small>${esc(date)}</small></span>`;
+    const head = `<span class="me-r-title"><strong>R${r.round}</strong> ${esc(r.title)}<small>${esc(date)}${r.external_results ? ` · 📄 ${t('external_results')}` : ''}</small></span>`;
     if (r.hidden) return `<li class="me-race">${head}<span class="pill private-pill">${t('private_review')}</span></li>`;
     if (!r.entered) return `<li class="me-race muted">${head}<span>${r.status === 'finished' ? '–' : t('me_upcoming')}</span></li>`;
     const res = r.result;
@@ -242,7 +242,8 @@ function meReport(d, raceId) {
   const date = race.start_at ? fmtDate(race.start_at).split(',')[0] : '';
   const head = `${back}
     <div class="card me-head"><div class="me-id"><span class="me-bib">${esc(rider.bib)}</span>
-      <div><h2>${esc(race.title)}</h2><span class="muted">${esc(date)} · ${bdi(rider.name)}</span></div></div></div>`;
+      <div><h2>${esc(race.title)}</h2><span class="muted">${esc(date)} · ${bdi(rider.name)}</span></div></div></div>
+    ${race.external_results ? `<p class="me-line">📄 ${t('external_note')}</p>` : ''}`;
   if (res.status !== 'finished') {
     main.innerHTML = `<div class="me-page">${head}
       <p class="me-line">${meStatus(res.status)}${res.points ? ' · ' + t('me_dnf_points', { n: res.points }) : ''}</p>

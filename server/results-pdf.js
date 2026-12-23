@@ -27,7 +27,7 @@ const H = {
   place: 'מקום', bib: 'מס׳', name: 'שם', team: 'קבוצה', category: 'קטגוריה',
   gender: 'מין', time: 'זמן', behind: 'פער', status: 'סטטוס', distance: 'מרחק',
   total: 'סה״כ', overall: 'כללי', female: 'נשים', male: 'גברים',
-  finishers: 'מסיימים', dnf: 'לא סיימו', league_absent: 'רוכבי הליגה שלא השתתפו', arrival_order: 'סדר הגעה', by_result: 'ביב ותוצאה, לפי זמן', races: 'מרוצים', counted: 'נספרים',
+  external: 'תוצאות חיצוניות: לא נמדדו ב-VeloGrip, התקבלו ממדידה חיצונית', finishers: 'מסיימים', dnf: 'לא סיימו', league_absent: 'רוכבי הליגה שלא השתתפו', arrival_order: 'סדר הגעה', by_result: 'ביב ותוצאה, לפי זמן', races: 'מרוצים', counted: 'נספרים',
   teamStandings: 'ניקוד קבוצתי', individualStandings: 'ניקוד אישי',
   // הקפה / הקפות, as the web UI says it (public/i18n.js he.lap / he.laps).
   // This used to read 'סיבובים', which nothing rendered and the website never
@@ -253,6 +253,8 @@ async function raceResultsPdf(contest, results) {
   drawTitle(ctx, contest.title || 'Race results', 15, x0, totalW);
   const notFinished = results.filter((r) => ['DNF', 'DSQ'].includes(r.status) && !r.league_no_show).length;
   drawSub(ctx, `${results.filter((r) => r.status === 'finished').length} ${H.finishers}${notFinished ? ` · ${notFinished} ${H.dnf}` : ''}`, x0, totalW);
+  // Results timed elsewhere say so on the sheet too, not only on the site.
+  if (require('./external-results').isExternal(contest.id)) drawSub(ctx, H.external, x0, totalW);
 
   const finished = results.filter((r) => r.status === 'finished');
   // A racer of this race who did not finish (DNF/DSQ/DNS, or still out) is

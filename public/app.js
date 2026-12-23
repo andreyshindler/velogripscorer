@@ -535,7 +535,7 @@ async function loadRecentFinished() {
          <div class="grid">${list.map((c) => `
            <a class="card contest-card" href="#/results/${c.id}" style="color:inherit;text-decoration:none">
              <div><span class="pill">🏁 ${esc(sportLabel(c.sport))}</span>
-               <span class="pill finished">${t('status_finished')}</span></div>
+               <span class="pill finished">${t('status_finished')}</span>${externalPill(c)}</div>
              <h3>${esc(c.title)}</h3>
              <div class="meta">
                ${c.location ? `<span>📍 ${esc(c.location)}</span>` : ''}
@@ -587,6 +587,12 @@ async function viewFinishedRaces() {
   });
 }
 
+// "📄 תוצאות חיצוניות": a race whose results came from someone else's timing
+// (the server's external_results, see server/external-results.js).
+function externalPill(c) {
+  return c && c.external_results ? ` <span class="pill external-pill" title="${t('external_note')}">📄 ${t('external_results')}</span>` : '';
+}
+
 function finishedCard(c) {
   const league = String(c.league_names || '').trim();
   return `
@@ -598,7 +604,7 @@ function finishedCard(c) {
                  title="${t('open_league')}" style="cursor:pointer;text-decoration:underline">🏆 ${esc(league)}</span>`
             : `<span class="pill tag">🏆 ${esc(league)}</span>`) : ''}
           <span class="pill">🏁 ${esc(sportLabel(c.sport))}</span>
-          <span class="pill finished">${t('status_finished')}</span>
+          <span class="pill finished">${t('status_finished')}</span>${externalPill(c)}
         </div>
         <span class="pill view-results">${t('view_results_link')} ❯</span>
       </div>
@@ -1401,7 +1407,7 @@ async function renderRaceResults(box, c) {
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
         <h3 style="margin:0">${t('race_results')} ${c.status === 'finished'
-          ? `<span class="pill finished">${t('final_results_label')}</span>`
+          ? `<span class="pill finished">${t('final_results_label')}</span>${externalPill(c)}`
           : c.timing_ended_at ? `<span class="pill finished">${t('race_ended')}</span>`
           : c.started ? `<span class="live-indicator">● ${t('live')}</span>`
           : `<span class="pill">${t('not_started_yet')}</span>`}
@@ -1697,6 +1703,7 @@ async function viewPublicResults(id, tab) {
         ? `<p style="text-align:center;margin:0 0 10px"><span class="pill live"><span class="live-dot"></span>${t('hero_live')}</span></p>
            ${liveGun ? `<div style="display:flex;justify-content:center;margin:0 0 14px">${raceClockBox(liveGun.ms, liveGun.iso, wavesOfResults(data.results))}</div>` : ''}`
         : ''}
+      ${c.external_results ? `<div class="external-note">${externalPill(c)}<div>${t('external_note')}</div></div>` : ''}
       ${raceInfoPanel(c, data.results)}
       <div class="pubtabs">
         ${tabs.map(([k, key]) => `<a class="pubtab ${tab === k ? 'active' : ''}" href="#/results/${id}/${k}">${t(key)}</a>`).join('')}
@@ -1809,8 +1816,9 @@ function raceInfoPanel(c, results) {
       [t('chip_timing'), timing.protocol === 'demo' ? t('protocol_demo')
         : timing.protocol ? `RFID - ${timing.protocol.toUpperCase()}` : 'RFID'],
     ] : []),
-    // True of every race here, timed or not, so it needs no evidence.
-    [t('timed_with'), 'VeloGripScorer'],
+    // True of every race timed here; one whose results came from someone
+    // else's timing says so instead (external-results.js).
+    c.external_results ? [t('measured_by'), `<b>${t('external_measure')}</b>`] : [t('timed_with'), 'VeloGripScorer'],
     ...(readers.length ? [[t('rfid_reader'), esc(readers.join(', '))]] : []),
     ...(sources.length
       ? [[t('updated_from'), sources.map((s) => sourceLabel[s] || s).join(', ')]]
@@ -3557,7 +3565,7 @@ function leagueRacesTable(races) {
       const shortDate = Number.isNaN(d.getTime()) ? '' : `${d.getDate()}.${d.getMonth() + 1}.${String(d.getFullYear()).slice(2)}`;
       return `<tr>
       <td><strong>R${r.round}</strong></td>
-      <td>${r.hidden ? `<span class="muted">${esc(r.title)}</span>` : `<a href="#/results/${r.contest_id}">${esc(r.title)}</a>`}${r.private && !r.hidden ? ` <span class="pill private-pill">${t('private_badge')}</span>` : ''}</td>
+      <td>${r.hidden ? `<span class="muted">${esc(r.title)}</span>` : `<a href="#/results/${r.contest_id}">${esc(r.title)}</a>`}${r.private && !r.hidden ? ` <span class="pill private-pill">${t('private_badge')}</span>` : ''}${r.hidden ? '' : externalPill(r)}</td>
       <td><span class="wide-only">${fmtDate(r.start_at)}</span><span class="narrow-only" style="white-space:nowrap">${shortDate}</span></td>
       <td>${r.hidden ? `<span class="pill private-pill">${t('private_review')}</span>` : `<span class="pill ${s.cls}">${s.short ? `<span class="wide-only">${s.label}</span><span class="narrow-only">${s.short}</span>` : s.label}</span>`}</td>
       <td>${pdf}</td></tr>`;

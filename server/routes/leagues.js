@@ -15,6 +15,7 @@ const { leagueTeamPdf, leagueIndividualPdf } = require('../results-pdf');
 const { isTimeOnlySport } = require('../race-results');
 const { niceName, disposition, leagueAbout } = require('../filenames');
 const { canView } = require('./contests');
+const { externalSql } = require('../external-results');
 
 const router = express.Router();
 
@@ -58,7 +59,8 @@ function alignRaceSport(league, contestId) {
 
 function leagueRaces(leagueId) {
   return db.prepare(
-    `SELECT lr.contest_id, lr.round, c.title, c.start_at, c.end_at, c.status, c.visibility
+    `SELECT lr.contest_id, lr.round, c.title, c.start_at, c.end_at, c.status, c.visibility,
+            ${externalSql('c.id')} AS external_results
        FROM league_races lr JOIN contests c ON c.id = lr.contest_id
       WHERE lr.league_id = ? ORDER BY lr.round, datetime(c.start_at)`
   ).all(leagueId);
@@ -133,6 +135,7 @@ function leagueSeason(league, user) {
         status: contest.status, sport: contest.sport, location: contest.location,
         results_at: contest.results_at, finished_at: contest.finished_at,
         private: contest.visibility === 'private', hidden: !visible,
+        external: !!row.external_results,
       },
       round: row.round,
       // A private race (results still being checked) scores nothing for anyone
@@ -154,6 +157,7 @@ router.get('/leagues/:id/standings', async (req, res) => {
     // private: the race is hidden until its results are checked. hidden: and
     // this viewer is one of those it is hidden from (no link, no PDF).
     private: r.contest.private, hidden: r.contest.hidden,
+    external_results: r.contest.external,
   }));
 
   // Summary panel: sport/location shown only when every race agrees.
@@ -252,7 +256,7 @@ router.get('/leagues/:id/riders/:bib', (req, res) => {
 
   const raceRows = races.map((race) => {
     const c = race.contest;
-    const base = { contest_id: c.id, round: race.round, title: c.title, start_at: c.start_at, status: c.status, hidden: c.hidden };
+    const base = { contest_id: c.id, round: race.round, title: c.title, start_at: c.start_at, status: c.status, hidden: c.hidden, external_results: c.external };
     if (c.hidden) return base;
     const r = race.results.find((x) => String(x.bib || '').trim() === bib && !x.league_no_show);
     if (!r) return { ...base, entered: false };
