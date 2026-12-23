@@ -35,10 +35,17 @@ final class BibVoice {
     private int seq;
     private volatile long lastSayAt;
     private final Prefs prefs;
+    private final Context app;
+    private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+    /** What to do when a spoken part of the winner's call ends (id "x…"). */
+    private final java.util.Map<String, Runnable> afterSpoken = new java.util.concurrent.ConcurrentHashMap<>();
+    /** The winner's call now being made; an older one still in flight stops. */
+    private volatile int winnerRun;
     private String appliedVoice = null; // what the engine is set to, so a change is picked up
     private float appliedPitch = -1f;
 
     BibVoice(Context ctx) {
+        app = ctx.getApplicationContext();
         prefs = new Prefs(ctx.getApplicationContext());
         tts = new TextToSpeech(ctx.getApplicationContext(), status -> {
             if (status != TextToSpeech.SUCCESS) return;
@@ -59,14 +66,6 @@ final class BibVoice {
             });
             ready = true;
             afterWord = WinnerCall.hebrew(ctx.getApplicationContext()).getString(R.string.winner_then);
-            for (String clip : new String[] {"winner_m", "winner_f", "bravo_m", "bravo_f"}) {
-                try {
-                    Context app = ctx.getApplicationContext();
-                    int id = app.getResources().getIdentifier(clip, "raw", app.getPackageName());
-                    if (id != 0 && tts.addEarcon("[" + clip + "]", app.getPackageName(), id) == TextToSpeech.SUCCESS)
-                        clips.add(clip);
-                } catch (RuntimeException ignored) { }
-            }
             WinnerCall.Announcement a = pendingAnnouncement;
             pendingAnnouncement = null;
             if (a != null) { sayWinner(a); return; }
@@ -116,6 +115,10 @@ final class BibVoice {
     private void finished(String id) {
         if (id.startsWith("b")) waiting.decrementAndGet();
         if (id.startsWith("w")) afterAnnouncement();
+        if (id.startsWith("x")) {
+            Runnable next = afterSpoken.remove(id);
+            if (next != null) main.post(next);
+        }
     }
 
     /**
@@ -132,6 +135,7 @@ final class BibVoice {
             announcedAt = System.currentTimeMillis();
             held.clear();
             waiting.set(0);
+            LoudBeep.boostFor(app, 15_000); // heard without a reader too (see boostFor)
             if (!ready) { pendingAnnouncement = a; return; }
             sayWinner(a);
         } catch (RuntimeException e) {
@@ -156,6 +160,7 @@ final class BibVoice {
             announcedAt = now;
             held.clear();
             waiting.set(0);
+            LoudBeep.boostFor(app, 8_000);
             applyChoice(false);
             tts.speak(text, TextToSpeech.QUEUE_ADD, null, "w" + (++seq));
         } catch (RuntimeException e) {
@@ -167,39 +172,98 @@ final class BibVoice {
     /** Gap after the rider's own beep before the fanfare starts. */
     private static final int FANFARE_AFTER_BEEP_MS = 350;
 
-    /** The recorded clips the app has (registered with the engine as earcons,
-     *  so they play in its queue, in order with the spoken parts). */
-    private final java.util.Set<String> clips = java.util.concurrent.ConcurrentHashMap.newKeySet();
-
-    /** A recorded clip if the app has it, else the same words in the tablet's voice. */
-    private void part(String clip, String words, String id) {
-        if (clips.contains(clip)) tts.playEarcon("[" + clip + "]", TextToSpeech.QUEUE_ADD, null, id);
-        else tts.speak(words, TextToSpeech.QUEUE_ADD, null, id);
-    }
-
     /**
      * The fanfare, the recorded "ויש לנו מנצח!", the number and name in the
      * tablet's voice — a little higher and quicker than the numbers — and the
-     * recorded "כל הכבוד!". The engine takes pitch and rate when a line is
-     * queued, so they are put back at once for the numbers that follow.
+     * recorded "כל הכבוד!", one after the other.
+     *
+     * The recordings are played by the app itself (MediaPlayer), not handed to
+     * the speech engine as earcons: the engine runs in its own app, and on the
+     * Samsung tablet it could not open ours — the clip was skipped or stalled
+     * the engine's queue, and the whole call went silent. Each part starts when
+     * the one before it ends; a recording that will not play is said by the
+     * tablet's voice instead, and nothing waits on a part for more than a few
+     * seconds.
      */
     private void sayWinner(WinnerCall.Announcement a) {
-        boolean female = a.female;
-        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+        final int run = ++seq;
+        winnerRun = run;
+        try { tts.stop(); } catch (RuntimeException ignored) { } // numbers queued before it are dropped
+        main.postDelayed(() -> {
             try { LoudBeep.playFanfare(); } catch (RuntimeException ignored) { }
         }, FANFARE_AFTER_BEEP_MS);
-        int n = ++seq;
-        tts.playSilentUtterance(FANFARE_AFTER_BEEP_MS + LoudBeep.fanfareMs() + 150, TextToSpeech.QUEUE_FLUSH, "s" + n);
-        applyChoice(female);
-        tts.setPitch(Math.min(2.0f, prefs.voicePitch(female) * 1.18f));
-        tts.setSpeechRate(1.15f);
-        part(a.openClip, a.opener, "e" + n);
-        tts.speak(a.body, TextToSpeech.QUEUE_ADD, null, "e" + n);
-        part(a.closeClip, a.closer, "w" + n); // its end lets the held numbers go
-        tts.setSpeechRate(1.1f);
-        appliedPitch = -1f; // the next number sets its own pitch again
+        long lead = FANFARE_AFTER_BEEP_MS + LoudBeep.fanfareMs() + 150;
         // Numbers held during it must not be dropped as stale: the fanfare adds time.
-        announcedAt = System.currentTimeMillis() + FANFARE_AFTER_BEEP_MS + LoudBeep.fanfareMs();
+        announcedAt = System.currentTimeMillis() + lead;
+        main.postDelayed(() -> winnerStep(run, 0, a), lead);
+    }
+
+    private void winnerStep(int run, int step, WinnerCall.Announcement a) {
+        if (run != winnerRun) return; // a newer call took over
+        Runnable next = () -> winnerStep(run, step + 1, a);
+        switch (step) {
+            case 0: playClip(a.openClip, next, () -> speakPart(a.opener, a.female, next)); break;
+            case 1: speakPart(a.body, a.female, next); break;
+            case 2: playClip(a.closeClip, next, () -> speakPart(a.closer, a.female, next)); break;
+            default:
+                appliedPitch = -1f; // the next number sets its own pitch again
+                afterAnnouncement(); // its end lets the held numbers go
+        }
+    }
+
+    /** One spoken part of the call, in the winner's voice; `next` when it ends. */
+    private void speakPart(String words, boolean female, Runnable next) {
+        final String id = "x" + (++seq);
+        final java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean();
+        Runnable once = () -> { if (done.compareAndSet(false, true)) next.run(); };
+        afterSpoken.put(id, once);
+        try {
+            applyChoice(female);
+            tts.setPitch(Math.min(2.0f, prefs.voicePitch(female) * 1.18f));
+            tts.setSpeechRate(1.15f);
+            tts.speak(words, TextToSpeech.QUEUE_ADD, null, id);
+            tts.setSpeechRate(1.1f);
+        } catch (RuntimeException e) {
+            afterSpoken.remove(id);
+            main.post(once);
+            return;
+        }
+        // The engine may never say it finished: never hold the call for long.
+        main.postDelayed(() -> { afterSpoken.remove(id); once.run(); }, 8_000);
+    }
+
+    /** A recording from res/raw by name, played by the app; `next` when it ends,
+     *  `fallback` (its words in the tablet's voice) if it is missing or fails. */
+    private void playClip(String name, Runnable next, Runnable fallback) {
+        final java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean();
+        int id = 0;
+        try { id = app.getResources().getIdentifier(name, "raw", app.getPackageName()); } catch (RuntimeException ignored) { }
+        if (id == 0) { fallback.run(); return; }
+        final android.media.MediaPlayer mp = new android.media.MediaPlayer();
+        try (android.content.res.AssetFileDescriptor fd = app.getResources().openRawResourceFd(id)) {
+            mp.setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM) // the alarm stream, like the beep and the voice
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build());
+            mp.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());
+            mp.setOnCompletionListener(p -> { p.release(); if (done.compareAndSet(false, true)) next.run(); });
+            mp.setOnErrorListener((p, what, extra) -> {
+                p.release();
+                if (done.compareAndSet(false, true)) fallback.run();
+                return true;
+            });
+            mp.prepare();
+            mp.start();
+            main.postDelayed(() -> {
+                if (done.compareAndSet(false, true)) {
+                    try { mp.release(); } catch (RuntimeException ignored) { }
+                    next.run();
+                }
+            }, Math.max(1500, mp.getDuration()) + 3_000);
+        } catch (java.io.IOException | RuntimeException e) {
+            try { mp.release(); } catch (RuntimeException ignored) { }
+            if (done.compareAndSet(false, true)) fallback.run();
+        }
     }
     private volatile long announcedAt;
     private volatile WinnerCall.Announcement pendingAnnouncement;
@@ -244,6 +308,7 @@ final class BibVoice {
             return;
         }
         if (!ready) { first = bib; firstFemale = female; return; }
+        LoudBeep.boostFor(app, 4_000);
         try {
             int mode = TextToSpeech.QUEUE_ADD;
             if (waiting.get() >= MAX_WAITING) { mode = TextToSpeech.QUEUE_FLUSH; waiting.set(0); }

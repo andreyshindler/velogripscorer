@@ -490,6 +490,7 @@ public class RaceTimingActivity extends BaseActivity {
      *  roll call re-opens and the course is open — what the classic Race start
      *  screen reset when its button was pressed. */
     private void freshRace() {
+        WinnerCall.reset(); // a new gun: this race's winners are still to come
         prefs.setRaceFinalized(false);
         prefs.setRollCallClosedAt(0);
         prefs.setCourseClosedAt(0);
@@ -3343,6 +3344,8 @@ public class RaceTimingActivity extends BaseActivity {
             prefs.setRaceFinalized(false);
             prefs.setRollCallClosedAt(0);          // fresh race: roll call re-opens
             prefs.setCourseClosedAt(0);            // fresh race: the course is open
+            prefs.setCameraAnswered("");           // ask "is the camera recording?" again
+            WinnerCall.reset();                    // and call the winner again
             shownCrossing = null;                  // the next crossing is new again
             // keep the reader (and its WiFi) connected through the restart;
             // clearing the gun re-arms the per-racer beeps. The console itself

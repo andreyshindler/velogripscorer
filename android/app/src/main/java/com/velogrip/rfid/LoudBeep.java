@@ -159,8 +159,38 @@ final class LoudBeep {
 
     private LoudBeep() { }
 
+    /** Set by boostFor: the volume is up only for a moment, not for timing. */
+    private static boolean momentary;
+    private static long momentaryUntil;
+
+    /**
+     * Alarm volume to max for `ms`, then back — for a sound that must be heard
+     * when timing is not running (no reader: a test on the app alone, or a race
+     * marked by hand), where boost() has not put it up. The horn, the winner and
+     * the numbers all play on the alarm stream; at the tablet's own alarm
+     * volume, often low, they were silent. While timing holds the volume up this
+     * does nothing; if timing starts meanwhile, it keeps the volume.
+     */
+    static synchronized void boostFor(Context ctx, long ms) {
+        if (savedVolume >= 0 && !momentary) return; // timing already holds it at max
+        final Context app = ctx.getApplicationContext();
+        try {
+            AudioManager am = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return;
+            if (savedVolume < 0) { savedVolume = am.getStreamVolume(STREAM); momentary = true; }
+            am.setStreamVolume(STREAM, am.getStreamMaxVolume(STREAM), 0);
+            momentaryUntil = Math.max(momentaryUntil, System.currentTimeMillis() + ms);
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                synchronized (LoudBeep.class) {
+                    if (momentary && System.currentTimeMillis() >= momentaryUntil) restore(app);
+                }
+            }, ms + 100);
+        } catch (RuntimeException ignored) { }
+    }
+
     /** Alarm volume to max for the duration of timing (remembers the old level). */
     static synchronized void boost(Context ctx) {
+        momentary = false; // timing takes over a momentary boost and keeps the volume up
         try {
             AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
             if (am == null) return;
@@ -171,6 +201,7 @@ final class LoudBeep {
 
     /** Put back the alarm volume the tablet had before boost(). */
     static synchronized void restore(Context ctx) {
+        momentary = false;
         if (savedVolume < 0) return;
         try {
             AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
@@ -184,6 +215,7 @@ final class LoudBeep {
      *  the operator hears every recorded rider the same way. */
     static void beep(Context ctx, Prefs prefs) {
         if (!prefs.beepOnRead()) return;
+        boostFor(ctx, durationMs(prefs) + 1500);
         try {
             if (synthesized(prefs)) { playSynth(prefs, prefs.beepVolume()); return; }
             final ToneGenerator tg = new ToneGenerator(STREAM, Math.max(1, prefs.beepVolume()));

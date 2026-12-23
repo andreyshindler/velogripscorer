@@ -47,6 +47,9 @@ final class StartSound {
      */
     static void fire(Context ctx, Prefs prefs, String clipName) {
         if (!prefs.startHorn()) return; // its own switch: not the rider beep's
+        // Heard with or without a reader: the volume is up for the tone and the
+        // spoken line after it (about 1.8 s + up to 5 s), then back.
+        LoudBeep.boostFor(ctx, 8000);
         try {
             final ToneGenerator tg =
                     new ToneGenerator(LoudBeep.STREAM, prefs.beepVolume()); // loud, like the rider beep
