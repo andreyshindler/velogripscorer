@@ -511,4 +511,4 @@ function teamCsv(teams, raceList) {
   return lines.join('\n');
 }
 
-module.exports = { router, riderReport, getLeague };
+module.exports = { router, riderReport, getLeague, leagueSeason };

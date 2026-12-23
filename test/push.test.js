@@ -125,3 +125,69 @@ test('the overall podium is five deep in cycling, three in running', () => {
   assert.match(push.messageFor(report(5), 9, 'he').body, /🏅 מקום 4 כללי/);
   assert.doesNotMatch(push.messageFor(report(3), 9, 'he').body, /כללי/);
 });
+
+// ---- the other three kinds: finished, the evening before, overtaken ----
+const EP2 = 'https://fcm.googleapis.com/fcm/send/second';
+
+test('kinds: each device keeps its own switches, all on unless turned off', async () => {
+  assert.deepEqual(push.cleanKinds({ report: false, junk: 1 }), { finish: true, reminder: true, passed: true, report: false });
+  await request(app).post('/api/push/subscribe').send({ subscription: sub(EP2), follows: [{ league_id: league.id, bib: '5' }], lang: 'he' });
+  assert.deepEqual(JSON.parse(db.prepare('SELECT kinds FROM push_subs WHERE endpoint = ?').get(EP2).kinds),
+    { finish: true, reminder: true, passed: true, report: true });
+  await request(app).post('/api/push/follows').send({ endpoint: EP2, follows: [{ league_id: league.id, bib: '5' }], kinds: { reminder: false } });
+  assert.equal(JSON.parse(db.prepare('SELECT kinds FROM push_subs WHERE endpoint = ?').get(EP2).kinds).reminder, false);
+  await request(app).post('/api/push/follows').send({ endpoint: EP2, follows: [{ league_id: league.id, bib: '5' }], kinds: {} });
+});
+
+let r3;
+test('you finished: as soon as the number crosses, while the race is still on — once', async () => {
+  const at = (h) => new Date(Date.now() + h * 3600e3).toISOString();
+  r3 = (await request(app).post('/api/contests').set(auth(admin))
+    .send({ kind: 'race', title: 'Round 3', sport: 'Running', start_at: at(-1), end_at: at(1) })).body;
+  // Bib 5 is not on round 3's start list.
+  const racers = ['1', '2', '3', '4', '6'].map((b) => ({ bib: b, participant: 'Runner ' + b, distance: '10K', gender: 'Male', category: 'A', epc: pad(b) }));
+  await request(app).post(`/api/contests/${r3.id}/tags/bulk`).set(auth(admin)).send({ racers });
+  await request(app).post(`/api/leagues/${league.id}/races`).set(auth(admin)).send({ contest_id: r3.id });
+  db.prepare('INSERT INTO waves (contest_id, name, started_at) VALUES (?, ?, ?)').run(r3.id, '', new Date(Date.now() - 3600e3).toISOString());
+  await request(app).post('/api/push/follows').send({ endpoint: EP2, follows: [{ league_id: league.id, bib: '5' }, { league_id: league.id, bib: '6' }] });
+  sent.length = 0;
+  assert.equal(await push.sweepFinishes(fakeSender), 0, 'nobody across yet');
+  // Bib 6 wins round 3 (a corrected result stands in for the chips here).
+  db.prepare('INSERT INTO result_overrides (contest_id, bib, elapsed_ms, status) VALUES (?, ?, ?, ?)').run(r3.id, '6', 2000000, '');
+  assert.equal(await push.sweepFinishes(fakeSender), 1);
+  assert.equal(sent[0].title, '🏁 סיימת! Round 3');
+  assert.match(sent[0].body, /^#6 Runner 6: 33:20\.0 · מקום 1 בקטגוריה \(תוצאה זמנית\)$/);
+  assert.equal(await push.sweepFinishes(fakeSender), 0, 'once');
+});
+
+test('overtaken: results are up, the number did not race, and someone went past', async () => {
+  ['1', '2', '3', '4'].forEach((b, i) => db.prepare('INSERT INTO result_overrides (contest_id, bib, elapsed_ms, status) VALUES (?, ?, ?, ?)')
+    .run(r3.id, b, 2100000 + i * 10000, ''));
+  await request(app).patch(`/api/contests/${r3.id}/status`).set(auth(admin)).send({ status: 'finished' });
+  db.prepare(`UPDATE contests SET finished_at = datetime('now', '-5 minutes') WHERE id = ?`).run(r3.id);
+  sent.length = 0;
+  await push.sweep(fakeSender);
+  const five = sent.find((m) => m.tag === `vgs-passed-${r3.id}-5`);
+  assert.ok(five, 'bib 5 sat it out and was passed');
+  assert.equal(five.title, '⚠️ ירדת למקום 6 בליגה');
+  assert.match(five.body, /Runner 6 עקף אותך אחרי Round 3 \(מקום 5 ← 6\)/);
+  assert.ok(sent.find((m) => m.tag === `vgs-${r3.id}-6`), 'bib 6 raced: the report');
+});
+
+test('the evening before: from 18:00 local, for a race tomorrow the number is entered in', async () => {
+  const r4 = (await request(app).post('/api/contests').set(auth(admin))
+    .send({ kind: 'race', title: 'Round 4', sport: 'Running', start_at: '2030-03-10T06:00:00.000Z', end_at: '2030-03-10T08:00:00.000Z' })).body;
+  await request(app).post(`/api/contests/${r4.id}/waves`).set(auth(admin)).send({ name: 'wave1' });
+  const wave = db.prepare('SELECT id FROM waves WHERE contest_id = ? AND name = ?').get(r4.id, 'wave1');
+  await request(app).post(`/api/contests/${r4.id}/tags/bulk`).set(auth(admin))
+    .send({ racers: [{ bib: '6', participant: 'Runner 6', distance: '10K', epc: pad('6') }] });
+  db.prepare('UPDATE tag_assignments SET wave_id = ? WHERE contest_id = ?').run(wave.id, r4.id);
+  await request(app).post(`/api/leagues/${league.id}/races`).set(auth(admin)).send({ contest_id: r4.id });
+  sent.length = 0;
+  // 17:30 in Israel the day before: too early. 20:30: it goes, for bib 6 only (5 is not entered).
+  assert.equal(await push.sweepReminders(fakeSender, new Date('2030-03-09T15:30:00Z')), 0);
+  assert.equal(await push.sweepReminders(fakeSender, new Date('2030-03-09T18:30:00Z')), 1);
+  assert.equal(sent[0].title, '📅 מחר: Round 4');
+  assert.equal(sent[0].body, 'זינוק 08:00 · wave1 · 10K · #6');
+  assert.equal(await push.sweepReminders(fakeSender, new Date('2030-03-09T19:30:00Z')), 0, 'once');
+});

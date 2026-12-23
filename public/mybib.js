@@ -42,14 +42,23 @@ function meKeyBytes(b64) {
   return Uint8Array.from(raw, (c) => c.charCodeAt(0));
 }
 const meFollows = () => myBibs().map((x) => ({ league_id: x.league_id, bib: x.bib, name: x.name || '' }));
+// Which notifications this device wants: four switches, all on to start with.
+const ME_KINDS = ['finish', 'reminder', 'passed', 'report'];
+const ME_KINDS_KEY = 'vg_push_kinds';
+function meKinds() {
+  let v = {};
+  try { v = JSON.parse(localStorage.getItem(ME_KINDS_KEY) || '{}') || {}; } catch { v = {}; }
+  return Object.fromEntries(ME_KINDS.map((k) => [k, v[k] !== false]));
+}
+function saveMeKinds(k) { try { localStorage.setItem(ME_KINDS_KEY, JSON.stringify(k)); } catch { /* fine */ } }
 async function mePushSync() {
   try {
     const sub = await mePushSub();
     if (!sub) return;
     const follows = meFollows();
     if (!follows.length) { await sub.unsubscribe(); await api('/push/unsubscribe', { method: 'POST', body: { endpoint: sub.endpoint } }); return; }
-    await api('/push/follows', { method: 'POST', body: { endpoint: sub.endpoint, follows } })
-      .catch(() => api('/push/subscribe', { method: 'POST', body: { subscription: sub.toJSON(), follows, lang: LANG } }));
+    await api('/push/follows', { method: 'POST', body: { endpoint: sub.endpoint, follows, kinds: meKinds() } })
+      .catch(() => api('/push/subscribe', { method: 'POST', body: { subscription: sub.toJSON(), follows, lang: LANG, kinds: meKinds() } }));
   } catch { /* offline: next time */ }
 }
 async function mePushEnable() {
@@ -60,7 +69,7 @@ async function mePushEnable() {
   const { key } = await api('/push/key');
   const sub = (await reg.pushManager.getSubscription())
     || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: meKeyBytes(key) });
-  await api('/push/subscribe', { method: 'POST', body: { subscription: sub.toJSON(), follows: meFollows(), lang: LANG, test: true } });
+  await api('/push/subscribe', { method: 'POST', body: { subscription: sub.toJSON(), follows: meFollows(), lang: LANG, kinds: meKinds(), test: true } });
   return true;
 }
 async function mePushDisable() {
@@ -85,8 +94,19 @@ async function meRenderPush(box) {
   if (Notification.permission === 'denied') return card(`🔕 ${t('me_push_blocked')}`);
   const sub = await mePushSub();
   if (sub) {
+    const kinds = meKinds();
     card(`🔔 ${t('me_push_on', { names })}`, `<button class="btn small secondary" id="me-push-off">${t('me_push_off_btn')}</button>`);
+    box.insertAdjacentHTML('beforeend', `<div class="me-kinds">${ME_KINDS.map((k) => `
+      <label class="me-kind"><span><strong>${t('me_kind_' + k)}</strong><small>${t('me_kind_' + k + '_hint')}</small></span>
+        <input type="checkbox" role="switch" data-kind="${k}" ${kinds[k] ? 'checked' : ''}></label>`).join('')}</div>`);
     box.querySelector('#me-push-off').onclick = async () => { await mePushDisable(); meRenderPush(box); };
+    box.querySelectorAll('[data-kind]').forEach((cb) => (cb.onchange = async () => {
+      const k = meKinds();
+      k[cb.dataset.kind] = cb.checked;
+      saveMeKinds(k);
+      try { await api('/push/follows', { method: 'POST', body: { endpoint: sub.endpoint, follows: meFollows(), kinds: k } }); }
+      catch { mePushSync(); }
+    }));
     return;
   }
   card(`🔔 <strong>${t('me_push_title')}</strong><br><span class="muted">${t('me_push_what')}</span>`,

@@ -150,3 +150,26 @@ function racesMovement({ races, settings, bib }) {
 }
 
 module.exports = { podiumOdds, racesMovement, pointsFor, bestOf, PODIUM };
+
+/**
+ * Where `bib` stood in their group just before race `contestId` and just after
+ * it, and who went past them in it — for "you were overtaken" when they did not
+ * race that day (or did, and dropped). Null unless they dropped.
+ */
+function leagueShift({ races, settings, bib, contestId }) {
+  const i = races.findIndex((r) => r.contest.id === contestId);
+  if (i < 1) return null;
+  const standing = (upTo) => {
+    const { individual } = computeLeagueStandings(races.slice(0, upTo), settings);
+    const g = groupOfBib(individual, bib);
+    return g ? g.rows : [];
+  };
+  const before = standing(i), after = standing(i + 1);
+  const bi = before.findIndex((r) => r.bib === bib), ai = after.findIndex((r) => r.bib === bib);
+  if (bi < 0 || ai < 0 || ai <= bi) return null;
+  const aheadBefore = new Set(before.slice(0, bi).map((r) => r.bib));
+  const passers = after.slice(0, ai).filter((r) => !aheadBefore.has(r.bib)).map((r) => ({ name: r.name, total: r.total }));
+  return { from: bi + 1, to: ai + 1, of: after.length, total: after[ai].total, passers };
+}
+
+module.exports.leagueShift = leagueShift;

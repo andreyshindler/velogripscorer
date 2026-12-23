@@ -15,6 +15,7 @@
 const express = require('express');
 const webpush = require('web-push');
 const { db } = require('./db');
+const { leagueShift } = require('./league-odds');
 
 const BASE = (process.env.BASE_PATH || '').replace(/\/+$/, '');
 const MAX_FOLLOWS = 10;
@@ -32,7 +33,46 @@ db.exec(`
     league_id INTEGER NOT NULL, bib TEXT NOT NULL,
     PRIMARY KEY (endpoint, league_id, bib));
   CREATE TABLE IF NOT EXISTS push_races (contest_id INTEGER PRIMARY KEY, sent_at TEXT NOT NULL DEFAULT (datetime('now')));
+  CREATE TABLE IF NOT EXISTS push_sent (
+    kind TEXT NOT NULL, contest_id INTEGER NOT NULL, endpoint TEXT NOT NULL, bib TEXT NOT NULL,
+    sent_at TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (kind, contest_id, endpoint, bib));
 `);
+// Which notifications a device wants (JSON; a kind left out is on).
+try { db.exec(`ALTER TABLE push_subs ADD COLUMN kinds TEXT NOT NULL DEFAULT ''`); }
+catch (err) { if (!/duplicate column/.test(String(err.message))) throw err; }
+
+// The four kinds, each its own switch on the device:
+//  finish   — "you finished": within a minute of crossing the line, while the race is still on
+//  reminder — the evening before a race the number is entered in
+//  passed   — results are up and someone went past them in the league
+//  report   — results are up: place, time, points, league place
+const KINDS = ['finish', 'reminder', 'passed', 'report'];
+function cleanKinds(raw) {
+  const out = {};
+  for (const k of KINDS) out[k] = !(raw && typeof raw === 'object' && raw[k] === false);
+  return out;
+}
+function kindsOf(sub) {
+  try { return cleanKinds(sub.kinds ? JSON.parse(sub.kinds) : {}); } catch { return cleanKinds({}); }
+}
+// Once per kind, race, device and number.
+function claim(kind, contestId, endpoint, bib) {
+  return db.prepare('INSERT OR IGNORE INTO push_sent (kind, contest_id, endpoint, bib) VALUES (?, ?, ?, ?)')
+    .run(kind, contestId, endpoint, bib).changes > 0;
+}
+
+// Local time where the races are (the evening-before reminder goes by it).
+const TZ = process.env.RACE_TZ || 'Asia/Jerusalem';
+function toInstant(v) {
+  const s = String(v || '');
+  return /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(s) ? new Date(s.replace(' ', 'T') + 'Z') : new Date(s);
+}
+function localParts(d) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+    timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(d).map((x) => [x.type, x.value]));
+  return { ymd: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour) % 24, hm: `${String(Number(p.hour) % 24).padStart(2, '0')}:${p.minute}` };
+}
 
 const getState = (k) => (db.prepare('SELECT value FROM push_state WHERE key = ?').get(k) || {}).value;
 const setState = (k, v) => db.prepare('INSERT INTO push_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, v);
@@ -88,11 +128,19 @@ const WORDS = {
     place: 'מקום {p} בקטגוריה', overall: '🏅 מקום {p} כללי', pts: '+{n} נק׳', league: 'מקום {p} בליגה',
     up: '▲', down: '▼', dnf: 'לא סיים', dns: 'לא זינק', dsq: 'נפסל',
     test_title: '🔔 ההתראות פעילות', test_body: 'נודיע לך כשיעלו תוצאות של {who}.',
+    finish_title: '🏁 סיימת! {race}', finish_body: '{who}: {time} · מקום {p} בקטגוריה (תוצאה זמנית)',
+    reminder_title: '📅 מחר: {race}', reminder_start: 'זינוק {hm}',
+    passed_title: '⚠️ ירדת למקום {p} בליגה', passed_one: '{names} עקף אותך', passed_many: '{names} עקפו אותך',
+    passed_body: '{who}: {passed} אחרי {race} (מקום {from} ← {to}).',
   },
   en: {
     place: '{p} in category', overall: '🏅 {p} overall', pts: '+{n} pts', league: '{p} in the league',
     up: '▲', down: '▼', dnf: 'Did not finish', dns: 'Did not start', dsq: 'Disqualified',
     test_title: '🔔 Notifications are on', test_body: 'We will tell you when results for {who} are up.',
+    finish_title: '🏁 You finished! {race}', finish_body: '{who}: {time} · {p} in category (provisional)',
+    reminder_title: '📅 Tomorrow: {race}', reminder_start: 'start {hm}',
+    passed_title: '⚠️ Down to {p} in the league', passed_one: '{names} passed you', passed_many: '{names} passed you',
+    passed_body: '{who}: {passed} after {race} ({from} → {to}).',
   },
 };
 const w = (lang, key, vars = {}) => String((WORDS[lang] || WORDS.he)[key]).replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
@@ -161,7 +209,7 @@ async function sweep(sender = send) {
     // Claim it first: a slow send must not announce the race twice.
     if (!db.prepare('INSERT OR IGNORE INTO push_races (contest_id) VALUES (?)').run(id).changes) continue;
     const follows = db.prepare(`
-      SELECT f.league_id, f.bib, s.endpoint, s.p256dh, s.auth, s.lang
+      SELECT f.league_id, f.bib, s.endpoint, s.p256dh, s.auth, s.lang, s.kinds
         FROM push_follows f JOIN push_subs s ON s.endpoint = f.endpoint
        WHERE s.base = ? AND f.league_id IN (SELECT league_id FROM league_races WHERE contest_id = ?)`).all(BASE, id);
     const reports = new Map(); // league|bib -> report (several phones may follow one rider)
@@ -174,12 +222,121 @@ async function sweep(sender = send) {
         reports.set(key, report);
       }
       const report = reports.get(key);
-      const msg = report && messageFor(report, id, f.lang);
-      if (msg && await sender(f, msg)) sent++;
+      if (!report) continue;
+      const kinds = kindsOf(f);
+      const msg = kinds.report ? messageFor(report, id, f.lang) : null;
+      if (msg) { if (await sender(f, msg)) sent++; continue; }
+      // No report for them (they did not race, or asked not to get one):
+      // say so if someone went past them in the league.
+      if (!kinds.passed) continue;
+      const pm = passedMessage(f.league_id, f.bib, id, report, f.lang);
+      if (pm && await sender(f, pm)) sent++;
     }
   }
   return sent;
 }
+
+// "Someone went past you" after race `contestId`, or null.
+function passedMessage(leagueId, bib, contestId, report, lang) {
+  const league = leagues().getLeague(leagueId);
+  if (!league) return null;
+  const { races, settings } = leagues().leagueSeason(league, null);
+  const shift = leagueShift({ races, settings, bib, contestId });
+  if (!shift || !shift.passers.length) return null;
+  const race = races.find((r) => r.contest.id === contestId);
+  const names = shift.passers.slice(0, 3).map((x) => x.name).join(', ') + (shift.passers.length > 3 ? '…' : '');
+  return {
+    title: w(lang, 'passed_title', { p: shift.to }),
+    body: w(lang, 'passed_body', {
+      who: `#${bib} ${report.rider.name}`, race: race ? race.contest.title : '',
+      passed: w(lang, shift.passers.length > 1 ? 'passed_many' : 'passed_one', { names }),
+      from: shift.from, to: shift.to,
+    }),
+    url: `${BASE}/#/me/${leagueId}/${encodeURIComponent(bib)}`,
+    tag: `vgs-passed-${contestId}-${bib}`,
+  };
+}
+
+// Follows of this site in the leagues of race `contestId` that want `kind`.
+function followsFor(contestId, kind) {
+  return db.prepare(`
+    SELECT f.league_id, f.bib, s.endpoint, s.p256dh, s.auth, s.lang, s.kinds
+      FROM push_follows f JOIN push_subs s ON s.endpoint = f.endpoint
+     WHERE s.base = ? AND f.league_id IN (SELECT league_id FROM league_races WHERE contest_id = ?)`)
+    .all(BASE, contestId).filter((f) => kindsOf(f)[kind]);
+}
+
+/** "You finished": a followed number crossing the line of a league race that
+ *  is still on (public, a gun fired in the last 12 hours). Provisional — the
+ *  report comes when the race is closed. */
+async function sweepFinishes(sender = send) {
+  const live = db.prepare(`
+    SELECT c.* FROM contests c
+     WHERE c.status != 'finished' AND c.visibility = 'public'
+       AND c.id IN (SELECT contest_id FROM league_races)
+       AND EXISTS (SELECT 1 FROM waves w WHERE w.contest_id = c.id AND w.started_at IS NOT NULL
+                     AND datetime(w.started_at) >= datetime('now', '-12 hours'))`).all();
+  let sent = 0;
+  for (const contest of live) {
+    const follows = followsFor(contest.id, 'finish');
+    if (!follows.length) continue;
+    let results;
+    try { results = computeRaceResults()(contest); } catch (err) { console.warn('[push] live results failed:', err.message); continue; }
+    for (const f of follows) {
+      const r = results.find((x) => String(x.bib || '').trim() === f.bib && !x.league_no_show);
+      if (!r || r.status !== 'finished') continue;
+      if (!claim('finish', contest.id, f.endpoint, f.bib)) continue;
+      const msg = {
+        title: w(f.lang, 'finish_title', { race: contest.title }),
+        body: w(f.lang, 'finish_body', { who: `#${f.bib} ${r.participant || ''}`.trim(), time: r.elapsed, p: r.category_rank || '–' }),
+        url: `${BASE}/#/me/${f.league_id}/${encodeURIComponent(f.bib)}/${contest.id}`,
+        tag: `vgs-finish-${contest.id}-${f.bib}`,
+      };
+      if (await sender(f, msg)) sent++;
+    }
+  }
+  return sent;
+}
+
+/** The evening before (from 18:00 local): a league race tomorrow that a
+ *  followed number is entered in — the start time, the wave, the distance. */
+async function sweepReminders(sender = send, now = new Date()) {
+  const here = localParts(now);
+  if (here.hour < 18) return 0;
+  const tomorrow = localParts(new Date(now.getTime() + 24 * 3600e3)).ymd;
+  const upcoming = db.prepare(`
+    SELECT c.* FROM contests c
+     WHERE c.status != 'finished' AND c.visibility = 'public' AND c.start_at IS NOT NULL
+       AND c.id IN (SELECT contest_id FROM league_races)
+       AND datetime(c.start_at) BETWEEN datetime(?, '-1 day') AND datetime(?, '+3 days')`).all(now.toISOString(), now.toISOString())
+    .filter((c) => localParts(toInstant(c.start_at)).ymd === tomorrow);
+  let sent = 0;
+  for (const contest of upcoming) {
+    const at = localParts(toInstant(contest.start_at));
+    for (const f of followsFor(contest.id, 'reminder')) {
+      const entry = db.prepare(`SELECT a.distance, w.name AS wave FROM tag_assignments a LEFT JOIN waves w ON w.id = a.wave_id
+                                 WHERE a.contest_id = ? AND TRIM(a.bib) = ? LIMIT 1`).get(contest.id, f.bib);
+      if (!entry) continue; // not on this race's start list
+      if (!claim('reminder', contest.id, f.endpoint, f.bib)) continue;
+      const bits = [];
+      if (at.hm !== '00:00') bits.push(w(f.lang, 'reminder_start', { hm: at.hm })); // a date-only race has no start time
+      if (entry.wave) bits.push(entry.wave);
+      if (entry.distance) bits.push(entry.distance);
+      bits.push(`#${f.bib}`);
+      const msg = {
+        title: w(f.lang, 'reminder_title', { race: contest.title }),
+        body: bits.join(' · '),
+        url: `${BASE}/#/me/${f.league_id}/${encodeURIComponent(f.bib)}`,
+        tag: `vgs-reminder-${contest.id}-${f.bib}`,
+      };
+      if (await sender(f, msg)) sent++;
+    }
+  }
+  return sent;
+}
+
+let raceResultsMod = null;
+function computeRaceResults() { return (raceResultsMod || (raceResultsMod = require('./race-results'))).computeRaceResults; }
 
 // ---- API ----
 const router = express.Router();
@@ -207,9 +364,10 @@ router.post('/push/subscribe', (req, res) => {
   if (!validEndpoint(endpoint) || !keys.p256dh || !keys.auth) return res.status(400).json({ error: 'not a push subscription' });
   const lang = req.body.lang === 'en' ? 'en' : 'he';
   const follows = cleanFollows(req.body.follows);
-  db.prepare(`INSERT INTO push_subs (endpoint, p256dh, auth, base, lang) VALUES (?, ?, ?, ?, ?)
-              ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, base = excluded.base, lang = excluded.lang`)
-    .run(endpoint, String(keys.p256dh), String(keys.auth), BASE, lang);
+  db.prepare(`INSERT INTO push_subs (endpoint, p256dh, auth, base, lang, kinds) VALUES (?, ?, ?, ?, ?, ?)
+              ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, base = excluded.base,
+                lang = excluded.lang, kinds = excluded.kinds`)
+    .run(endpoint, String(keys.p256dh), String(keys.auth), BASE, lang, JSON.stringify(cleanKinds(req.body.kinds)));
   setFollows(endpoint, follows);
   res.json({ ok: true, follows: follows.length });
   // A first notification right away, so they see it works.
@@ -227,6 +385,7 @@ router.post('/push/follows', (req, res) => {
   if (!endpoint || !db.prepare('SELECT 1 FROM push_subs WHERE endpoint = ?').get(endpoint)) return res.status(404).json({ error: 'not subscribed' });
   const follows = cleanFollows(req.body.follows);
   setFollows(endpoint, follows);
+  if (req.body.kinds) db.prepare('UPDATE push_subs SET kinds = ? WHERE endpoint = ?').run(JSON.stringify(cleanKinds(req.body.kinds)), endpoint);
   res.json({ ok: true, follows: follows.length });
 });
 
@@ -240,8 +399,12 @@ router.post('/push/unsubscribe', (req, res) => {
 });
 
 function start() {
-  const tick = () => { sweep().catch((err) => console.warn('[push] sweep failed:', err.message)); };
+  const tick = async () => {
+    for (const job of [sweepFinishes, sweep, sweepReminders]) {
+      try { await job(); } catch (err) { console.warn('[push] sweep failed:', err.message); }
+    }
+  };
   setInterval(tick, 60_000).unref();
 }
 
-module.exports = { router, sweep, start, messageFor, validEndpoint, publicKey: KEYS.publicKey };
+module.exports = { router, sweep, sweepFinishes, sweepReminders, start, messageFor, validEndpoint, cleanKinds, publicKey: KEYS.publicKey };
