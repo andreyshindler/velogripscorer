@@ -99,6 +99,9 @@ async function meSetup(current, adding) {
   if (!list.length) { document.getElementById('me-form').innerHTML = `<p class="muted">${t('league_no_scores')}</p>`; return; }
   const form = document.getElementById('me-form');
   const who = document.getElementById('me-who');
+  // An answer belongs to the league and number it was asked for.
+  document.getElementById('me-league').addEventListener('change', () => { who.innerHTML = ''; });
+  document.getElementById('me-bib').addEventListener('input', () => { who.innerHTML = ''; });
   form.onsubmit = async (e) => {
     e.preventDefault();
     const lid = document.getElementById('me-league').value;
@@ -107,7 +110,9 @@ async function meSetup(current, adding) {
     who.innerHTML = `<p class="muted">${t('me_loading')}</p>`;
     let d;
     try { d = await api(`/leagues/${lid}/riders/${encodeURIComponent(b)}`); } catch {
-      who.innerHTML = `<p class="me-miss">${t('me_not_found', { bib: esc(b) })}</p>`;
+      // In the league's own word: a runner in a running league, else a rider.
+      const sport = (list.find((l) => String(l.id) === String(lid)) || {}).sport;
+      who.innerHTML = `<p class="me-miss">${t(isTimeOnlySport(sport) ? 'me_not_found_run' : 'me_not_found', { bib: esc(b) })}</p>`;
       return;
     }
     const r = d.rider;
