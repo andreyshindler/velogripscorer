@@ -268,23 +268,81 @@ function mePage(d) {
   const pace = last && last.result.pace_ms_per_km ? t('me_pace', { pace: mePace(last.result.pace_ms_per_km) }) : '';
 
   const others = saved.filter((x) => !sameBib(x, here));
-  const raceRow = (r) => {
-    const date = r.start_at ? fmtDate(r.start_at).split(',')[0] : '';
-    const head = `<span class="me-r-title"><strong>R${r.round}</strong> ${esc(r.title)}<small>${esc(date)}${r.external_results ? ` · 📄 ${t('external_results')}` : ''}</small></span>`;
-    if (r.hidden) return `<li class="me-race">${head}<span class="pill private-pill">${t('private_review')}</span></li>`;
-    if (!r.entered) return `<li class="me-race muted">${head}<span>${r.status === 'finished' ? '–' : t('me_upcoming')}</span></li>`;
-    const res = r.result;
-    if (res.status !== 'finished') {
-      const label = ['DNF', 'DNS', 'DSQ'].includes(res.status) ? res.status : t('me_upcoming');
-      const pts = res.points ? ` · ${t('me_pts', { n: res.points })}` : '';
-      return `<li class="me-race">${head}<span class="muted">${label}${pts}</span></li>`;
-    }
-    const medal = res.category_place <= 3 ? ` me-m${res.category_place}` : '';
-    return `<li class="me-race"><a href="#/me/${league.id}/${encodeURIComponent(rider.bib)}/${r.contest_id}">
-        <span class="me-place${medal}">${res.category_place}</span>${head}
-        <span class="me-r-res"><strong class="me-num">${esc(res.elapsed)}</strong><small>${t('me_of', { p: res.category_place, n: res.category_count })}${res.points != null ? ` · ${t('me_pts', { n: res.points })}` : ''}</small></span>
-        <span class="me-chev" aria-hidden="true">${LANG === 'he' ? '‹' : '›'}</span></a></li>`;
+  // "My races" as a timeline: what is done (a result, or a race missed) above,
+  // the next race highlighted with a countdown, the rest of the season faded below.
+  const isOver = (r) => r.status === 'finished' && !r.hidden;
+  // The next race is the soonest one not yet over (by date: rounds are not
+  // always run in order).
+  let nextIdx = -1;
+  races.forEach((r, i) => {
+    if (isOver(r) || r.hidden) return;
+    const at = r.start_at ? toInstant(r.start_at).getTime() : Infinity;
+    const best = nextIdx >= 0 && races[nextIdx].start_at ? toInstant(races[nextIdx].start_at).getTime() : Infinity;
+    if (nextIdx < 0 || at < best) nextIdx = i;
+  });
+  const firstAhead = races.findIndex((r) => !isOver(r));
+  const dayMs = 864e5;
+  const dayOf = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x.getTime(); };
+  const countdown = (iso) => {
+    if (!iso) return '';
+    const days = Math.round((dayOf(toInstant(iso)) - dayOf(Date.now())) / dayMs);
+    if (days < 0) return t('me_awaiting');
+    if (days === 0) return t('me_today');
+    if (days === 1) return t('me_tomorrow');
+    if (days === 2) return t('me_in_2days');
+    if (days < 14) return t('me_in_days', { n: days });
+    return t('me_in_weeks', { n: Math.round(days / 7) });
   };
+  const startTime = (iso) => {
+    if (!iso) return '';
+    const d = toInstant(iso);
+    if (d.getHours() === 0 && d.getMinutes() === 0) return ''; // a date-only race
+    return t('me_start_at', { hm: d.toLocaleTimeString(LANG === 'he' ? 'he-IL' : 'en-GB', { hour: '2-digit', minute: '2-digit', hour12: false }) });
+  };
+  const missLabel = (st) => ({ DNF: t('me_status_dnf'), DNS: t('me_status_dns'), DSQ: t('me_status_dsq') }[st] || t('me_not_in'));
+  const kindOf = (r, i) => {
+    if (r.hidden) return 'hidden';
+    const res = r.entered ? r.result : null;
+    if (res && res.status === 'finished') return 'done'; // a result (provisional while the race is still open)
+    if (isOver(r)) return 'miss';
+    return i === nextIdx ? 'next' : 'future';
+  };
+  const raceRow = (r, i) => {
+    const kind = kindOf(r, i);
+    const res = r.entered ? r.result : null;
+    const date = r.start_at ? fmtRaceDate(r.start_at).split(',')[0] : '';
+    const ext = r.external_results ? ` · 📄 ${t('external_results')}` : '';
+    const title = `<strong>R${r.round} · ${esc(r.title)}</strong>`;
+    let dot = '', sub = esc(date) + ext, side = '';
+    if (kind === 'hidden') {
+      dot = '<span class="dot future"></span>';
+      side = `<span class="pill private-pill">${t('private_review')}</span>`;
+    } else if (kind === 'done') {
+      const p = res.category_place;
+      dot = `<span class="dot ${p <= 3 ? 'm' + p : 'done'}">${p <= 3 ? p : '✓'}</span>`;
+      sub += ` · <span class="tl-pill p-done">${isOver(r) ? t('me_finished_pill') : t('me_provisional')}</span>`;
+      side = `<b class="me-num">${esc(res.elapsed)}</b><small>${p <= 3 ? ['🥇', '🥈', '🥉'][p - 1] + ' ' : ''}${t('me_of', { p, n: res.category_count })}${res.points != null ? ` · ${t('me_pts', { n: res.points })}` : ''}</small>`;
+    } else if (kind === 'miss') {
+      dot = '<span class="dot miss">–</span>';
+      sub += ` · <span class="tl-pill p-miss">${missLabel(res && res.status)}</span>`;
+      side = res && res.points ? `<small>${t('me_pts', { n: res.points })}</small>` : '';
+    } else if (kind === 'next') {
+      dot = '<span class="dot next"></span>';
+      sub = [esc(date), startTime(r.start_at), res && res.distance ? esc(res.distance) : ''].filter(Boolean).join(' · ') + ext;
+      side = `<span class="tl-pill p-next">${t('me_next')}</span><span class="tl-cd">${countdown(r.start_at)}</span>`;
+    } else {
+      dot = '<span class="dot future"></span>';
+      side = `<small>${countdown(r.start_at)}</small>`;
+    }
+    const card = `<span class="tl-t">${title}<small>${sub}</small></span><span class="tl-r">${side}</span>`;
+    const body = kind === 'done'
+      ? `<a class="tl-card" href="#/me/${league.id}/${encodeURIComponent(rider.bib)}/${r.contest_id}">${card}</a>`
+      : `<div class="tl-card">${card}</div>`;
+    const sep = i === firstAhead && i > 0 ? `<li class="tl-sep" aria-hidden="true">${t('me_upcoming_label')}</li>` : '';
+    return `${sep}<li class="me-race tl-${kind}">${dot}${body}</li>`;
+  };
+  const overCount = races.filter(isOver).length;
+  const bar = races.map((r, i) => `<i class="${({ done: isOver(r) ? 'done' : 'next', miss: 'miss', next: 'next' })[kindOf(r, i)] || ''}"></i>`).join('');
 
   main.innerHTML = `
     <div class="me-page">
@@ -315,8 +373,9 @@ function mePage(d) {
       ${team ? `<p class="me-line">🏢 ${t('me_team_line', { team: bdi(team.name), place: team.place || '–', of: team.of, total: team.total, mine: team.mine })}</p>` : ''}
       ${isSaved ? '<div class="me-push" id="me-push"></div>' : ''}
       ${meOddsCard(d.odds)}
-      <h3 class="me-h">${t('me_my_races')}</h3>
-      <ul class="me-races">${races.map(raceRow).join('')}</ul>
+      <div class="tl-head"><h3 class="me-h">${t('me_my_races')}</h3><small>${t('me_done_of', { n: overCount, total: races.length })}</small></div>
+      <div class="tl-bar" aria-hidden="true">${bar}</div>
+      <ul class="me-races tl">${races.map(raceRow).join('')}</ul>
       <p class="muted me-small">${t('me_best_n', { n: st.best_n })} · ${t('me_private_note')}</p>
     </div>`;
   meRenderPush(document.getElementById('me-push'));
