@@ -2505,42 +2505,68 @@ function sourceSummaryHtml(tags) {
 }
 
 // Inline "edit every column" form for one racer in the Manage start list.
-// After a racer's details change in one race, offer to make the same change
-// in the league's other races where the same racer (by bib) is entered: a
-// fix made in round 2 used to come back in round 3. The racer's details as
-// they were (`was`) against what was saved (`now`); wave, status and chips are
-// each race's own and are not offered.
+// After a racer is saved, always say so in a popup: what changed, and — when
+// the same racer (by bib) is entered in the league's other races — offer to
+// make the same change there too (a fix made in round 2 used to come back in
+// round 3). The racer as they were (`was`) against what was saved (`now`);
+// wave, status and chips (`own`) are each race's own: shown, never copied.
 const COPY_FIELDS_WEB = ['bib', 'participant', 'team', 'category', 'distance', 'gender'];
-async function offerLeagueCopies(c, was, now) {
+async function offerLeagueCopies(c, was, now, own = {}) {
   const oldBib = String(was.bib || '').trim();
-  if (!oldBib) return;
   const genderLabelW = (g) => (isMaleW(g) ? 'Male' : isFemaleW(g) ? 'Female' : '');
   const same = (k) => (k === 'gender'
     ? genderLabelW(was.gender) === genderLabelW(now.gender)
     : String(was[k] || '').trim() === String(now[k] || '').trim());
   const changes = {};
   for (const k of COPY_FIELDS_WEB) if (!same(k)) changes[k] = now[k];
-  if (!Object.keys(changes).length) return;
+  const copyable = Object.keys(changes).length > 0;
   let races = [];
-  try { ({ races } = await api(`/contests/${c.id}/league-copies/${encodeURIComponent(oldBib)}`)); } catch { return; }
-  if (!races.length) return;
-  const label = { bib: t('bib'), participant: t('participant'), team: t('team'), category: t('category'), distance: t('distance'), gender: t('gender_col') };
-  const show = (k, v) => (k === 'gender' ? (genderLabelW(v) === 'Female' ? t('female') : genderLabelW(v) === 'Male' ? t('male') : '—') : (v || '—'));
+  if (oldBib && copyable) {
+    try { ({ races } = await api(`/contests/${c.id}/league-copies/${encodeURIComponent(oldBib)}`)); } catch { races = []; }
+  }
+  const label = { bib: t('bib'), participant: t('participant'), team: t('team'), category: t('category'), distance: t('distance'), gender: t('gender_col'), wave: t('wave'), status: t('racer_status'), chips: 'EPC' };
+  const show = (k, v) => (k === 'gender' ? (genderLabelW(v) === 'Female' ? t('female') : genderLabelW(v) === 'Male' ? t('male') : '—')
+    : k === 'status' ? (v || t('status_ok')) : (v || '—'));
+  const arrow = LANG === 'he' ? '←' : '→';
+  const lines = Object.keys(changes).map((k) => [k, was[k], changes[k]]);
+  if ((own.wave || '') !== (own.wave_new || '')) lines.push(['wave', own.wave, own.wave_new]);
+  if ((own.status || '') !== (own.status_new || '')) lines.push(['status', own.status, own.status_new]);
+  const list = lines.length || own.chips
+    ? `<ul class="copy-changes">${lines.map(([k, o, n]) => `<li><strong>${label[k]}:</strong> <bdi>${esc(show(k, o))}</bdi> ${arrow} <bdi>${esc(show(k, n))}</bdi></li>`).join('')}${own.chips ? `<li><strong>EPC:</strong> ${t('copy_chips_changed')}</li>` : ''}</ul>`
+    : `<p class="muted">${t('copy_nothing_changed')}</p>`;
+  const who = esc(now.participant || was.participant || '');
+  const bibShown = esc(String(now.bib || oldBib || '').trim());
+
   await new Promise((resolve) => {
-    const root = openModal(t('copy_title', { bib: esc(oldBib) }), `
-      <p>${t('copy_intro')}</p>
-      <ul class="copy-changes">${Object.keys(changes).map((k) => `<li><strong>${label[k]}:</strong> <bdi>${esc(show(k, was[k]))}</bdi> ${LANG === 'he' ? '←' : '→'} <bdi>${esc(show(k, changes[k]))}</bdi></li>`).join('')}</ul>
-      <p style="margin-bottom:6px">${t('copy_where')}</p>
-      <div class="copy-races">${races.map((r) => `<label><input type="checkbox" value="${r.id}" checked>
-        <span><strong>${esc(r.title)}</strong> <span class="muted">${esc(fmtRaceDate(r.start_at).split(',')[0])}${r.has_reads ? ' · ' + t('copy_has_results') : ''}</span></span></label>`).join('')}</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
-        <button class="btn" id="copy-yes">${t('copy_apply')}</button>
-        <button class="btn secondary" id="copy-no">${t('copy_only_here')}</button>
-      </div>`);
+    let root;
+    if (races.length) {
+      root = openModal(t('copy_title', { bib: esc(oldBib) }), `
+        <p>✅ ${t('copy_saved_here', { name: who })}</p>
+        <p style="margin-bottom:4px">${t('copy_intro')}</p>
+        ${list}
+        <p style="margin-bottom:6px">${t('copy_where')}</p>
+        <div class="copy-races">${races.map((r) => `<label><input type="checkbox" value="${r.id}" checked>
+          <span><strong>${esc(r.title)}</strong> <span class="muted">${esc(fmtRaceDate(r.start_at).split(',')[0])}${r.has_reads ? ' · ' + t('copy_has_results') : ''}</span></span></label>`).join('')}</div>
+        ${lines.some(([k]) => k === 'wave' || k === 'status') || own.chips ? `<p class="muted" style="font-size:.85rem;margin-top:8px">${t('copy_own_fields')}</p>` : ''}
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+          <button class="btn" id="copy-yes">${t('copy_apply')}</button>
+          <button class="btn secondary" id="copy-no">${t('copy_only_here')}</button>
+        </div>`);
+    } else {
+      const why = !copyable ? (lines.length || own.chips ? t('copy_own_fields') : '')
+        : !oldBib ? '' : t('copy_no_other_races');
+      root = openModal(`✅ ${t('copy_saved_title', { bib: bibShown })}`, `
+        <p>${t('copy_saved_here', { name: who })}</p>
+        ${list}
+        ${why ? `<p class="muted" style="font-size:.85rem">${why}</p>` : ''}
+        <div style="margin-top:14px"><button class="btn" id="copy-no">${t('copy_ok')}</button></div>`);
+    }
     const done = () => { closeModal(); resolve(); };
     root.querySelector('.modal-close').onclick = done;
+    root.addEventListener('click', (e) => { if (e.target === root) resolve(); });
     root.querySelector('#copy-no').onclick = done;
-    root.querySelector('#copy-yes').onclick = async () => {
+    const yes = root.querySelector('#copy-yes');
+    if (yes) yes.onclick = async () => {
       const ids = [...root.querySelectorAll('.copy-races input:checked')].map((x) => Number(x.value));
       if (!ids.length) return done();
       try {
@@ -3187,7 +3213,12 @@ async function renderManage(box, c) {
             // wherever it first came.
             source: a.source || '',
           }});
-          await offerLeagueCopies(c, a, fresh);
+          await offerLeagueCopies(c, a, fresh, {
+            wave: (waves.find((w) => w.id === a.wave_id) || {}).name || '',
+            wave_new: (waves.find((w) => String(w.id) === f.wave_id.value) || {}).name || '',
+            status: a.racer_status || '', status_new: f.racer_status.value,
+            chips: !sameChips,
+          });
           viewContest(c.id, 'manage');
         } catch (err) { toast(err.message, true); }
       };
