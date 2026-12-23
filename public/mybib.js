@@ -216,6 +216,7 @@ function mePage(d) {
       ${gapLine ? `<p class="me-line">${gapLine}</p>` : ''}
       ${trend || pace ? `<p class="me-line">⏱️ ${[trend, pace].filter(Boolean).join(' · ')}</p>` : ''}
       ${team ? `<p class="me-line">🏢 ${t('me_team_line', { team: bdi(team.name), place: team.place || '–', of: team.of, total: team.total, mine: team.mine })}</p>` : ''}
+      ${meOddsCard(d.odds)}
       <h3 class="me-h">${t('me_my_races')}</h3>
       <ul class="me-races">${races.map(raceRow).join('')}</ul>
       <p class="muted me-small">${t('me_best_n', { n: st.best_n })} · ${t('me_private_note')}</p>
@@ -231,6 +232,63 @@ function mePage(d) {
     saveMyBibs(myBibs().filter((x) => !sameBib(x, here)));
     location.hash = '#/me';
   };
+}
+
+// ---- podium chances (personal page) and the league move (race report) ----
+const ME_MEDAL = ['🥇', '🥈', '🥉'];
+function meOddsCard(o) {
+  if (!o) return '';
+  const verdict = { open: ['v-maybe', 'me_v_open'], clinched: ['v-yes', 'me_v_clinched'], out: ['v-no', 'me_v_out'],
+    final_podium: ['v-yes', 'me_v_final_podium'], final: ['v-no', 'me_v_final'] }[o.verdict] || ['v-maybe', 'me_v_open'];
+  const parts = [];
+  if (o.gap_to) parts.push(t('me_odds_gap', { n: o.gap_to.gap, place: o.gap_to.place, name: bdi(o.gap_to.name), pts: o.gap_to.total }));
+  else if (o.lead_over) parts.push(o.lead_over.gap > 0
+    ? t('me_odds_lead', { n: o.lead_over.gap, place: o.lead_over.place, name: bdi(o.lead_over.name), pts: o.lead_over.total })
+    : t('me_odds_level', { place: o.lead_over.place, name: bdi(o.lead_over.name) }));
+  if (!o.remaining) {
+    if (o.place) parts.push(t('me_odds_final', { place: o.place, of: o.of }));
+    return `<div class="me-odds"><h3>${t('me_odds_title')} <span class="verdict ${verdict[0]}">${t(verdict[1])}</span></h3>
+      <p>${parts.join(' ')}</p></div>`;
+  }
+  parts.push(o.remaining === 1 ? t('me_odds_left_1', { max: o.max_per_race }) : t('me_odds_left', { n: o.remaining, max: o.max_per_race }));
+  const onPodium = o.place && o.place <= o.podium;
+  let need;
+  if (o.verdict === 'clinched') need = `✅ ${t('me_odds_clinched')}`;
+  else if (o.verdict === 'out') need = `${t('me_odds_out', { max: o.my_max })}`;
+  else if (o.need_place == null) need = t('me_odds_need_none');
+  else {
+    const tail = t(onPodium ? 'me_odds_stay' : 'me_odds_reach');
+    const one = o.remaining === 1 ? '_one' : '';
+    need = `✅ ${o.need_place === 1 ? t('me_odds_need_1' + one) : o.need_finish ? t('me_odds_need_finish' + one) : t('me_odds_need' + one, { p: o.need_place })} ${LANG === 'he' ? '←' : '→'} ${tail}`;
+  }
+  const rows = (o.scenarios || []).map((x) => `<tr class="${x.league_place <= o.podium ? 'hit' : ''}">
+      <td>${ME_MEDAL[x.place - 1] || ''} ${x.place}</td><td>${Math.round(x.total)}</td><td>${x.league_place <= o.podium ? `<strong>${x.league_place}</strong>` : x.league_place}</td></tr>`).join('');
+  return `<div class="me-odds">
+    <h3>${t('me_odds_title')} <span class="verdict ${verdict[0]}">${t(verdict[1])}</span></h3>
+    <p>${parts.join(' ')}</p>
+    <div class="need">${need}</div>
+    ${o.verdict === 'out' ? '' : `<table><thead><tr><th>${t(o.remaining === 1 ? 'me_odds_if_one' : 'me_odds_if')}</th><th>${t('me_odds_end_pts')}</th><th>${t('me_odds_end_place')}</th></tr></thead><tbody>${rows}</tbody></table>`}
+    ${o.verdict === 'out' ? '' : `<small>${t('me_odds_note', { n: o.best_n })}</small>`}
+  </div>`;
+}
+function meMoveCard(m) {
+  if (!m) return '';
+  const head = m.prev_place == null ? t('me_move_first', { to: m.place, of: m.of })
+    : m.place < m.prev_place ? t('me_move_up', { from: m.prev_place, to: m.place, of: m.of })
+    : m.place > m.prev_place ? t('me_move_down', { from: m.prev_place, to: m.place, of: m.of })
+    : t('me_move_same', { to: m.place, of: m.of });
+  const arrow = m.prev_place == null || m.place === m.prev_place ? '' : m.place < m.prev_place ? '<span class="up">▲</span>' : '<span class="down">▼</span>';
+  const gain = m.total - (m.prev_total || 0);
+  const near = [m.ahead && t('me_move_ahead', { name: bdi(m.ahead.name), pts: m.ahead.total }),
+    m.behind && t('me_move_behind', { name: bdi(m.behind.name), pts: m.behind.total })].filter(Boolean).join(' · ');
+  const better = m.better ? t(m.better.podium ? 'me_move_better_podium' : 'me_move_better_up', { p: m.better.race_place, pts: m.better.points, to: m.better.league_place }) : '';
+  return `<div class="me-odds">
+    <h3>${t('me_move_title')}</h3>
+    <div class="mv"><span class="big">${m.place}</span>${arrow}<span class="muted">${head}</span></div>
+    <p>${t('me_move_pts', { n: gain, total: m.total })}</p>
+    ${near ? `<p class="muted">${near}</p>` : ''}
+    ${better ? `<small>${better}</small>` : ''}
+  </div>`;
 }
 
 // ---- one race, in detail ----
@@ -252,6 +310,7 @@ function meReport(d, raceId) {
   if (res.status !== 'finished') {
     main.innerHTML = `<div class="me-page">${head}
       <p class="me-line">${meStatus(res.status)}${res.points ? ' · ' + t('me_dnf_points', { n: res.points }) : ''}</p>
+      ${meMoveCard(res.league_after)}
       <a class="btn secondary" href="#/results/${race.contest_id}/full">${t('me_full_results')}</a></div>`;
     return;
   }
@@ -285,6 +344,7 @@ function meReport(d, raceId) {
       <div><strong>${res.category_place}/${res.category_count}</strong><span>${t('me_in_category')}</span></div>
       <div><strong>${res.distance_place}/${res.distance_count}</strong><span>${t('me_in_distance', { d: esc(res.distance || t('overall')) })}</span></div>
     </div>
+    ${meMoveCard(res.league_after)}
     ${lapHtml}
     ${lines.map((l) => `<p class="me-line">${l}</p>`).join('')}
     <a class="btn secondary" href="#/results/${race.contest_id}/full">${t('me_full_results')}</a>

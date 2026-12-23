@@ -758,3 +758,24 @@ html[dir="rtl"] #toast { transform: translateX(50%); }
 .racer-search { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; }
 .racer-search input { flex: 1; max-width: 340px; }
 .racer-search-count { font-size: .85rem; white-space: nowrap; }
+
+/* My number: podium chances and the league move after a race. */
+.me-odds { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 10px; box-shadow: var(--shadow-sm); }
+.me-odds h3 { margin: 0; font-size: 1.05rem; display: flex; align-items: center; gap: 8px; justify-content: space-between; flex-wrap: wrap; }
+.me-odds .verdict { font-size: .8rem; padding: 3px 10px; border-radius: 999px; font-weight: 700; white-space: nowrap; }
+.me-odds .v-maybe { background: rgba(234, 179, 8, .16); color: #b58900; }
+.me-odds .v-yes { background: rgba(34, 197, 94, .16); color: #16a34a; }
+.me-odds .v-no { background: rgba(148, 163, 184, .18); color: var(--muted); }
+.me-odds p { margin: 0; line-height: 1.5; }
+.me-odds .need { padding: 10px 12px; border-radius: var(--radius); background: var(--surface-2); font-weight: 600; line-height: 1.45; }
+.me-odds table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.me-odds th { font-weight: 600; color: var(--muted); font-size: .78rem; text-align: start; padding: 4px 6px; border-bottom: 1px solid var(--border); }
+.me-odds td { padding: 7px 6px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+.me-odds tr:last-child td { border-bottom: 0; }
+.me-odds tr.hit td { background: rgba(34, 197, 94, .09); }
+.me-odds small { color: var(--muted); font-size: .78rem; line-height: 1.4; }
+.me-odds .mv { display: flex; align-items: center; gap: 10px; }
+.me-odds .mv .big { font-size: 1.6rem; font-weight: 800; }
+.me-odds .up { color: #16a34a; } .me-odds .down { color: #dc2626; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .me-odds .v-maybe { color: #eab308; } :root:not([data-theme="light"]) .me-odds .v-yes { color: #22c55e; } }
+:root[data-theme="dark"] .me-odds .v-maybe { color: #eab308; } :root[data-theme="dark"] .me-odds .v-yes { color: #22c55e; }

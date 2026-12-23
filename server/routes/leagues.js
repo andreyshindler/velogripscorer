@@ -16,6 +16,7 @@ const { isTimeOnlySport } = require('../race-results');
 const { niceName, disposition, leagueAbout } = require('../filenames');
 const { canView } = require('./contests');
 const { externalSql } = require('../external-results');
+const { podiumOdds, racesMovement } = require('../league-odds');
 
 const router = express.Router();
 
@@ -285,7 +286,13 @@ router.get('/leagues/:id/riders/:bib', (req, res) => {
     return out;
   });
 
+  // Podium chances, and how each race moved them in the league.
+  const odds = podiumOdds({ races, individual, settings, bib });
+  const moves = racesMovement({ races, settings, bib });
+  for (const row of raceRows) if (row.result && moves[row.contest_id]) row.result.league_after = moves[row.contest_id];
+
   res.json({
+    odds,
     league: { id: league.id, name: league.name, season: league.season, preset: league.preset },
     rider: {
       bib, name: me.participant, team: teamName, distance: (me.distance || '').trim(),

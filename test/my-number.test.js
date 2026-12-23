@@ -120,3 +120,21 @@ test('an unknown number or league is a 404', async () => {
   assert.equal((await rider('999', null)).status, 404);
   assert.equal((await request(app).get('/api/leagues/9999/riders/156')).status, 404);
 });
+
+test('podium chances and the league move ride along with the page', async () => {
+  const d = (await rider('156')).body;
+  assert.equal(d.odds.place, d.standing.place);
+  assert.equal(d.odds.remaining, 1, 'round 3 is still ahead');
+  assert.ok(['open', 'clinched', 'out'].includes(d.odds.verdict));
+  assert.equal(d.odds.scenarios.length, 5);
+  const moves = d.races.filter((r) => r.result && r.result.league_after).map((r) => r.result.league_after);
+  assert.equal(moves.length, 2, 'one move per round run');
+  assert.equal(moves[1].total, d.standing.total);
+  assert.equal(moves[1].prev_total, moves[0].total);
+  // The public doesn't see a private round: no move for it, and it counts as a race left.
+  await request(app).patch(`/api/contests/${r2.id}`).set(auth(admin)).send({ visibility: 'private' });
+  const pub = (await rider('156', null)).body;
+  assert.equal(pub.odds.remaining, 2);
+  assert.equal(pub.races[1].result, undefined);
+  await request(app).patch(`/api/contests/${r2.id}`).set(auth(admin)).send({ visibility: 'public' });
+});
