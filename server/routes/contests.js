@@ -8,6 +8,7 @@ const { computeLeaderboard } = require('../scoring');
 const { sseSubscribe, notify, dispatchWebhooks } = require('../events');
 const { isTimeOnlySport, isXcoSport, computeRaceResults } = require('../race-results');
 const { externalSql, isExternal } = require('../external-results');
+const { raceSpan } = require('../race-span');
 
 const router = express.Router();
 
@@ -160,6 +161,8 @@ function serializeContest(contest, user) {
     timing: { readers: timingReaders, sources: readSources, chip_read: chipRead, protocol },
     // Results that came in from someone else's timing (see external-results.js).
     external_results: isExternal(contest.id),
+    // When it really ran: each wave's gun and the last finisher (race-span.js).
+    race_span: raceSpan(contest),
     started,
     ...counts,
     voting_open: votingOpen(contest),
@@ -218,7 +221,13 @@ router.get('/contests', (req, res) => {
        WHERE c.status != 'archived'`
     )
     .all()
-    .filter((c) => canView(c, req.user, null));
+    .filter((c) => canView(c, req.user, null))
+    // Its real gun (the tablet's clock corrected) and last finisher, for the
+    // card's "⏱️ זינוק · סיום" line; race-span.js keeps them between loads.
+    .map((c) => {
+      const span = c.kind === 'race' && c.first_gun_at && !c.external_results ? raceSpan(c) : null;
+      return span ? { ...c, first_gun_at: span.first_gun_at, last_finish_at: span.last_finish_at } : c;
+    });
 
   if (q) {
     const needle = String(q).toLowerCase();

@@ -745,3 +745,5 @@ html[dir="rtl"] #toast { transform: translateX(50%); }
 .external-note { max-width: 560px; margin: 4px auto 14px; padding: 10px 14px; border-radius: 12px; background: rgba(245,179,1,.12);
   border: 1px solid rgba(245,179,1,.4); font-size: .92rem; line-height: 1.5; }
 .external-note > div { margin-top: 6px; }
+/* "⏱️ זינוק 07:10:40 · סיום 08:31:47" on a timed race's card (server/race-span.js) */
+.race-times { display: block; width: 100%; font-variant-numeric: tabular-nums; }

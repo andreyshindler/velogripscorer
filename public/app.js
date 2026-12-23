@@ -536,7 +536,7 @@ async function loadRecentFinished() {
              <h3>${esc(c.title)}</h3>
              <div class="meta">
                ${c.location ? `<span>📍 ${esc(c.location)}</span>` : ''}
-               <span>🗓 ${fmtRaceDate(c.start_at)}</span>
+               <span>🗓 ${raceDateOnCard(c)}</span>${raceTimesLine(c)}
              </div>
            </a>`).join('')}</div>`
       : `<p class="muted">${t('no_finished_races')}</p>`;
@@ -590,6 +590,29 @@ function externalPill(c) {
   return c && c.external_results ? ` <span class="pill external-pill" title="${t('external_note')}">📄 ${t('external_results')}</span>` : '';
 }
 
+// A race timed here shows when it really ran: "⏱️ זינוק 07:10:40 · סיום
+// 08:31:47" (the first gun, the last finisher; server/race-span.js), and its
+// date without the scheduled hour that line replaces.
+const clockOf = (iso) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString(LANG === 'he' ? 'he-IL' : 'en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+};
+const hasRealTimes = (c) => !!(c && c.first_gun_at && !c.external_results);
+function raceDateOnCard(c) {
+  if (!hasRealTimes(c)) return fmtRaceDate(c.start_at);
+  const d = new Date(c.start_at);
+  return Number.isNaN(d.getTime()) ? fmtRaceDate(c.start_at) : d.toLocaleDateString(LANG === 'he' ? 'he-IL' : 'en-US', { dateStyle: 'medium' });
+}
+function raceTimesLine(c) {
+  if (!hasRealTimes(c)) return '';
+  return `<span class="race-times">⏱️ ${t('real_start')} <b><bdi>${clockOf(c.first_gun_at)}</bdi></b>${c.last_finish_at
+    ? ` · ${t('real_finish')} <b><bdi>${clockOf(c.last_finish_at)}</bdi></b>` : ''}</span>`;
+}
+function spanDuration(ms) {
+  const s = Math.round(ms / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+  return `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}`;
+}
+
 // The day a race was really run: its first gun when it was timed here (a race
 // set up for August and run in October sorts in October), else its date (an
 // imported race has no gun). Not when it was marked finished: results
@@ -615,7 +638,7 @@ function finishedCard(c) {
       <h3>${esc(c.title)}</h3>
       <div class="meta">
         ${c.location ? `<span>📍 ${esc(c.location)}</span>` : ''}
-        <span>🗓 ${fmtRaceDate(c.start_at)}</span>
+        <span>🗓 ${raceDateOnCard(c)}</span>${raceTimesLine(c)}
       </div>
     </a>`;
 }
@@ -1702,7 +1725,9 @@ async function viewPublicResults(id, tab) {
         ${c.is_organizer ? `<div style="margin-top:8px"><button class="btn small" id="vis-public">🌐 ${t('vis_make_public')}</button>
           <span class="muted" style="font-size:0.8rem;margin-inline-start:6px">${t('private_banner_how')}</span></div>` : ''}</div>` : ''}
       <h1 style="text-align:center;margin-bottom:2px">${esc(c.title)}</h1>
-      <p style="text-align:center;margin:0 0 ${c.started && c.status !== 'finished' && !c.timing_ended_at ? '8px' : '12px'};color:var(--muted)">${esc(fmtRaceDate(c.start_at))} — ${c.status === 'finished' ? t('final_results_label') : t('results_word')}</p>
+      <p style="text-align:center;margin:0 0 ${c.started && c.status !== 'finished' && !c.timing_ended_at ? '8px' : '12px'};color:var(--muted)">${c.race_span && !c.external_results
+        ? `${esc(raceDateOnCard({ ...c, first_gun_at: c.race_span.first_gun_at }))} · <bdi dir="ltr">${clockOf(c.race_span.first_gun_at).slice(0, 5)}${c.race_span.last_finish_at ? '–' + clockOf(c.race_span.last_finish_at).slice(0, 5) : ''}</bdi>`
+        : esc(fmtRaceDate(c.start_at))} — ${c.status === 'finished' ? t('final_results_label') : t('results_word')}</p>
       ${c.started && c.status !== 'finished' && !c.timing_ended_at
         ? `<p style="text-align:center;margin:0 0 10px"><span class="pill live"><span class="live-dot"></span>${t('hero_live')}</span></p>
            ${liveGun ? `<div style="display:flex;justify-content:center;margin:0 0 14px">${raceClockBox(liveGun.ms, liveGun.iso, wavesOfResults(data.results))}</div>` : ''}`
@@ -1811,6 +1836,20 @@ function raceInfoPanel(c, results) {
     // Entrants on this race's start list: league riders from other rounds'
     // lists, shown here as DNS, were never entered in this race.
     [t('racers'), results.filter((r) => !r.league_no_show).length],
+    // When it really ran (server/race-span.js): each wave's gun, with the
+    // distances that started on it when there are several, then the last
+    // finisher and how long the race took from the first gun.
+    ...(c.race_span && !c.external_results ? (() => {
+      const sp = c.race_span;
+      const label = (g) => (g.distances.length ? g.distances.join(', ') : g.wave || '');
+      const guns = sp.guns.map((g) => `<bdi>${clockOf(g.at)}</bdi>${sp.guns.length > 1 && label(g) ? ` <span class="muted" style="font-weight:400">(${esc(label(g))})</span>` : ''}`).join('<br>');
+      const rows = [[t('real_start_full'), guns]];
+      if (sp.last_finish_at) {
+        rows.push([t('real_finish_full'), `<bdi>${clockOf(sp.last_finish_at)}</bdi> <span class="muted" style="font-weight:400">(${t('real_finish_last')})</span>`]);
+        rows.push([t('race_duration'), `<bdi>${spanDuration(Date.parse(sp.last_finish_at) - Date.parse(sp.first_gun_at))}</bdi>`]);
+      }
+      return rows;
+    })() : []),
     // The protocol comes from the app, which is the only side that knows it. An
     // older build reports none and we fall back to plain "RFID" rather than
     // naming a protocol we are guessing at. A demo run reads no chip at all, so
