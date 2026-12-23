@@ -40,12 +40,18 @@ function compute(contest) {
     if (!r.wave_started_at || r.league_no_show) continue;
     const at = Date.parse(r.wave_started_at) + (r.wave_gun_offset_ms || 0);
     if (!Number.isFinite(at)) continue;
-    if (!byWave.has(r.wave)) byWave.set(r.wave, { wave: r.wave, at, distances: new Set() });
-    if (r.distance) byWave.get(r.wave).distances.add(r.distance);
+    if (!byWave.has(r.wave)) byWave.set(r.wave, { wave: r.wave, at, distances: new Set(), all: new Set() });
+    // A wave is named by the distances its finishers ran: one racer entered in
+    // the wrong wave who never finished (a 5K DNF left in the 10K wave) would
+    // otherwise label it "10K, 5K". With no finisher yet, everyone in it counts.
+    if (r.distance) {
+      byWave.get(r.wave).all.add(r.distance);
+      if (r.status === 'finished') byWave.get(r.wave).distances.add(r.distance);
+    }
   }
   if (!byWave.size) return null; // no gun yet
   const guns = [...byWave.values()].sort((a, b) => a.at - b.at)
-    .map((g) => ({ wave: g.wave, at: new Date(g.at).toISOString(), distances: [...g.distances].sort() }));
+    .map((g) => ({ wave: g.wave, at: new Date(g.at).toISOString(), distances: [...(g.distances.size ? g.distances : g.all)].sort() }));
   const over = contest.status === 'finished' || !!contest.timing_ended_at;
   let last = null;
   if (over) {

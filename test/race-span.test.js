@@ -41,6 +41,8 @@ test('setup: a 5K and a 10K wave, the 10K gun 3.4 s later, the tablet 300 ms beh
     { bib: '702', participant: 'Last five', distance: '5K', wave: 'wave2', epc: pad('0702') },
     { bib: '351', participant: 'Fast ten', distance: '10K', wave: 'wave1', epc: pad('0351') },
     { bib: '403', participant: 'Last ten', distance: '10K', wave: 'wave1', epc: pad('0403') },
+    // a 5K runner left in the 10K wave, who never finished
+    { bib: '468', participant: 'Stray five', distance: '5K', wave: 'wave1', epc: pad('0468') },
   ] });
   const { waves } = (await request(app).get(`/api/contests/${c.id}/waves`).set(auth(admin))).body;
   const w = Object.fromEntries(waves.map((x) => [x.name, x.id]));
@@ -68,6 +70,7 @@ test('while it runs: the guns, no finish yet', async () => {
 test('once finished: the last finisher, on the race and in the list', async () => {
   await request(app).patch(`/api/contests/${c.id}/status`).set(auth(admin)).send({ status: 'finished' });
   const sp = (await detail()).race_span;
+  assert.deepEqual(sp.guns.map((g) => g.distances), [['5K'], ['10K']], 'the stray 5K DNF does not label the 10K wave');
   // the last finisher's crossing, on the same clock the results measure with
   assert.equal(sp.last_finish_at, new Date(gun + 81.1 * 60e3).toISOString());
   const row = await listed();
