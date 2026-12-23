@@ -395,8 +395,8 @@ function meReport(d, raceId) {
   }
 
   const lines = [];
-  // The overall podium is five deep (each category's is three).
-  if (res.distance_place && res.distance_place <= 5) lines.push(`🏅 ${t('me_overall_podium', { p: res.distance_place, d: esc(res.distance || t('overall')) })}`);
+  // The overall podium: five deep in cycling, three in running (the server says which).
+  if (res.distance_place && res.distance_place <= (res.overall_podium || 3)) lines.push(`🏅 ${t('me_overall_podium', { p: res.distance_place, d: esc(res.distance || t('overall')) })}`);
   if (res.pace_ms_per_km) lines.push(`⏱️ ${t('me_pace', { pace: mePace(res.pace_ms_per_km) })}`);
   // Against the previous finish over the same distance.
   const prev = races.slice(0, i).reverse().find((r) => r.result && r.result.status === 'finished' && r.result.distance === res.distance);
@@ -423,7 +423,7 @@ function meReport(d, raceId) {
     <div class="me-stats">
       <div><strong class="me-num">${esc(res.elapsed)}</strong><span>${t('me_time')}</span></div>
       <div><strong>${res.category_place}/${res.category_count}</strong><span>${t('me_in_category')}</span></div>
-      <div><strong>${res.distance_place <= 5 ? '🏅 ' : ''}${res.distance_place}/${res.distance_count}</strong><span>${t('me_in_distance', { d: esc(res.distance || t('overall')) })}</span></div>
+      <div><strong>${res.distance_place <= (res.overall_podium || 3) ? '🏅 ' : ''}${res.distance_place}/${res.distance_count}</strong><span>${t('me_in_distance', { d: esc(res.distance || t('overall')) })}</span></div>
     </div>
     ${meMoveCard(res.league_after)}
     ${lapHtml}

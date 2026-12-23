@@ -106,7 +106,7 @@ function messageFor(report, contestId, lang) {
   const parts = [];
   if (res.status === 'finished') {
     parts.push(w(lang, 'place', { p: res.category_place }), res.elapsed);
-    if (res.distance_place && res.distance_place <= 5) parts.push(w(lang, 'overall', { p: res.distance_place }));
+    if (res.distance_place && res.distance_place <= (res.overall_podium || 3)) parts.push(w(lang, 'overall', { p: res.distance_place }));
   } else if (['DNF', 'DNS', 'DSQ'].includes(res.status)) {
     parts.push(w(lang, res.status.toLowerCase()));
   } else return null; // still out on course: nothing to say yet

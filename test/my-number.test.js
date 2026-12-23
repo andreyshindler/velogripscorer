@@ -138,3 +138,10 @@ test('podium chances and the league move ride along with the page', async () => 
   assert.equal(pub.races[1].result, undefined);
   await request(app).patch(`/api/contests/${r2.id}`).set(auth(admin)).send({ visibility: 'public' });
 });
+
+test('the overall podium per race: three deep in a running league', async () => {
+  const d = (await rider('156')).body;
+  const fin = d.races.filter((r) => r.result && r.result.status === 'finished');
+  assert.ok(fin.length);
+  for (const r of fin) assert.equal(r.result.overall_podium, 3);
+});

@@ -78,7 +78,8 @@ test('a finished, public league race is announced once, after a short wait', asy
   const m = sent[0];
   assert.equal(m.to, EP);
   assert.equal(m.title, '🏁 Round 1');
-  assert.match(m.body, /^#4 Runner 4: מקום 4 בקטגוריה · 40:30\.0 · 🏅 מקום 4 כללי · \+14 נק׳ · מקום 4 בליגה$/);
+  // A running race: the overall podium is three, so 4th gets no medal.
+  assert.match(m.body, /^#4 Runner 4: מקום 4 בקטגוריה · 40:30\.0 · \+14 נק׳ · מקום 4 בליגה$/);
   assert.equal(m.url, `/#/me/${league.id}/4/${r1.id}`);
   assert.equal(await push.sweep(fakeSender), 0, 'never twice');
 });
@@ -114,4 +115,13 @@ test('a real subscription key: the payload is encrypted and signed for its push 
   assert.equal(req.method, 'POST');
   assert.equal(req.headers['Content-Encoding'], 'aes128gcm');
   assert.match(req.headers.Authorization, /^vapid t=.+, k=/);
+});
+
+test('the overall podium is five deep in cycling, three in running', () => {
+  const report = (podium) => ({
+    league: { id: 1 }, rider: { bib: '7', name: 'R' },
+    races: [{ contest_id: 9, title: 'X', result: { status: 'finished', category_place: 2, elapsed: '1:00:00.0', distance_place: 4, overall_podium: podium } }],
+  });
+  assert.match(push.messageFor(report(5), 9, 'he').body, /🏅 מקום 4 כללי/);
+  assert.doesNotMatch(push.messageFor(report(3), 9, 'he').body, /כללי/);
 });

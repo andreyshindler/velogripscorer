@@ -204,13 +204,15 @@ function avatar(url, name) {
     : `<span class="avatar" aria-hidden="true" style="display:inline-flex;align-items:center;justify-content:center;font-weight:700">${esc((name || '?')[0].toUpperCase())}</span>`;
 }
 
-// The overall podium is five deep, so 4th and 5th get a medal too.
+// The overall podium is five deep in cycling, so 4th and 5th get a medal too;
+// in running (and walking) it is three, like a category's.
 const MEDALS = { 1: '🥇', 2: '🥈', 3: '🥉', 4: '🏅', 5: '🏅' };
+const overallPodium = (sport) => (isTimeOnlySport(sport) ? 3 : 5);
 // A place cell: the number, and for the podium its medal beside it. Both sit
 // in a fixed-width box so every row's number lines up, and every medal lines
 // up on the far (left, in Hebrew) side of it.
-function placeCell(place) {
-  const medal = MEDALS[place];
+function placeCell(place, podium = 5) {
+  const medal = place <= podium ? MEDALS[place] : null;
   if (!medal) return `<strong>${place ?? ''}</strong>`;
   return `<span class="place-medal"><strong>${place}</strong><span class="medal">${medal}</span></span>`;
 }
@@ -1507,7 +1509,7 @@ async function renderRaceResults(box, c) {
     body.innerHTML = [
       ...finished.map((r) => `
         <tr class="${r.rank <= 3 && !cat ? 'top' + r.rank : ''}">
-          <td>${!cat ? placeCell(r.rank) : `<strong>${r.category_rank ?? ''}</strong>`}</td>
+          <td>${!cat ? placeCell(r.rank, overallPodium(c.sport)) : `<strong>${r.category_rank ?? ''}</strong>`}</td>
           <td><strong>${esc(r.bib || '')}</strong></td>
           <td>${esc(r.participant)}</td>
           <td>${esc(r.category || '')}</td>
@@ -1784,7 +1786,7 @@ async function viewPublicResults(id, tab) {
       body.innerHTML = liveRaceView(results, id, qs.get('dist') || '', qs.get('cat') || '', qs.get('gender') || '', c.status === 'finished', checkpoints);
     } else if (qs && qs.has('dist')) {
       body.innerHTML = filteredResultsTable(results, id, qs.get('dist') || '', qs.get('cat') || '', qs.get('gender') || '');
-    } else if (tab === 'full') body.innerHTML = fullResultsTable(results, isAdmin(), checkpoints);
+    } else if (tab === 'full') body.innerHTML = fullResultsTable(results, isAdmin(), checkpoints, c.sport);
     else if (tab === 'laps') body.innerHTML = lapTimesTables(results);
     else if (tab === 'arrivals' && c.is_organizer) {
       body.innerHTML = arrivalTimesTable(results);
@@ -1794,7 +1796,7 @@ async function viewPublicResults(id, tab) {
         render(currentResults);
       }));
     }
-    else if (tab === 'top3') body.innerHTML = topFinishersTables(results);
+    else if (tab === 'top3') body.innerHTML = topFinishersTables(results, c.sport);
     else body.innerHTML = raceWinnersTables(id, results, c.status === 'finished');
   };
   render(data.results);
@@ -2358,8 +2360,8 @@ function raceWinnersTables(id, results, raceDone) {
     </table></div>`;
 }
 
-// The overall podium is five deep (five get medals); each category's is three.
-const OVERALL_PODIUM = 5;
+// The overall podium is five deep in cycling, three in running (overallPodium);
+// each category's is three.
 const CATEGORY_PODIUM = 3;
 // A women's category ("נשים", "Women 40+", or one only women ride in) is shown
 // straight after the overall table, ahead of the age groups.
@@ -2369,7 +2371,8 @@ function isWomenCategory(cat, rows) {
   const inCat = rows.filter((r) => r.category === cat);
   return inCat.length > 0 && inCat.every((r) => isFemaleW(r.gender));
 }
-function topFinishersTables(results) {
+function topFinishersTables(results, sport) {
+  const OVERALL_PODIUM = overallPodium(sport);
   const byDist = groupByDistance(results);
   const dists = [...byDist.keys()].sort();
   return dists.map((d) => {
@@ -2388,7 +2391,7 @@ function topFinishersTables(results) {
           <thead><tr><th colspan="4">${esc(d || t('overall'))}${cat ? ' — ' + esc(cat) : ' — ' + t('overall')}</th></tr>
           <tr><th>${t('place')}</th><th>${t('bib')}</th><th>${t('participant')}</th><th>${t('elapsed_col')}</th></tr></thead>
           <tbody>${scope.map((r, i) => `<tr class="top${i + 1}">
-            <td>${placeCell(i + 1)}</td><td><strong>${esc(r.bib || '')}</strong></td>
+            <td>${placeCell(i + 1, OVERALL_PODIUM)}</td><td><strong>${esc(r.bib || '')}</strong></td>
             <td>${nameWithTeam(r)}</td>
             <td style="font-variant-numeric:tabular-nums"><strong>${r.elapsed}</strong></td></tr>`).join('')}</tbody>
         </table>`;
@@ -2423,7 +2426,8 @@ async function deleteLeagueRider(c, bib, refetch) {
 
 // Full results split into a section per distance, each ranked on its own
 // (a 5k time can't be compared to a 10k, so they're separate competitions).
-function fullResultsTable(results, editable, checkpoints) {
+function fullResultsTable(results, editable, checkpoints, sport) {
+  const OVERALL_PODIUM = overallPodium(sport);
   const cps = checkpoints || [];
   const eKey = (r) => r.bib || ('epc:' + r.epc);
   const eCell = (r) => (editable
@@ -2452,7 +2456,7 @@ function fullResultsTable(results, editable, checkpoints) {
     // and the next one is third.
     const places = sharedPlaces(finished);
     const finRows = finished.map((r, i) => `<tr class="${places[i] <= OVERALL_PODIUM ? 'top' + places[i] : ''}">
-      <td>${placeCell(places[i])}</td><td><strong>${esc(r.bib || '')}</strong></td>
+      <td>${placeCell(places[i], OVERALL_PODIUM)}</td><td><strong>${esc(r.bib || '')}</strong></td>
       <td>${nameWithTeam(r)}</td>
       <td>${esc(r.category || '')}</td><td>${r.category_rank ?? ''}</td><td>${lapsCell(r)}</td>
       <td style="font-variant-numeric:tabular-nums"><strong>${r.elapsed}</strong></td>

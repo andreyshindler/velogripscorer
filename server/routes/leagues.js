@@ -287,6 +287,8 @@ function riderReport(league, bib, user) {
       lap_estimated: r.lap_estimated || [],
       category_place: r.category_rank, category_count: inGroup.length,
       distance_place: fin.indexOf(r) + 1, distance_count: fin.length,
+      // The overall podium: five deep in cycling, three in running.
+      overall_podium: isTimeOnlySport(c.sport) ? 3 : 5,
       ahead: neighbour(inGroup[gi - 1]), behind: neighbour(inGroup[gi + 1]),
       pace_ms_per_km: km ? Math.round(r.elapsed_ms / km) : null,
     });
