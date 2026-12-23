@@ -2234,6 +2234,81 @@ router.delete('/contests/:id/league-rider/:bib', requireAuth, (req, res) => {
   res.json({ removed, kept });
 });
 
+// ---- The same racer in the league's other races ----
+//
+// A racer is one person across a league, by bib, but every race keeps its own
+// copy on its start list. A fix made in one race (a name, a team, a category,
+// a bib typed wrong) used to stay in that race, so the old details came back
+// in the next one — and a bib fixed in round 2 but not in round 3 showed the
+// racer twice. After an edit the results editor asks whether to make the same
+// change in the other races: these two calls list where the racer is, and
+// apply it there. Wave, status and chips belong to each race and stay as
+// they are.
+const COPY_FIELDS = ['bib', 'participant', 'team', 'category', 'distance', 'gender'];
+function leagueCopies(contest, bib) {
+  return db.prepare(
+    `SELECT c.id, c.title, c.start_at, c.status,
+            (SELECT COUNT(*) FROM tag_reads r WHERE r.contest_id = c.id AND r.epc IN
+               (SELECT x.epc FROM tag_assignments x WHERE x.contest_id = c.id AND TRIM(x.bib) = ?))
+            + (SELECT COUNT(*) FROM result_overrides o WHERE o.contest_id = c.id AND TRIM(o.bib) = ?) AS reads
+       FROM contests c
+      WHERE c.id != ?
+        AND c.id IN (SELECT contest_id FROM league_races WHERE league_id IN
+                      (SELECT league_id FROM league_races WHERE contest_id = ?))
+        AND EXISTS (SELECT 1 FROM tag_assignments a WHERE a.contest_id = c.id AND TRIM(a.bib) = ?)
+      ORDER BY datetime(c.start_at), c.id`
+  ).all(bib, bib, contest.id, contest.id, bib);
+}
+
+router.get('/contests/:id/league-copies/:bib', requireAuth, (req, res) => {
+  const contest = organizerContest(req, res);
+  if (!contest) return;
+  const bib = String(req.params.bib || '').trim();
+  const races = leagueCopies(contest, bib).filter((r) => isOrganizer(getContest(r.id), req.user)).map((r) => {
+    const a = db.prepare(`SELECT bib, participant, team, category, distance, gender FROM tag_assignments
+                           WHERE contest_id = ? AND TRIM(bib) = ? LIMIT 1`).get(r.id, bib);
+    return { id: r.id, title: r.title, start_at: r.start_at, status: r.status, has_reads: r.reads > 0, racer: a };
+  });
+  res.json({ bib, races });
+});
+
+router.post('/contests/:id/league-copies/:bib', requireAuth, (req, res) => {
+  const contest = organizerContest(req, res);
+  if (!contest) return;
+  const bib = String(req.params.bib || '').trim();
+  const changes = {};
+  for (const k of COPY_FIELDS) {
+    if (req.body?.changes && req.body.changes[k] !== undefined) changes[k] = String(req.body.changes[k] ?? '').trim();
+  }
+  if (!Object.keys(changes).length) return res.status(400).json({ error: 'nothing to change' });
+  if (changes.bib === '') return res.status(400).json({ error: 'a bib cannot be removed this way' });
+  const wanted = new Set((Array.isArray(req.body?.contest_ids) ? req.body.contest_ids : []).map(Number));
+  const updated = [], skipped = [];
+  db.transaction(() => {
+    for (const r of leagueCopies(contest, bib)) {
+      if (!wanted.has(r.id)) continue;
+      if (!isOrganizer(getContest(r.id), req.user)) { skipped.push({ id: r.id, title: r.title, reason: 'not_yours' }); continue; }
+      // A new bib that someone else already wears in that race would merge
+      // two people into one: leave that race as it is.
+      if (changes.bib && changes.bib !== bib
+          && db.prepare('SELECT 1 FROM tag_assignments WHERE contest_id = ? AND TRIM(bib) = ?').get(r.id, changes.bib)) {
+        skipped.push({ id: r.id, title: r.title, reason: 'bib_taken' });
+        continue;
+      }
+      const keys = Object.keys(changes);
+      db.prepare(`UPDATE tag_assignments SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE contest_id = ? AND TRIM(bib) = ?`)
+        .run(...keys.map((k) => changes[k]), r.id, bib);
+      if (changes.bib && changes.bib !== bib) {
+        db.prepare('UPDATE OR IGNORE result_overrides SET bib = ? WHERE contest_id = ? AND TRIM(bib) = ?').run(changes.bib, r.id, bib);
+      }
+      auditLog(req.user.id, 'tag.edit', 'contest', r.id, `league copy of ${bib} from race ${contest.id}: ${JSON.stringify(changes)}`);
+      sseBroadcast(r.id, 'tag_reads', { reads: [] });
+      updated.push({ id: r.id, title: r.title });
+    }
+  })();
+  res.json({ updated, skipped });
+});
+
 // Set a racer's status override (''=auto | DNS | DNF | DSQ) without touching the
 // rest of their start-list row. Applies to every chip of a two-chip racer.
 router.patch('/contests/:id/racer-status', requireAuth, requireAdmin, (req, res) => {

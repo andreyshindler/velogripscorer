@@ -2505,6 +2505,54 @@ function sourceSummaryHtml(tags) {
 }
 
 // Inline "edit every column" form for one racer in the Manage start list.
+// After a racer's details change in one race, offer to make the same change
+// in the league's other races where the same racer (by bib) is entered: a
+// fix made in round 2 used to come back in round 3. The racer's details as
+// they were (`was`) against what was saved (`now`); wave, status and chips are
+// each race's own and are not offered.
+const COPY_FIELDS_WEB = ['bib', 'participant', 'team', 'category', 'distance', 'gender'];
+async function offerLeagueCopies(c, was, now) {
+  const oldBib = String(was.bib || '').trim();
+  if (!oldBib) return;
+  const genderLabelW = (g) => (isMaleW(g) ? 'Male' : isFemaleW(g) ? 'Female' : '');
+  const same = (k) => (k === 'gender'
+    ? genderLabelW(was.gender) === genderLabelW(now.gender)
+    : String(was[k] || '').trim() === String(now[k] || '').trim());
+  const changes = {};
+  for (const k of COPY_FIELDS_WEB) if (!same(k)) changes[k] = now[k];
+  if (!Object.keys(changes).length) return;
+  let races = [];
+  try { ({ races } = await api(`/contests/${c.id}/league-copies/${encodeURIComponent(oldBib)}`)); } catch { return; }
+  if (!races.length) return;
+  const label = { bib: t('bib'), participant: t('participant'), team: t('team'), category: t('category'), distance: t('distance'), gender: t('gender_col') };
+  const show = (k, v) => (k === 'gender' ? (genderLabelW(v) === 'Female' ? t('female') : genderLabelW(v) === 'Male' ? t('male') : '—') : (v || '—'));
+  await new Promise((resolve) => {
+    const root = openModal(t('copy_title', { bib: esc(oldBib) }), `
+      <p>${t('copy_intro')}</p>
+      <ul class="copy-changes">${Object.keys(changes).map((k) => `<li><strong>${label[k]}:</strong> <bdi>${esc(show(k, was[k]))}</bdi> ${LANG === 'he' ? '←' : '→'} <bdi>${esc(show(k, changes[k]))}</bdi></li>`).join('')}</ul>
+      <p style="margin-bottom:6px">${t('copy_where')}</p>
+      <div class="copy-races">${races.map((r) => `<label><input type="checkbox" value="${r.id}" checked>
+        <span><strong>${esc(r.title)}</strong> <span class="muted">${esc(fmtRaceDate(r.start_at).split(',')[0])}${r.has_reads ? ' · ' + t('copy_has_results') : ''}</span></span></label>`).join('')}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+        <button class="btn" id="copy-yes">${t('copy_apply')}</button>
+        <button class="btn secondary" id="copy-no">${t('copy_only_here')}</button>
+      </div>`);
+    const done = () => { closeModal(); resolve(); };
+    root.querySelector('.modal-close').onclick = done;
+    root.querySelector('#copy-no').onclick = done;
+    root.querySelector('#copy-yes').onclick = async () => {
+      const ids = [...root.querySelectorAll('.copy-races input:checked')].map((x) => Number(x.value));
+      if (!ids.length) return done();
+      try {
+        const out = await api(`/contests/${c.id}/league-copies/${encodeURIComponent(oldBib)}`, { method: 'POST', body: { changes, contest_ids: ids } });
+        const taken = out.skipped.filter((x) => x.reason === 'bib_taken').map((x) => x.title);
+        toast(t('copy_done', { n: out.updated.length }) + (taken.length ? ' ' + t('copy_bib_taken', { races: taken.join(', ') }) : ''), !!taken.length);
+      } catch (err) { toast(String(err.message || err), true); }
+      done();
+    };
+  });
+}
+
 function racerEditForm(a, waves) {
   const g = a.gender || '';
   return `<form class="racer-edit" style="display:flex;flex-direction:column;gap:6px;width:100%">
@@ -3127,16 +3175,19 @@ async function renderManage(box, c) {
         try {
           // Changing the chip(s) means a new identity: drop the old racer first.
           if (!sameChips) await api(`/contests/${c.id}/tags/${a.epc}`, { method: 'DELETE' });
-          await api(`/contests/${c.id}/tags`, { method: 'POST', body: {
-            epc: newEpc, epc2: newEpc2, bib, participant,
-            category: f.category.value.trim(), distance: f.distance.value.trim(),
+          const fresh = {
+            bib, participant, category: f.category.value.trim(), distance: f.distance.value.trim(),
             team: f.team.value.trim(), gender: f.gender.value,
+          };
+          await api(`/contests/${c.id}/tags`, { method: 'POST', body: {
+            epc: newEpc, epc2: newEpc2, ...fresh,
             wave_id: f.wave_id.value ? Number(f.wave_id.value) : null,
             racer_status: f.racer_status.value,
             // New chips re-create the row: it is still the same racer, from
             // wherever it first came.
             source: a.source || '',
           }});
+          await offerLeagueCopies(c, a, fresh);
           viewContest(c.id, 'manage');
         } catch (err) { toast(err.message, true); }
       };
