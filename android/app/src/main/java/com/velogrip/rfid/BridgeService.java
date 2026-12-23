@@ -816,6 +816,16 @@ public class BridgeService extends Service {
                 // runs: hold the gun times and the passes on the phone until the
                 // operator posts the results, which re-sends both anyway. Read
                 // fresh each pass, so flipping it mid-race takes effect at once.
+                // Tell the website when "Live results" is switched, so turning it
+                // off mid-race takes the race off the live page — holding the
+                // passes alone left it there, frozen, still billed as live.
+                if (!checkpoint) {
+                    String want = prefs.liveResults() ? "on" : "off";
+                    if (!want.equals(prefs.liveSent())) {
+                        try { if (uploader.setLive("on".equals(want))) prefs.setLiveSent(want); }
+                        catch (java.io.IOException e) { /* next pass */ }
+                    }
+                }
                 if (!prefs.liveResults()) continue;
                 // gun times first: results on the web are wrong without them
                 for (RaceStore.Wave wave : store.unsyncedStartedWaves()) {

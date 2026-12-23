@@ -188,6 +188,15 @@ public final class Uploader {
         return code >= 200 && code < 300;
     }
 
+    /** "Live results" switched on or off on the device: off takes the race off
+     *  the website's live page (and holds its on-course notifications) while
+     *  it runs; on brings it back. Posting the results clears it either way. */
+    public boolean setLive(boolean live) throws IOException {
+        int code = post("/api/ingest/live", "{\"live\":" + live + "}");
+        if (code == 401) throw new IOException("server rejected reader token (401)");
+        return code >= 200 && code < 300;
+    }
+
     /** Marks the race finished so it appears under the web's "Finished races".
      *  Sends the app's lap mode so the web computes single-crossing races the
      *  same way (no phantom laps from double reads). */

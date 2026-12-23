@@ -445,6 +445,10 @@ for (const stmt of [
   // Where the race's gun falls in the finish video, set on the website's video
   // page: JSON {wave, video_s, file}. The rest of the race is lined up from it.
   `ALTER TABLE contests ADD COLUMN video_sync TEXT NOT NULL DEFAULT ''`,
+  // "Live results" switched off on the timing app mid-race: the race leaves the
+  // website's live page (and on-course notifications hold) until it is
+  // switched on again or the results are posted.
+  `ALTER TABLE contests ADD COLUMN live_held INTEGER NOT NULL DEFAULT 0`,
   // Corrected results, uploaded as a sheet ("results for correction"): one row
   // per racer (by bib) that replaces what the chips said — a final time, or a
   // DNF/DNS/DSQ. Kept apart from the reads, so clearing them brings the chip

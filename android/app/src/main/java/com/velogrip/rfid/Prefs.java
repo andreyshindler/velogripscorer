@@ -232,6 +232,10 @@ public final class Prefs {
     public String cameraAnswered() { return sp.getString("cameraAnswered", ""); }
     public void setCameraAnswered(String key) { sp.edit().putString("cameraAnswered", key).apply(); }
     public boolean liveResults() { return sp.getBoolean("liveResults", false); }
+    /** The "Live results" state the server last accepted ("on"/"off", "" =
+     *  never told): the switch is sent again on every pass until it lands. */
+    public String liveSent() { return sp.getString("liveSent", ""); }
+    public void setLiveSent(String v) { sp.edit().putString("liveSent", v).apply(); }
     public void setLiveResults(boolean on) { sp.edit().putBoolean("liveResults", on).apply(); }
 
     // Live-results screen.
@@ -303,7 +307,7 @@ public final class Prefs {
         sp.edit().remove("startType").remove("multiDistance").remove("recordLaps")
                 .remove("leaderEndsRace")
                 .remove("reqName").remove("reqBib").remove("bibAlpha")
-                .remove("reqCategory").remove("reqGender").remove("liveResults")
+                .remove("reqCategory").remove("reqGender").remove("liveResults").remove("liveSent")
                 .remove("resultsOrder").remove("timingDecimals").remove("categoryResults")
                 .remove("overallByDistance").remove("overallByGender").remove("overallAllDistances")
                 .apply();

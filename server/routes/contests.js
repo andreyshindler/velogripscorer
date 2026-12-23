@@ -292,6 +292,7 @@ router.get('/contests/live', (req, res) => {
     .filter((c) => {
       if (!c.last_wave_start) return false; // gun never fired: not started
       if (c.timing_ended_at) return false;  // the operator tapped Finish
+      if (c.live_held) return false;        // "Live results" switched off in the app
       const acts = [c.last_wave_start, c.last_read_at]
         .filter(Boolean)
         .map((s) => Date.parse(s))

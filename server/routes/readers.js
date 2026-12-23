@@ -434,6 +434,20 @@ router.post('/ingest/race-ended', (req, res) => {
   res.json({ ok: true });
 });
 
+// "Live results" switched on or off in the timing app. Off: the race leaves
+// the public live page while it runs (the app holds its passes until the
+// results are posted). On: it comes back.
+router.post('/ingest/live', (req, res) => {
+  const reader = readerFromToken(req);
+  if (!reader) return res.status(401).json({ error: 'unknown reader token' });
+  if (reader.role === 'checkpoint') return res.status(403).json({ error: 'checkpoint readers cannot change live results' });
+  if (typeof req.body?.live !== 'boolean') return res.status(400).json({ error: 'live must be true or false' });
+  db.prepare('UPDATE contests SET live_held = ? WHERE id = ?').run(req.body.live ? 0 : 1, reader.contest_id);
+  auditLog(null, 'race.live', 'contest', reader.contest_id, `${req.body.live ? 'on' : 'off'} via reader ${reader.id}`);
+  sseBroadcast(reader.contest_id, 'live_changed', { live: req.body.live });
+  res.json({ ok: true, live: req.body.live });
+});
+
 // Mark the race finished from the timing app (reader-token auth) — used when
 // the organizer posts results, so the race appears under "Finished races".
 router.post('/ingest/finish', (req, res) => {
@@ -441,6 +455,7 @@ router.post('/ingest/finish', (req, res) => {
   if (!reader) return res.status(401).json({ error: 'unknown reader token' });
   db.prepare(`UPDATE contests SET status = 'finished', finished_at = datetime('now')
               WHERE id = ? AND status = 'active'`).run(reader.contest_id);
+  db.prepare('UPDATE contests SET live_held = 0 WHERE id = ?').run(reader.contest_id); // posted: nothing held any more
   // Every post, re-posts included: this is when the results last changed.
   db.prepare(`UPDATE contests SET results_at = datetime('now') WHERE id = ?`).run(reader.contest_id);
   // The app is authoritative for its race setup: adopt its lap mode so a

@@ -416,6 +416,23 @@ test('Finish in the app takes the race off the live page; a new gun puts it back
   await tok(request(app).post('/api/ingest/race-reset')).send({ clear_reads: false });
   assert.equal(await ended(), null, 'reset un-ends the race');
   assert.equal((await request(app).post('/api/ingest/race-ended').set('X-Reader-Token', 'nope').send({})).status, 401);
+
+  // "Live results" switched off in the app mid-race used to only hold the
+  // passes on the tablet: the race stayed on the live page, frozen, still
+  // billed as live. The switch now reaches the server.
+  await tok(request(app).post('/api/ingest/wave-start')).send({ name: 'w1', started_at: new Date().toISOString(), force: true });
+  assert.equal(await onLive(), true);
+  assert.equal((await tok(request(app).post('/api/ingest/live')).send({ live: false })).status, 200);
+  assert.equal(await onLive(), false, 'live switched off: not on the live page while it runs');
+  await tok(request(app).post('/api/ingest/live')).send({ live: true });
+  assert.equal(await onLive(), true, 'switched back on');
+  await tok(request(app).post('/api/ingest/live')).send({ live: false });
+  await tok(request(app).post('/api/ingest/finish')).send({});
+  const after = (await request(app).get(`/api/contests/${c.id}`)).body;
+  assert.equal(after.status, 'finished');
+  assert.equal(after.live_held, 0, 'posting the results releases the hold');
+  assert.equal((await tok(request(app).post('/api/ingest/live')).send({ live: 'no' })).status, 400);
+  assert.equal((await request(app).post('/api/ingest/live').set('X-Reader-Token', 'nope').send({ live: true })).status, 401);
 });
 
 // A league round timed by someone else: its results sheet is uploaded and the

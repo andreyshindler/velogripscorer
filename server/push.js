@@ -272,7 +272,7 @@ function followsFor(contestId, kind) {
 async function sweepFinishes(sender = send) {
   const live = db.prepare(`
     SELECT c.* FROM contests c
-     WHERE c.status != 'finished' AND c.visibility = 'public'
+     WHERE c.status != 'finished' AND c.visibility = 'public' AND c.live_held = 0
        AND c.id IN (SELECT contest_id FROM league_races)
        AND EXISTS (SELECT 1 FROM waves w WHERE w.contest_id = c.id AND w.started_at IS NOT NULL
                      AND datetime(w.started_at) >= datetime('now', '-12 hours'))`).all();
