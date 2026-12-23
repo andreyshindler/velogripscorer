@@ -211,7 +211,9 @@ router.get('/contests', (req, res) => {
         (SELECT GROUP_CONCAT(l.name, ', ') FROM league_races lr
            JOIN leagues l ON l.id = lr.league_id WHERE lr.contest_id = c.id) AS league_names,
         (SELECT lr.league_id FROM league_races lr WHERE lr.contest_id = c.id LIMIT 1) AS league_id,
-        ${externalSql('c.id')} AS external_results
+        ${externalSql('c.id')} AS external_results,
+        -- When the race was really run: its first gun (the list sorts by it).
+        (SELECT MIN(w.started_at) FROM waves w WHERE w.contest_id = c.id AND w.started_at IS NOT NULL) AS first_gun_at
        FROM contests c JOIN users u ON u.id = c.organizer_id
        WHERE c.status != 'archived'`
     )

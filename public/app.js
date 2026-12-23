@@ -1,6 +1,6 @@
 'use strict';
 
-/* global t, setLang, fmtDate, LANG */
+/* global t, setLang, fmtDate, fmtRaceDate, LANG */
 
 // ---------- state & helpers ----------
 
@@ -524,11 +524,8 @@ async function loadRecentFinished() {
     const params = new URLSearchParams({ status: 'finished' });
     if (q) params.set('q', q);
     const { contests } = await api(`/contests?${params}`);
-    // By when the race actually finished. start_at is only the scheduled date,
-    // so a race set up for August and run in October would otherwise sort below
-    // one scheduled in September and drop straight off this list.
-    const endedAt = (c) => c.finished_at || c.start_at;
-    const sorted = contests.slice().sort((a, b) => new Date(endedAt(b)) - new Date(endedAt(a)));
+    // By the day the race was really run (raceDay), newest first.
+    const sorted = contests.slice().sort(byRaceDayDesc);
     const list = q ? sorted : sorted.slice(0, 3);
     box.innerHTML = list.length
       ? `<h2 class="page-title-center">${t('recently_finished')}</h2>
@@ -539,7 +536,7 @@ async function loadRecentFinished() {
              <h3>${esc(c.title)}</h3>
              <div class="meta">
                ${c.location ? `<span>📍 ${esc(c.location)}</span>` : ''}
-               <span>🗓 ${fmtDate(c.start_at)}</span>
+               <span>🗓 ${fmtRaceDate(c.start_at)}</span>
              </div>
            </a>`).join('')}</div>`
       : `<p class="muted">${t('no_finished_races')}</p>`;
@@ -571,7 +568,7 @@ async function viewFinishedRaces() {
     byLeague.get(league).push(c);
   }
   const section = (label, cards) => `<h2 class="league-section">${esc(label)}</h2>
-    <div class="grid">${cards.map(finishedCard).join('')}</div>`;
+    <div class="grid">${cards.slice().sort(byRaceDayDesc).map(finishedCard).join('')}</div>`;
   box.innerHTML =
     [...byLeague.keys()].sort().map((name) => section(name, byLeague.get(name))).join('')
     + (noLeague.length ? section(t('league_group_free'), noLeague) : '');
@@ -593,6 +590,13 @@ function externalPill(c) {
   return c && c.external_results ? ` <span class="pill external-pill" title="${t('external_note')}">📄 ${t('external_results')}</span>` : '';
 }
 
+// The day a race was really run: its first gun when it was timed here (a race
+// set up for August and run in October sorts in October), else its date (an
+// imported race has no gun). Not when it was marked finished: results
+// imported weeks later put an old race above newer ones.
+const raceDay = (c) => Date.parse(c.first_gun_at || c.start_at) || 0;
+const byRaceDayDesc = (a, b) => raceDay(b) - raceDay(a);
+
 function finishedCard(c) {
   const league = String(c.league_names || '').trim();
   return `
@@ -611,7 +615,7 @@ function finishedCard(c) {
       <h3>${esc(c.title)}</h3>
       <div class="meta">
         ${c.location ? `<span>📍 ${esc(c.location)}</span>` : ''}
-        <span>🗓 ${fmtDate(c.start_at)}</span>
+        <span>🗓 ${fmtRaceDate(c.start_at)}</span>
       </div>
     </a>`;
 }
@@ -797,7 +801,7 @@ function liveCard(c) {
       <h3>${esc(c.title)}</h3>${clock}
       <div class="meta">
         ${c.location ? `<span>📍 ${esc(c.location)}</span>` : ''}
-        <span>🗓 ${fmtDate(c.start_at)}</span>
+        <span>🗓 ${fmtRaceDate(c.start_at)}</span>
       </div>
     </a>`;
 }
@@ -1379,7 +1383,7 @@ async function renderDetails(box, c) {
     ${raceInfoPanel(c, data.results)}
     <div class="card">
       <ul class="stat-list">
-        <li><span>${t('starts')}</span><strong>${fmtDate(c.start_at)}</strong></li>
+        <li><span>${t('starts')}</span><strong>${fmtRaceDate(c.start_at)}</strong></li>
         <li><span>${t('ends')}</span><strong>${fmtDate(c.end_at)}</strong></li>
         <li><span>${t('status')}</span><strong>${c.status === 'finished' ? t('status_finished') : c.timing_ended_at ? t('race_ended') : c.started ? t('hero_live') : t('not_started_yet')}</strong></li>
         ${c.invite_code ? `<li><span>${t('invite_code')}</span><strong><code>${esc(c.invite_code)}</code></strong></li>` : ''}
@@ -1698,7 +1702,7 @@ async function viewPublicResults(id, tab) {
         ${c.is_organizer ? `<div style="margin-top:8px"><button class="btn small" id="vis-public">🌐 ${t('vis_make_public')}</button>
           <span class="muted" style="font-size:0.8rem;margin-inline-start:6px">${t('private_banner_how')}</span></div>` : ''}</div>` : ''}
       <h1 style="text-align:center;margin-bottom:2px">${esc(c.title)}</h1>
-      <p style="text-align:center;margin:0 0 ${c.started && c.status !== 'finished' && !c.timing_ended_at ? '8px' : '12px'};color:var(--muted)">${esc(fmtDate(c.start_at))} — ${c.status === 'finished' ? t('final_results_label') : t('results_word')}</p>
+      <p style="text-align:center;margin:0 0 ${c.started && c.status !== 'finished' && !c.timing_ended_at ? '8px' : '12px'};color:var(--muted)">${esc(fmtRaceDate(c.start_at))} — ${c.status === 'finished' ? t('final_results_label') : t('results_word')}</p>
       ${c.started && c.status !== 'finished' && !c.timing_ended_at
         ? `<p style="text-align:center;margin:0 0 10px"><span class="pill live"><span class="live-dot"></span>${t('hero_live')}</span></p>
            ${liveGun ? `<div style="display:flex;justify-content:center;margin:0 0 14px">${raceClockBox(liveGun.ms, liveGun.iso, wavesOfResults(data.results))}</div>` : ''}`
@@ -2194,7 +2198,7 @@ async function viewMyCheckpoints() {
         <div class="card mt">
           <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap">
             <h3 style="margin:0">${esc(c.title)}</h3>
-            <span class="muted" style="font-size:.85rem">${esc(fmtDate(c.start_at))}${c.location ? ' · ' + esc(c.location) : ''}</span>
+            <span class="muted" style="font-size:.85rem">${esc(fmtRaceDate(c.start_at))}${c.location ? ' · ' + esc(c.location) : ''}</span>
             <span class="muted" style="font-size:.85rem;margin-inline-start:auto">${t('organizer')}: ${esc(c.organizer_name || '')}</span>
           </div>
           <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:10px">
@@ -3566,7 +3570,7 @@ function leagueRacesTable(races) {
       return `<tr>
       <td><strong>R${r.round}</strong></td>
       <td>${r.hidden ? `<span class="muted">${esc(r.title)}</span>` : `<a href="#/results/${r.contest_id}">${esc(r.title)}</a>`}${r.private && !r.hidden ? ` <span class="pill private-pill">${t('private_badge')}</span>` : ''}${r.hidden ? '' : externalPill(r)}</td>
-      <td><span class="wide-only">${fmtDate(r.start_at)}</span><span class="narrow-only" style="white-space:nowrap">${shortDate}</span></td>
+      <td><span class="wide-only">${fmtRaceDate(r.start_at)}</span><span class="narrow-only" style="white-space:nowrap">${shortDate}</span></td>
       <td>${r.hidden ? `<span class="pill private-pill">${t('private_review')}</span>` : `<span class="pill ${s.cls}">${s.short ? `<span class="wide-only">${s.label}</span><span class="narrow-only">${s.short}</span>` : s.label}</span>`}</td>
       <td>${pdf}</td></tr>`;
     }).join('')}</tbody></table></div>`;

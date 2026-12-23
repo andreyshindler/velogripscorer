@@ -749,6 +749,17 @@ function fmtTimeOfDay(iso) {
   } catch { return iso; }
 }
 
+// A race's date and time — the date alone when no time was set (an imported
+// race comes in at midnight, and "0:00" would read as a start time).
+function fmtRaceDate(iso) {
+  if (!iso) return '—';
+  try {
+    const d = toInstant(iso);
+    if (d.getHours() !== 0 || d.getMinutes() !== 0) return fmtDate(iso);
+    return d.toLocaleDateString(LANG === 'he' ? 'he-IL' : 'en-US', { dateStyle: 'medium' });
+  } catch { return fmtDate(iso); }
+}
+
 function fmtDate(iso) {
   if (!iso) return '—';
   try {

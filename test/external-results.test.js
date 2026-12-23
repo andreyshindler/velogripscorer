@@ -97,3 +97,17 @@ test('a reader\'s own log imported afterwards is our timing; a race with nothing
   const empty = await race('Nothing yet');
   assert.equal(await external(empty), false);
 });
+
+// The race lists sort by the day a race was really run: its first gun, else
+// its date. Not by when it was marked finished — an old race whose results
+// were imported weeks later sat above newer ones.
+test('the race list carries each race\'s first gun', async () => {
+  const c = await race('Gun');
+  const list = (await request(app).get('/api/contests')).body.contests;
+  assert.equal(list.find((x) => x.id === c.id).first_gun_at, new Date(at(0)).toISOString());
+  const created = (await request(app).post('/api/contests').set(auth(admin)).send({
+    kind: 'race', title: 'No gun', sport: 'Running', start_at: at(0), end_at: at(180),
+  })).body;
+  const list2 = (await request(app).get('/api/contests')).body.contests;
+  assert.equal(list2.find((x) => x.id === created.id).first_gun_at, null);
+});
