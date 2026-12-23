@@ -1452,6 +1452,7 @@ async function renderRaceResults(box, c) {
           <button class="btn small secondary" id="rr-dl-teampoints" title="${t('team_points_pdf_hint')}">⬇ ${t('team_points_pdf')}</button>` : ''}
         </div>
       </div>
+      ${data.results.length > 1 ? `<div class="mt">${racerSearchHtml('rr-search')}</div>` : ''}
       <div style="overflow-x:auto">
         <table class="board"><thead><tr>
           <th>${t('place')}</th><th>${t('bib')}</th><th>${t('participant')}</th><th>${t('category')}</th>
@@ -1488,7 +1489,13 @@ async function renderRaceResults(box, c) {
     if (countEl) countEl.textContent = competitorsLabel(c.sport, results.filter((r) => !r.league_no_show).length);
     const filter = box.querySelector('#cat-filter');
     const cat = filter ? filter.value : '';
-    const rows = results.filter((r) => !cat || r.category === cat);
+    // The search (bib or name) narrows what is shown; places stay the race's.
+    const search = box.querySelector('#rr-search');
+    const q = search ? search.value.trim().toLowerCase().replace(/^#/, '') : '';
+    const inCat = results.filter((r) => !cat || r.category === cat);
+    const rows = inCat.filter((r) => racerMatches(r, q));
+    const shownEl = box.querySelector('.racer-search-count');
+    if (shownEl) shownEl.textContent = q ? t('racer_search_count', { n: rows.length, total: inCat.length }) : '';
     const finished = rows.filter((r) => r.status === 'finished');
     const others = rows.filter((r) => r.status !== 'finished');
     const body = box.querySelector('#race-results-body');
@@ -1533,6 +1540,8 @@ async function renderRaceResults(box, c) {
     return fresh.results;
   };
   if (filter) filter.onchange = refetch;
+  const rrSearch = box.querySelector('#rr-search');
+  if (rrSearch) rrSearch.addEventListener('input', () => draw(currentResults));
 
   // Admin: open the per-racer result editor (status + crossings) on ✎ click.
   if (canEdit) {
