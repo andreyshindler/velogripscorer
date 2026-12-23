@@ -500,6 +500,8 @@
     <string name="label_reader_buffered">הקורא אוגר קריאות (שורד ניתוק כבל)</string>
     <string name="hint_reader_buffered">הקורא מוסר קריאות כשנשאל במקום לשלוח כל אחת מיד. קריאה שנקלטה בזמן שהקו היה מנותק עדיין תגיע כשהוא יחזור. בדוק מול הקורא שלך לפני מרוץ.</string>
     <string name="label_beep">צפצוף בזיהוי שבב</string>
+    <string name="label_start_horn">צליל זינוק</string>
+    <string name="label_start_horn_help">הצופר וההכרזה בכל יריה, גם כשהצפצוף בזיהוי שבב כבוי: רגע הזינוק נשמע בסרטון הסיום.</string>
     <string name="label_appearance">מראה</string>
     <string name="appearance_system">לפי המערכת</string>
     <string name="appearance_light">בהיר</string>

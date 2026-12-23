@@ -46,7 +46,7 @@ final class StartSound {
      * @param clipName a res/raw name, or null for the tone alone.
      */
     static void fire(Context ctx, Prefs prefs, String clipName) {
-        if (!prefs.beepOnRead()) return;
+        if (!prefs.startHorn()) return; // its own switch: not the rider beep's
         try {
             final ToneGenerator tg =
                     new ToneGenerator(LoudBeep.STREAM, prefs.beepVolume()); // loud, like the rider beep

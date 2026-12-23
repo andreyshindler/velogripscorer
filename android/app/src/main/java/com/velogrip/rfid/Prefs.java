@@ -219,6 +219,12 @@ public final class Prefs {
     public void setClockAdjustMs(long ms) { sp.edit().putLong("clockAdjustMs", ms).apply(); }
     /** Finish-line camera: the "is it recording?" strip before the first gun
      *  and the flash at every gun. On by default — the strip is one tap. */
+    /** The horn at every gun (and the spoken "race started"/wave clip after it).
+     *  Its own switch, apart from the rider beep: cycling turns the beep off
+     *  (a rider passes every lap), and the start must still be heard — the
+     *  finish video is lined up on it. */
+    public boolean startHorn() { return sp.getBoolean("startHorn", true); }
+    public void setStartHorn(boolean on) { sp.edit().putBoolean("startHorn", on).apply(); }
     public boolean cameraCheck() { return sp.getBoolean("cameraCheck", true); }
     public void setCameraCheck(boolean on) { sp.edit().putBoolean("cameraCheck", on).apply(); }
     /** The race the camera strip was answered for ("contestId|title"), so it

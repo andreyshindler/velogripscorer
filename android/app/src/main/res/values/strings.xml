@@ -500,6 +500,8 @@
     <string name="label_reader_buffered">Reader buffers reads (survives a cable drop)</string>
     <string name="hint_reader_buffered">Reader hands over reads when polled instead of pushing each one. A read taken while the link is down still arrives when it returns. Test on your reader before a race.</string>
     <string name="label_beep">Beep on chip detected</string>
+    <string name="label_start_horn">Start horn</string>
+    <string name="label_start_horn_help">The horn and the announcement at every gun, even with the chip beep off: the start is heard in the finish video.</string>
     <string name="label_appearance">Appearance</string>
     <string name="appearance_system">System</string>
     <string name="appearance_light">Light</string>

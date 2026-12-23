@@ -70,6 +70,8 @@ public class SettingsActivity extends BaseActivity {
         PasswordReveal.attach(findViewById(R.id.wifiPassShow), wifiPass);
         android.widget.Switch beepSwitch = findViewById(R.id.beepOnRead);
         beepSwitch.setChecked(prefs.beepOnRead());
+        android.widget.Switch hornSwitch = findViewById(R.id.startHorn);
+        hornSwitch.setChecked(prefs.startHorn());
         android.widget.Switch cameraSwitch = findViewById(R.id.cameraCheck);
         cameraSwitch.setChecked(prefs.cameraCheck());
         android.widget.Switch bufferedSwitch = findViewById(R.id.readerBuffered);
@@ -112,6 +114,7 @@ public class SettingsActivity extends BaseActivity {
         save.setOnClickListener(v -> {
             save(prefs);
             prefs.setBeepOnRead(beepSwitch.isChecked());
+            prefs.setStartHorn(hornSwitch.isChecked());
             prefs.setCameraCheck(cameraSwitch.isChecked());
             prefs.setReaderBuffered(bufferedSwitch.isChecked());
             Toast.makeText(this, R.string.saved, Toast.LENGTH_SHORT).show();
