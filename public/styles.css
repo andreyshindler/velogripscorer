@@ -779,3 +779,11 @@ html[dir="rtl"] #toast { transform: translateX(50%); }
 .me-odds .up { color: #16a34a; } .me-odds .down { color: #dc2626; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .me-odds .v-maybe { color: #eab308; } :root:not([data-theme="light"]) .me-odds .v-yes { color: #22c55e; } }
 :root[data-theme="dark"] .me-odds .v-maybe { color: #eab308; } :root[data-theme="dark"] .me-odds .v-yes { color: #22c55e; }
+
+/* My number: the results-notifications card. */
+.me-push { background: var(--surface-2); border-radius: var(--radius); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.me-push:empty { display: none; }
+.me-push-row { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+.me-push-row p { margin: 0; line-height: 1.45; }
+.me-push-row .btn { flex: 0 0 auto; }
+.me-push small { color: var(--muted); font-size: .78rem; }

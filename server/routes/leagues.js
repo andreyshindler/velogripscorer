@@ -232,8 +232,15 @@ function distanceKm(label) {
 router.get('/leagues/:id/riders/:bib', (req, res) => {
   const league = getLeague(req.params.id);
   if (!league || !canSeeLeague(league, req.user)) return res.status(404).json({ error: 'league not found' });
-  const bib = String(req.params.bib || '').trim();
-  const { settings, races, individual, teams } = leagueSeason(league, req.user);
+  const report = riderReport(league, String(req.params.bib || '').trim(), req.user);
+  if (!report) return res.status(404).json({ error: 'no rider with that number in this league' });
+  res.json(report);
+});
+
+// One rider's season, as "My number" shows it (and as a results notification
+// words it): null when the number is on none of the league's start lists.
+function riderReport(league, bib, user) {
+  const { settings, races, individual, teams } = leagueSeason(league, user);
 
   // The rider's latest appearance on a start list names them.
   let me = null;
@@ -241,7 +248,7 @@ router.get('/leagues/:id/riders/:bib', (req, res) => {
     const r = race.results.find((x) => String(x.bib || '').trim() === bib && !x.league_no_show);
     if (r) me = r;
   }
-  if (!me) return res.status(404).json({ error: 'no rider with that number in this league' });
+  if (!me) return null;
   const groupOf = (r) => `${(r.distance || '').trim()}|${genderLabelG(r.gender)}|${(r.category || '').trim()}`;
 
   // Season standing in the rider's group, with the neighbours on either side.
@@ -291,7 +298,7 @@ router.get('/leagues/:id/riders/:bib', (req, res) => {
   const moves = racesMovement({ races, settings, bib });
   for (const row of raceRows) if (row.result && moves[row.contest_id]) row.result.league_after = moves[row.contest_id];
 
-  res.json({
+  return {
     odds,
     league: { id: league.id, name: league.name, season: league.season, preset: league.preset },
     rider: {
@@ -309,8 +316,8 @@ router.get('/leagues/:id/riders/:bib', (req, res) => {
       mine: raceRows.reduce((s, x) => s + ((x.result && x.result.team_points) || 0), 0),
     } : null,
     races: raceRows,
-  });
-});
+  };
+}
 
 // Everyone on any of the league's start lists, points or not, by bib — so a
 // team card can list its riders who have not scored yet. Display fields come
@@ -502,4 +509,4 @@ function teamCsv(teams, raceList) {
   return lines.join('\n');
 }
 
-module.exports = { router };
+module.exports = { router, riderReport, getLeague };

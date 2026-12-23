@@ -22,6 +22,83 @@ function myBibs() {
 }
 function saveMyBibs(list) {
   try { localStorage.setItem(MYBIB_KEY, JSON.stringify(list.slice(0, 8))); } catch { /* private window: nothing kept */ }
+  mePushSync(); // notifications follow the numbers saved here
+}
+
+// ---- results notifications (Web Push) for the numbers saved on this device ----
+const mePushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+async function mePushReg() {
+  if (!mePushSupported()) return null;
+  const reg = await navigator.serviceWorker.getRegistration();
+  return reg || null;
+}
+async function mePushSub() {
+  const reg = await mePushReg().catch(() => null);
+  return reg ? reg.pushManager.getSubscription().catch(() => null) : null;
+}
+function meKeyBytes(b64) {
+  const pad = '='.repeat((4 - (b64.length % 4)) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+const meFollows = () => myBibs().map((x) => ({ league_id: x.league_id, bib: x.bib, name: x.name || '' }));
+async function mePushSync() {
+  try {
+    const sub = await mePushSub();
+    if (!sub) return;
+    const follows = meFollows();
+    if (!follows.length) { await sub.unsubscribe(); await api('/push/unsubscribe', { method: 'POST', body: { endpoint: sub.endpoint } }); return; }
+    await api('/push/follows', { method: 'POST', body: { endpoint: sub.endpoint, follows } })
+      .catch(() => api('/push/subscribe', { method: 'POST', body: { subscription: sub.toJSON(), follows, lang: LANG } }));
+  } catch { /* offline: next time */ }
+}
+async function mePushEnable() {
+  const reg = await mePushReg();
+  if (!reg) throw new Error(t('me_push_unsupported'));
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') return false;
+  const { key } = await api('/push/key');
+  const sub = (await reg.pushManager.getSubscription())
+    || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: meKeyBytes(key) });
+  await api('/push/subscribe', { method: 'POST', body: { subscription: sub.toJSON(), follows: meFollows(), lang: LANG, test: true } });
+  return true;
+}
+async function mePushDisable() {
+  const sub = await mePushSub();
+  if (!sub) return;
+  try { await api('/push/unsubscribe', { method: 'POST', body: { endpoint: sub.endpoint } }); } catch { /* the server forgets it on the next failed send */ }
+  await sub.unsubscribe();
+}
+// The bell card: what notifications would bring, and the one button that fits
+// where this device stands (iPhone outside the home-screen app, blocked, on, off).
+async function meRenderPush(box) {
+  if (!box) return;
+  const names = myBibs().map((x) => `#${esc(x.bib)}`).join(', ');
+  const card = (text, btn, note) => { box.innerHTML = `<div class="me-push-row"><p>${text}</p>${btn || ''}</div>${note ? `<small>${note}</small>` : ''}`; };
+  if (!mePushSupported() || !(await mePushReg().catch(() => null))) {
+    if (isIos() && !isStandalone()) {
+      card(`🔔 ${t('me_push_ios')}`, `<button class="btn small" id="me-push-how">${t('me_push_ios_how')}</button>`);
+      box.querySelector('#me-push-how').onclick = () => openIosInstallSteps();
+    } else card(`🔕 ${t('me_push_unsupported')}`);
+    return;
+  }
+  if (Notification.permission === 'denied') return card(`🔕 ${t('me_push_blocked')}`);
+  const sub = await mePushSub();
+  if (sub) {
+    card(`🔔 ${t('me_push_on', { names })}`, `<button class="btn small secondary" id="me-push-off">${t('me_push_off_btn')}</button>`);
+    box.querySelector('#me-push-off').onclick = async () => { await mePushDisable(); meRenderPush(box); };
+    return;
+  }
+  card(`🔔 <strong>${t('me_push_title')}</strong><br><span class="muted">${t('me_push_what')}</span>`,
+    `<button class="btn small" id="me-push-on">${t('me_push_on_btn')}</button>`);
+  box.querySelector('#me-push-on').onclick = async (e) => {
+    e.target.disabled = true;
+    try {
+      const ok = await mePushEnable();
+      if (ok) toast(t('me_push_done'));
+    } catch (err) { toast(String(err.message || err), true); }
+    meRenderPush(box);
+  };
 }
 const sameBib = (a, b) => String(a.league_id) === String(b.league_id) && String(a.bib) === String(b.bib);
 
@@ -216,11 +293,13 @@ function mePage(d) {
       ${gapLine ? `<p class="me-line">${gapLine}</p>` : ''}
       ${trend || pace ? `<p class="me-line">⏱️ ${[trend, pace].filter(Boolean).join(' · ')}</p>` : ''}
       ${team ? `<p class="me-line">🏢 ${t('me_team_line', { team: bdi(team.name), place: team.place || '–', of: team.of, total: team.total, mine: team.mine })}</p>` : ''}
+      ${isSaved ? '<div class="me-push" id="me-push"></div>' : ''}
       ${meOddsCard(d.odds)}
       <h3 class="me-h">${t('me_my_races')}</h3>
       <ul class="me-races">${races.map(raceRow).join('')}</ul>
       <p class="muted me-small">${t('me_best_n', { n: st.best_n })} · ${t('me_private_note')}</p>
     </div>`;
+  meRenderPush(document.getElementById('me-push'));
   const saveBtn = document.getElementById('me-save');
   if (saveBtn) saveBtn.onclick = () => {
     saveMyBibs([{ league_id: league.id, bib: rider.bib, name: rider.name }, ...myBibs().filter((x) => !sameBib(x, here))]);
@@ -316,6 +395,8 @@ function meReport(d, raceId) {
   }
 
   const lines = [];
+  // The overall podium is five deep (each category's is three).
+  if (res.distance_place && res.distance_place <= 5) lines.push(`🏅 ${t('me_overall_podium', { p: res.distance_place, d: esc(res.distance || t('overall')) })}`);
   if (res.pace_ms_per_km) lines.push(`⏱️ ${t('me_pace', { pace: mePace(res.pace_ms_per_km) })}`);
   // Against the previous finish over the same distance.
   const prev = races.slice(0, i).reverse().find((r) => r.result && r.result.status === 'finished' && r.result.distance === res.distance);
@@ -342,7 +423,7 @@ function meReport(d, raceId) {
     <div class="me-stats">
       <div><strong class="me-num">${esc(res.elapsed)}</strong><span>${t('me_time')}</span></div>
       <div><strong>${res.category_place}/${res.category_count}</strong><span>${t('me_in_category')}</span></div>
-      <div><strong>${res.distance_place}/${res.distance_count}</strong><span>${t('me_in_distance', { d: esc(res.distance || t('overall')) })}</span></div>
+      <div><strong>${res.distance_place <= 5 ? '🏅 ' : ''}${res.distance_place}/${res.distance_count}</strong><span>${t('me_in_distance', { d: esc(res.distance || t('overall')) })}</span></div>
     </div>
     ${meMoveCard(res.league_after)}
     ${lapHtml}

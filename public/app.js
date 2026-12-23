@@ -474,12 +474,16 @@ function showInstallBar() {
       bar.hidden = true;
       return;
     }
-    openModal(t('install_title'), `<ol class="ib-steps">
-        <li>${t('install_ios_1')} <span class="ib-share" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></span></li>
-        <li>${t('install_ios_2')}</li>
-        <li>${t('install_ios_3')}</li>
-      </ol><p class="muted">${t('install_ios_note')}</p>`);
+    openIosInstallSteps();
   };
+}
+// iPhone: how to add the site to the home screen (Safari has no install button).
+function openIosInstallSteps() {
+  openModal(t('install_title'), `<ol class="ib-steps">
+      <li>${t('install_ios_1')} <span class="ib-share" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></span></li>
+      <li>${t('install_ios_2')}</li>
+      <li>${t('install_ios_3')}</li>
+    </ol><p class="muted">${t('install_ios_note')}</p>`);
 }
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();

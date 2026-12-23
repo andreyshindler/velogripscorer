@@ -112,3 +112,32 @@ self.addEventListener('fetch', (event) => {
       || Response.error();
   }));
 });
+
+// ---- results notifications ("My number", phase 1b) ----
+// The server sends {title, body, url, tag}: one per followed number when a
+// league race's results go up. Tapping it opens that race's report.
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data && event.data.text() }; }
+  event.waitUntil(self.registration.showNotification(data.title || 'VeloGrip', {
+    body: data.body || '',
+    tag: data.tag || undefined,
+    icon: 'icon-512.png',
+    data: { url: data.url || './' },
+  }));
+});
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = new URL((event.notification.data && event.notification.data.url) || './', self.registration.scope).href;
+  event.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of wins) {
+      if (c.url.startsWith(self.registration.scope) && 'focus' in c) {
+        await c.focus();
+        if ('navigate' in c) return c.navigate(url);
+        return undefined;
+      }
+    }
+    return self.clients.openWindow(url);
+  })());
+});
