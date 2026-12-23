@@ -2458,17 +2458,49 @@ function fullResultsTable(results, editable, checkpoints) {
   return sections || `<p class="muted">${t('no_results_yet')}</p>`;
 }
 
+// Search a start list by bib or name: a number matches bibs that start with
+// it (10 → 10, 100–109), anything else matches part of the name. Rows that
+// don't match are hidden; `countEl` shows "N of M" while a search is on.
+function racerSearchHtml(id) {
+  return `<div class="racer-search">
+    <input type="search" id="${id}" placeholder="${t('racer_search_ph')}" aria-label="${t('racer_search_ph')}" autocomplete="off">
+    <span class="muted racer-search-count" aria-live="polite"></span>
+  </div>`;
+}
+function racerMatches(r, q) {
+  if (!q) return true;
+  const bib = String(r.bib || '').trim().toLowerCase();
+  const name = String(r.participant || '').toLowerCase();
+  return (/^\d+$/.test(q) && bib.startsWith(q)) || bib === q || name.includes(q);
+}
+function wireRacerSearch(input, racers, rowOf, countEl) {
+  if (!input) return;
+  input.addEventListener('input', () => {
+    const q = input.value.trim().toLowerCase().replace(/^#/, '');
+    let shown = 0;
+    racers.forEach((r, i) => {
+      const row = rowOf(i);
+      if (!row) return;
+      const ok = racerMatches(r, q);
+      row.style.display = ok ? '' : 'none';
+      if (ok) shown++;
+    });
+    if (countEl) countEl.textContent = q ? t('racer_search_count', { n: shown, total: racers.length }) : '';
+  });
+}
+
 async function renderStartlist(box, c) {
   const { racers, waves } = await api(`/contests/${c.id}/startlist`);
   box.innerHTML = `
     <div class="card">
       <h3 style="margin-top:0">${t('tab_startlist')} <span class="muted" style="font-weight:400">(${racers.length} ${t('racers_count')})</span></h3>
+      ${racers.length > 1 ? racerSearchHtml('sl-search') : ''}
       <div style="overflow-x:auto">
         <table class="board"><thead><tr>
           <th>${t('bib')}</th><th>${t('participant')}</th><th>${t('team')}</th><th>${t('category')}</th><th>${t('distance')}</th><th>${t('wave')}</th><th>${t('racer_status')}</th>
         </tr></thead><tbody>
-          ${racers.map((r) => `
-            <tr>
+          ${racers.map((r, i) => `
+            <tr id="sl-row-${i}">
               <td><strong>${esc(r.bib || '')}</strong></td>
               <td>${esc(r.participant)}</td>
               <td>${esc(r.team || '')}</td>
@@ -2481,6 +2513,7 @@ async function renderStartlist(box, c) {
       </div>
       ${waves.length ? `<p class="muted">${waves.map((w) => `${esc(w.name)}: ${w.started_at ? fmtDate(w.started_at) : t('not_started')}`).join(' · ')}</p>` : ''}
     </div>`;
+  wireRacerSearch(box.querySelector('#sl-search'), racers, (i) => box.querySelector(`#sl-row-${i}`), box.querySelector('.racer-search-count'));
 }
 
 // ---------- manage tab (organizer): start list, app pairing, settings ----------
@@ -2504,7 +2537,6 @@ function sourceSummaryHtml(tags) {
   return ` <span class="muted" style="font-weight:400;font-size:.85rem">· ${parts.join(' · ')}</span>`;
 }
 
-// Inline "edit every column" form for one racer in the Manage start list.
 // After a racer is saved, always say so in a popup: what changed, and — when
 // the same racer (by bib) is entered in the league's other races — offer to
 // make the same change there too (a fix made in round 2 used to come back in
@@ -2579,6 +2611,7 @@ async function offerLeagueCopies(c, was, now, own = {}) {
   });
 }
 
+// Inline "edit every column" form for one racer in the Manage start list.
 function racerEditForm(a, waves) {
   const g = a.gender || '';
   return `<form class="racer-edit" style="display:flex;flex-direction:column;gap:6px;width:100%">
@@ -2785,6 +2818,7 @@ async function renderManage(box, c) {
         <input name="epc2" placeholder="${t('epc2_optional')}" pattern="[0-9A-Fa-f]{4,64}" style="flex:2;min-width:120px">
         <button class="btn small">${t('assign')}</button>
       </form>
+      ${tags.length > 1 ? `<div class="mt">${racerSearchHtml('tags-search')}</div>` : ''}
       <div id="tags-list" class="mt" style="max-height:420px;overflow:auto">
         ${tags.map((a, i) => `
           <div class="comment racer-grid" id="racer-row-${i}">
@@ -3180,6 +3214,8 @@ async function renderManage(box, c) {
   });
 
   // Full inline edit of a racer (all columns).
+  const tagsSearch = box.querySelector('#tags-search');
+  wireRacerSearch(tagsSearch, tags, (i) => box.querySelector(`#racer-row-${i}`), tagsSearch && tagsSearch.parentElement.querySelector('.racer-search-count'));
   box.querySelectorAll('.tag-edit').forEach((btn) => {
     btn.onclick = () => {
       const a = tags[Number(btn.dataset.idx)];

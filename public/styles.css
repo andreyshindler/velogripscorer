@@ -753,3 +753,8 @@ html[dir="rtl"] #toast { transform: translateX(50%); }
 .copy-races label { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
 .copy-races label:last-child { border-bottom: 0; }
 .copy-races input[type=checkbox] { width: auto; flex: 0 0 auto; margin: 3px 0 0; }
+
+/* Start list search (by bib or name). */
+.racer-search { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; }
+.racer-search input { flex: 1; max-width: 340px; }
+.racer-search-count { font-size: .85rem; white-space: nowrap; }
