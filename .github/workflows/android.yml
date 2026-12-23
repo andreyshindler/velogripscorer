@@ -157,16 +157,22 @@ jobs:
             case "${PAIR_CODE}${PAIR_PORT:-x}${CONNECT_PORT:-x}" in
               *[!0-9]*) tg "⚠️ ${APP}: קוד הצימוד והפורטים חייבים להיות מספרים בלבד."; exit 0 ;;
             esac
-            # `adb pair` arrived in platform-tools 30. An older adb from the
-            # distro lacks it: fetch Google's current one for this run.
-            if ! adb help 2>&1 | grep -q 'pair HOST'; then
-              PT="$HOME/.cache/platform-tools"
-              if [ ! -x "$PT/adb" ]; then
-                mkdir -p "$HOME/.cache"
-                curl -fsSL -o "$HOME/.cache/pt.zip" https://dl.google.com/android/repository/platform-tools-latest-linux.zip \
-                  && python3 -m zipfile -e "$HOME/.cache/pt.zip" "$HOME/.cache/" && chmod +x "$PT/adb" || true
-              fi
-              if [ -x "$PT/adb" ]; then adb kill-server > /dev/null 2>&1 || true; export PATH="$PT:$PATH"; fi
+            # Pair with Google's own adb, always. The distro's adb either lacks
+            # `adb pair` (before platform-tools 30) or has one that fails the
+            # handshake with "protocol fault (couldn't read status message):
+            # Success" (Debian/Ubuntu builds). Fetched once, kept in the cache.
+            PT="$HOME/.cache/platform-tools"
+            if [ ! -x "$PT/adb" ]; then
+              mkdir -p "$HOME/.cache"
+              curl -fsSL -o "$HOME/.cache/pt.zip" https://dl.google.com/android/repository/platform-tools-latest-linux.zip \
+                && python3 -m zipfile -e "$HOME/.cache/pt.zip" "$HOME/.cache/" && chmod +x "$PT/adb" || true
+            fi
+            if [ -x "$PT/adb" ]; then
+              adb kill-server > /dev/null 2>&1 || true
+              export PATH="$PT:$PATH"
+              echo "pairing with $(adb version | head -2 | tr '\n' ' ')"
+            else
+              echo "::warning::could not fetch Google's platform-tools; pairing with $(adb version | head -1)"
             fi
             PAIR_OUT="$(timeout 30 adb pair "${HOST}:${PAIR_PORT}" "${PAIR_CODE}" 2>&1 || true)"
             echo "$PAIR_OUT"
