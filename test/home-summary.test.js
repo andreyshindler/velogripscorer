@@ -47,7 +47,8 @@ test('season numbers: the active leagues\' races, done or not; not test leagues 
   await request(app).patch(`/api/contests/${loose.id}/status`).set(auth(admin)).send({ status: 'finished' });
 
   const s = (await request(app).get('/api/home-summary')).body;
-  assert.deepEqual(s.stats, { races: 3, finished: 1, riders: 4, leagues: 1 });
+  const { by_sport: _split, ...totals } = s.stats;
+  assert.deepEqual(totals, { races: 3, finished: 1, riders: 4, leagues: 1 });
   assert.equal(s.next.id, r2.id, 'the soonest race still to come');
   assert.deepEqual(s.next.distances, ['10K', '5K']);
 
