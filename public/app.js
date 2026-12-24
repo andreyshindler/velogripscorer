@@ -545,7 +545,7 @@ async function loadHomeSummary() {
   try { d = await api('/home-summary'); } catch { return; }
   const stats = document.getElementById('hero-stats');
   if (stats && d.stats && d.stats.races) {
-    const items = [['races', 'home_stat_races'], ['riders', 'home_stat_riders'], ['leagues', 'home_stat_leagues']].filter(([k]) => d.stats[k]);
+    const items = [['races', 'home_stat_races'], ['finished', 'home_stat_finished'], ['riders', 'home_stat_riders'], ['leagues', 'home_stat_leagues']].filter(([k]) => d.stats[k]);
     stats.innerHTML = items.map(([k, key]) => `<div><b data-to="${d.stats[k]}">0</b><span>${t(key)}</span></div>`).join('');
     stats.hidden = false;
     stats.querySelectorAll('b[data-to]').forEach((b) => countUp(b, Number(b.dataset.to)));

@@ -259,18 +259,22 @@ router.get('/contests', (req, res) => {
   });
 });
 
-// The home page's summary: the season in three numbers and the next race.
+// The home page's summary: the season in numbers and the next race.
+// The season is the active leagues' races (test leagues and races outside a
+// league left out), the same races the leagues page counts: how many, how many
+// of them are done, who is entered in them, and how many leagues.
 // Public: what anyone can see (private races leave no trace here either).
 router.get('/home-summary', (req, res) => {
   const visible = (c) => canView(c, req.user, null);
-  const yearAgo = new Date(Date.now() - 365 * 864e5).toISOString();
-  const finished = db.prepare(`SELECT * FROM contests WHERE kind = 'race' AND status = 'finished' AND start_at >= ?`).all(yearAgo).filter(visible);
-  const ids = finished.map((c) => c.id);
+  const leagueIds = db.prepare(`SELECT id FROM leagues WHERE status = 'active' AND COALESCE(is_test, 0) = 0`).all().map((x) => x.id);
+  const seasonRaces = leagueIds.length ? db.prepare(`SELECT DISTINCT c.id, c.status FROM contests c JOIN league_races lr ON lr.contest_id = c.id
+                                                      WHERE lr.league_id IN (${leagueIds.map(() => '?').join(',')})`).all(...leagueIds) : [];
+  const ids = seasonRaces.map((c) => c.id);
   const riders = ids.length ? db.prepare(`SELECT COUNT(DISTINCT lower(trim(participant))) AS n FROM tag_assignments
                                             WHERE contest_id IN (${ids.map(() => '?').join(',')}) AND trim(participant) != ''`).get(...ids).n : 0;
-  const leagues = db.prepare(`SELECT COUNT(DISTINCT lr.league_id) AS n FROM league_races lr JOIN contests c ON c.id = lr.contest_id
-                               JOIN leagues l ON l.id = lr.league_id
-                              WHERE c.start_at >= ? AND COALESCE(l.is_test, 0) = 0`).get(yearAgo).n;
+  const leagues = db.prepare(`SELECT COUNT(DISTINCT lr.league_id) AS n FROM league_races lr JOIN leagues l ON l.id = lr.league_id
+                              WHERE l.status = 'active' AND COALESCE(l.is_test, 0) = 0`).get().n;
+  const stats = { races: ids.length, finished: seasonRaces.filter((c) => c.status === 'finished').length, riders, leagues };
   // The next race: the soonest one not yet run (no gun) from today on.
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const upcoming = db.prepare(`SELECT c.*, (SELECT GROUP_CONCAT(l.name, ', ') FROM league_races lr JOIN leagues l ON l.id = lr.league_id
@@ -284,7 +288,7 @@ router.get('/home-summary', (req, res) => {
     distances: db.prepare(`SELECT DISTINCT trim(distance) AS d FROM tag_assignments WHERE contest_id = ? AND trim(distance) != '' ORDER BY d`).all(n.id).map((x) => x.d),
     entrants: db.prepare('SELECT COUNT(DISTINCT trim(bib)) AS n FROM tag_assignments WHERE contest_id = ?').get(n.id).n,
   } : null;
-  res.json({ stats: { races: finished.length, riders, leagues }, next });
+  res.json({ stats, next });
 });
 
 // A finished race's top three, for a card: the overall of its main distance
