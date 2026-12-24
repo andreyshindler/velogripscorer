@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Speedometer of VeloGrip Next: orange on dark, so it is told from the green
+     regular app at a glance.
+     viewport 512 (same coords as the SVG); scaled to the adaptive-icon safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <group android:pivotX="256" android:pivotY="256" android:scaleX="0.9" android:scaleY="0.9">
+
+        <!-- outer 270° arc, open at the bottom (translucent track) -->
+        <path
+            android:pathData="M159,372 A150,150 0 1 1 353,372"
+            android:strokeColor="#FF8B3D" android:strokeAlpha="0.3"
+            android:strokeWidth="26" android:strokeLineCap="round"
+            android:fillColor="#00000000" />
+        <!-- coloured progress portion (left → top → upper right) -->
+        <path
+            android:pathData="M159,372 A150,150 0 0 1 372,175"
+            android:strokeColor="#FF8B3D"
+            android:strokeWidth="26" android:strokeLineCap="round"
+            android:fillColor="#00000000" />
+
+        <!-- tick marks -->
+        <group android:pivotX="256" android:pivotY="256" android:rotation="-135"><path android:pathData="M256,140 L256,168" android:strokeColor="#FF8B3D" android:strokeAlpha="0.85" android:strokeWidth="9" android:strokeLineCap="round" /></group>
+        <group android:pivotX="256" android:pivotY="256" android:rotation="-90"><path android:pathData="M256,140 L256,168" android:strokeColor="#FF8B3D" android:strokeAlpha="0.85" android:strokeWidth="9" android:strokeLineCap="round" /></group>
+        <group android:pivotX="256" android:pivotY="256" android:rotation="-45"><path android:pathData="M256,140 L256,168" android:strokeColor="#FF8B3D" android:strokeAlpha="0.85" android:strokeWidth="9" android:strokeLineCap="round" /></group>
+        <group android:pivotX="256" android:pivotY="256" android:rotation="0"><path android:pathData="M256,140 L256,168" android:strokeColor="#FF8B3D" android:strokeAlpha="0.85" android:strokeWidth="9" android:strokeLineCap="round" /></group>
+        <group android:pivotX="256" android:pivotY="256" android:rotation="45"><path android:pathData="M256,140 L256,168" android:strokeColor="#FF8B3D" android:strokeAlpha="0.85" android:strokeWidth="9" android:strokeLineCap="round" /></group>
+        <group android:pivotX="256" android:pivotY="256" android:rotation="90"><path android:pathData="M256,140 L256,168" android:strokeColor="#FF8B3D" android:strokeAlpha="0.85" android:strokeWidth="9" android:strokeLineCap="round" /></group>
+        <group android:pivotX="256" android:pivotY="256" android:rotation="135"><path android:pathData="M256,140 L256,168" android:strokeColor="#FF8B3D" android:strokeAlpha="0.85" android:strokeWidth="9" android:strokeLineCap="round" /></group>
+
+        <!-- needle -->
+        <group android:pivotX="256" android:pivotY="256" android:rotation="58">
+            <path android:pathData="M256,256 L244,250 L256,120 L268,250 Z" android:fillColor="#FF8B3D" />
+        </group>
+
+        <!-- centre hub -->
+        <path android:pathData="M222,256 a34,34 0 1,0 68,0 a34,34 0 1,0 -68,0 z" android:fillColor="#1B1210" />
+        <path android:pathData="M222,256 a34,34 0 1,0 68,0 a34,34 0 1,0 -68,0 z" android:fillColor="#00000000" android:strokeColor="#FF8B3D" android:strokeWidth="10" />
+        <path android:pathData="M246,256 a10,10 0 1,0 20,0 a10,10 0 1,0 -20,0 z" android:fillColor="#FF8B3D" />
+    </group>
+</vector>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The race clock while racing, in VeloGrip Next: dark, with a glowing orange
+     edge. The digits are orange too (clock_ink). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#4DFF7A2E" />
+            <corners android:radius="24dp" />
+        </shape>
+    </item>
+    <item android:bottom="2dp" android:left="2dp" android:right="2dp" android:top="2dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#FF7A2E" />
+            <corners android:radius="22dp" />
+        </shape>
+    </item>
+    <item android:bottom="4dp" android:left="4dp" android:right="4dp" android:top="4dp">
+        <shape android:shape="rectangle">
+            <gradient android:angle="270" android:startColor="#3A1D0C" android:endColor="#1B1210" />
+            <corners android:radius="20dp" />
+        </shape>
+    </item>
+</layer-list>

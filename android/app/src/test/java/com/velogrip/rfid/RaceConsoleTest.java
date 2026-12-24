@@ -129,6 +129,16 @@ public class RaceConsoleTest {
         assertEquals(a.getString(R.string.show_names), text(open(), R.id.aNamesLabel));
     }
 
+    /** Not a race screen: only that it opens, and how it looks. */
+    @Test
+    @Config(qualifiers = "w600dp-h887dp-night-tvdpi")
+    public void home() throws Exception {
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS);
+        shoot(a, "home");
+        assertTrue(a.findViewById(R.id.homeCardAction).isShown());
+    }
+
     private RaceTimingActivity open() {
         ActivityController<RaceTimingActivity> c = Robolectric.buildActivity(RaceTimingActivity.class);
         c.setup();
@@ -171,7 +181,7 @@ public class RaceConsoleTest {
         }
     }
 
-    private static void shoot(RaceTimingActivity a, String name) throws Exception {
+    private static void shoot(android.app.Activity a, String name) throws Exception {
         View root = a.getWindow().getDecorView();
         Bitmap b = Bitmap.createBitmap(root.getWidth(), root.getHeight(), Bitmap.Config.ARGB_8888);
         root.draw(new Canvas(b));

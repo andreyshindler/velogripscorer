@@ -238,7 +238,8 @@ public class DownloadRacesActivity extends BaseActivity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(16), dp(14), dp(16), dp(16));
-        card.setBackground(box(0x2284D444, 0x6684D444, 18));
+        int brand = getColor(R.color.velogrip_green), rgb = brand & 0xFFFFFF;
+        card.setBackground(box(0x22000000 | rgb, 0x66000000 | rgb, 18));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.setMargins(0, dp(12), 0, dp(6));
@@ -251,7 +252,7 @@ public class DownloadRacesActivity extends BaseActivity {
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        TextView k = text(when, 12, 0xFF84D444, true);
+        TextView k = text(when, 12, brand, true);
         k.setLetterSpacing(0.08f);
         k.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         top.addView(k);

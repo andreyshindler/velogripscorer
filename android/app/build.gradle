@@ -49,7 +49,7 @@ android {
         buildConfig true
     }
 
-    // Next's own name, icon colour and site address, laid over src/main/res.
+    // Next's own name, colours, icon and site address, laid over src/main/res.
     if (isNext) sourceSets.debug.res.srcDirs += 'src/next/res'
 
     // A fixed debug keystore committed at android/debug.keystore so every build

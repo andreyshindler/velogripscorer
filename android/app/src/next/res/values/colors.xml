@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- VeloGrip Next is orange where the regular app is green, so the test app is
+     never mistaken for the one timing a real race. Start and Finish stay green
+     in both. -->
+<resources>
+    <color name="ic_launcher_background">#120C0A</color>
+    <color name="velogrip_green">#FF8B3D</color>
+    <color name="velogrip_dark">#6B3A12</color>
+    <color name="dialog_accent">#FF8B3D</color>
+    <color name="brand_tint">#26FF8B3D</color>
+    <color name="clock_ink">#FF8B3D</color>
+    <color name="clock_ink_sub">#E3B499</color>
+    <color name="clock_glow">#99FF6A1F</color>
+</resources>

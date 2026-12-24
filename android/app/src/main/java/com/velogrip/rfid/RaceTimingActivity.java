@@ -1129,17 +1129,16 @@ public class RaceTimingActivity extends BaseActivity {
 
     // ---- Race Control: clock card, header line, KPI row, Just crossed ----
 
-    /** VeloGrip green while racing, slate before the gun. */
+    /** The brand colour while racing (bg_clock_racing: green, or in VeloGrip
+     *  Next a dark card with glowing orange digits), slate before the gun. */
     private void updateClockCard() {
         View cardV = findViewById(R.id.clockButton);
         boolean racing = displayGunTime() != null;
-        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                racing ? new int[]{0xFFA6E35F, 0xFF46A846} : new int[]{0xFF2A3350, 0xFF222A40});
-        g.setCornerRadius(dp(22));
-        cardV.setBackground(g);
-        clockText.setTextColor(racing ? 0xFF0B1F0B : 0xFFE8ECF4);
-        clockSub.setTextColor(racing ? 0xFF173A17 : 0xFFAEB7CA);
+        cardV.setBackgroundResource(racing ? R.drawable.bg_clock_racing : R.drawable.bg_clock_waiting);
+        clockText.setTextColor(racing ? getColor(R.color.clock_ink) : 0xFFE8ECF4);
+        clockSub.setTextColor(racing ? getColor(R.color.clock_ink_sub) : 0xFFAEB7CA);
+        int glow = racing ? getColor(R.color.clock_glow) : 0; // Next only
+        clockText.setShadowLayer(glow == 0 ? 0 : dp(9), 0, 0, glow);
     }
 
     /** The race name and "MTB – XCO · 3 laps · mass start 08:30:12 · 60 riders"

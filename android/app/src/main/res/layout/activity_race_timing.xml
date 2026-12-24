@@ -614,7 +614,7 @@
             <TextView android:id="@+id/aNamesLabel" style="@style/BottomText" android:textColor="#C3CBE0" android:text="@string/show_names" />
         </LinearLayout>
         <LinearLayout android:id="@+id/aControl" style="@style/BottomAction">
-            <ImageView style="@style/NavIcon" android:src="@drawable/ic_nav_control" android:tint="#84D444" android:backgroundTint="#2684D444" android:contentDescription="@null" />
+            <ImageView style="@style/NavIcon" android:src="@drawable/ic_nav_control" android:tint="@color/velogrip_green" android:backgroundTint="@color/brand_tint" android:contentDescription="@null" />
             <TextView style="@style/BottomText" android:textColor="#C3CBE0" android:text="@string/race_control" />
         </LinearLayout>
         <LinearLayout android:id="@+id/bPause" style="@style/BottomAction">
