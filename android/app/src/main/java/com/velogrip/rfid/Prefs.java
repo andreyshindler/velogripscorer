@@ -19,7 +19,7 @@ public final class Prefs {
 
     // Defaults preconfigured for this deployment: fresh installs are ready to
     // log in without typing the server address.
-    public static final String DEFAULT_SERVER_URL = "https://srv1515969.hstgr.cloud/veloscorer";
+    public static final String DEFAULT_SERVER_URL = BuildConfig.SERVER_URL; // production, or staging in VeloGrip Next
     public static final String DEFAULT_EMAIL = "admin@velogripscorer.local";
 
     public String serverUrl() { return sp.getString("serverUrl", DEFAULT_SERVER_URL); }

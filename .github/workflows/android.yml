@@ -22,6 +22,13 @@ on:
         description: 'Install on the tablet even if a race looks live'
         type: boolean
         default: false
+      # Puts main's app back on the tablet when something newer sits there. The
+      # build number is the commit count, so main's is lower and a normal
+      # install refuses it; this one allows going back and keeps the app's data.
+      restore_main:
+        description: "Put main's regular app back on the tablet (allows an older build)"
+        type: boolean
+        default: false
       # Re-opening the tablet's ADB port without a cable. After a restart the
       # tablet stops listening on 5555 ("Connection refused") and only
       # `adb tcpip 5555` brings it back — which needed a USB cable and a
@@ -46,12 +53,21 @@ jobs:
   build:
     name: Build debug APK
     runs-on: ubuntu-latest
+    outputs:
+      pkg: ${{ steps.built.outputs.pkg }}
+      short: ${{ steps.built.outputs.short }}
+      source: ${{ steps.built.outputs.source }}
     env:
+      # Only main becomes the regular app, the one that times real races.
+      # Everything else is VeloGrip Next, which installs beside it: staging
+      # builds used to install over the race app.
+      VELOGRIP_APP: ${{ (github.ref_name == 'main' || inputs.restore_main) && 'regular' || 'next' }}
       TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
       TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.restore_main && 'main' || '' }}
           # versionCode is the commit count (see app/build.gradle); the default
           # shallow clone would make every build report 1.
           fetch-depth: 0
@@ -65,6 +81,24 @@ jobs:
       - name: Build debug APK
         working-directory: android
         run: gradle assembleDebug --no-daemon
+      # Which app this is, read from the APK's own metadata: the install job
+      # goes by this and never by the branch name.
+      - name: Read what was built
+        id: built
+        env:
+          SOURCE: ${{ inputs.restore_main && 'main' || github.ref_name }}
+        run: |
+          set -euo pipefail
+          PKG="$(python3 -c 'import json; print(json.load(open("android/app/build/outputs/apk/debug/output-metadata.json"))["applicationId"])')"
+          WANT=com.velogrip.rfid
+          [ "$VELOGRIP_APP" = "regular" ] || WANT=com.velogrip.rfid.next
+          echo "built ${PKG}, wanted ${WANT}"
+          [ "$PKG" = "$WANT" ]
+          {
+            echo "pkg=${PKG}"
+            echo "short=$(git rev-parse --short=7 HEAD)"
+            echo "source=${SOURCE}"
+          } >> "$GITHUB_OUTPUT"
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
@@ -77,9 +111,10 @@ jobs:
         working-directory: android
         env:
           COMMIT_MSG: ${{ github.event.head_commit.message }}
+          SHORT: ${{ steps.built.outputs.short }}
+          SOURCE: ${{ steps.built.outputs.source }}
         run: |
           set -euo pipefail
-          SHORT="${GITHUB_SHA::7}"
           # Ask Gradle, rather than grepping the file: versionCode is computed
           # now, so there is no literal to read.
           read -r VERSION VCODE < <(gradle -q printVersion --no-daemon | tail -1)
@@ -87,7 +122,7 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk "$OUT"
           # First line of the commit message, bounded for Telegram's caption limit.
           SUBJECT=$(printf '%s' "${COMMIT_MSG:-}" | head -n1 | cut -c1-200)
-          CAPTION="✅ VeloGrip APK v${VERSION} (build ${VCODE}) — ${GITHUB_REF_NAME} @ ${SHORT}
+          CAPTION="✅ VeloGrip APK v${VERSION} (build ${VCODE}) — ${SOURCE} @ ${SHORT}
           ${SUBJECT}"
           curl -sS -f \
             -F chat_id="${TG_CHAT_ID}" \
@@ -117,6 +152,10 @@ jobs:
       TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
       TABLET: ${{ vars.TABLET_ADB }}
       FORCE_INSTALL: ${{ inputs.force_install }}
+      RESTORE_MAIN: ${{ inputs.restore_main }}
+      PKG: ${{ needs.build.outputs.pkg }}
+      SHORT: ${{ needs.build.outputs.short }}
+      SOURCE: ${{ needs.build.outputs.source }}
       PAIR_CODE: ${{ inputs.pair_code }}
       PAIR_PORT: ${{ inputs.pair_port }}
       CONNECT_PORT: ${{ inputs.connect_port }}
@@ -140,10 +179,12 @@ jobs:
               "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage" > /dev/null || true
             echo "$1"
           }
-          # The classic app and VeloGrip Next sit side by side on the tablet.
-          if [ "${GITHUB_REF_NAME}" = "android-next" ]; then PKG=com.velogrip.rfid.next; APP="VeloGrip Next"
-          else PKG=com.velogrip.rfid; APP="VeloGrip"; fi
-          SHORT="${GITHUB_SHA::7}"
+          # The regular app and VeloGrip Next sit side by side on the tablet.
+          case "$PKG" in
+            com.velogrip.rfid.next) APP="VeloGrip Next" ;;
+            com.velogrip.rfid) APP="VeloGrip" ;;
+            *) echo "::error::unknown package '${PKG}'"; exit 1 ;;
+          esac
           APK="$(find apk -name '*.apk' | head -1)"
           [ -n "$APK" ] || { echo "::warning::no APK artifact"; exit 0; }
           if ! command -v adb > /dev/null; then
@@ -240,10 +281,13 @@ jobs:
           fi
 
           # -r replaces the app and keeps its data (races, start lists, settings).
-          OUT="$(timeout 240 adb -s "$TABLET" install -r "$APK" 2>&1 || true)"
+          # -d lets restore_main go back to a lower build number, data kept too.
+          FLAGS=(-r)
+          [ "$RESTORE_MAIN" != "true" ] || FLAGS+=(-d)
+          OUT="$(timeout 240 adb -s "$TABLET" install "${FLAGS[@]}" "$APK" 2>&1 || true)"
           if echo "$OUT" | grep -q '^Success'; then
             VCODE="$(timeout 20 adb -s "$TABLET" shell dumpsys package "$PKG" 2>/dev/null | sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' | head -1)"
-            tg "✅ ${APP} build ${VCODE:-?} הותקן בטאבלט (${GITHUB_REF_NAME} @ ${SHORT})"
+            tg "✅ ${APP} build ${VCODE:-?} הותקן בטאבלט (${SOURCE} @ ${SHORT})"
           else
             tg "❌ ${APP} (${SHORT}) ההתקנה בטאבלט נכשלה: $(echo "$OUT" | tail -2 | tr '\n' ' ' | cut -c1-200)"
           fi

@@ -19,20 +19,38 @@ def gitCommitCount = {
     }
 }()
 
+// Two apps come out of this one source tree. The regular app (com.velogrip.rfid,
+// production site) times real races and is built only from main. Everything else
+// is "VeloGrip Next": its own package id, so it installs beside the regular app
+// with its own race data, and it talks to the staging site. CI sets VELOGRIP_APP;
+// unset (a local build) is the regular app.
+def isNext = System.getenv('VELOGRIP_APP') == 'next'
+def sitePath = isNext ? '/veloscorer-staging' : '/veloscorer'
+
 android {
     namespace 'com.velogrip.rfid'
     compileSdk 34
 
     defaultConfig {
         applicationId 'com.velogrip.rfid'
-        // No suffix: since 3.0 this is the one app. It installs over the
-        // classic 0.7 app (same package, same race.db schema) and keeps its
-        // race, pairing and settings.
+        // The regular app has no suffix: it installs over the classic 0.7 app
+        // (same package, same race.db schema) and keeps its race, pairing and
+        // settings.
+        if (isNext) applicationIdSuffix '.next'
         minSdk 26
         targetSdk 33
         versionCode Math.max(gitCommitCount, BASE_VERSION_CODE + 1)
-        versionName '3.0'
+        versionName isNext ? '3.0-next' : '3.0'
+        buildConfigField 'String', 'SERVER_URL', "\"https://srv1515969.hstgr.cloud${sitePath}\""
+        manifestPlaceholders = [joinPath: "${sitePath}/join"]
     }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    // Next's own name, icon colour and site address, laid over src/main/res.
+    if (isNext) sourceSets.debug.res.srcDirs += 'src/next/res'
 
     // A fixed debug keystore committed at android/debug.keystore so every build
     // (local or CI) signs with the SAME key. Without it, each clean CI runner

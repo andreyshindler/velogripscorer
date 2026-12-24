@@ -113,6 +113,11 @@ affects:
   - `TG_BOT_TOKEN` — a Telegram bot token (the start-list bot's token works).
   - `TG_CHAT_ID` — the chat to send to (your numeric Telegram user id for a DM).
 
+  Only `main` builds the regular app (`com.velogrip.rfid`, production site);
+  every other branch builds **VeloGrip Next** (`com.velogrip.rfid.next`, staging
+  site), which installs beside it. A manual dispatch with `restore_main` puts
+  main's regular app back on the tablet, keeping its data.
+
   Without those secrets the APK still builds and uploads; the Telegram step is
   skipped. Delivery is skipped on pull requests.
 - **Deploy to VPS** (`.github/workflows/deploy.yml`) — when a push to `main`

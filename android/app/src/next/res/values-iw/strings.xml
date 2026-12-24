@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">VeloGrip Next</string>
+    <string name="post_to_web_hint">פרסום ל‑srv1515969.hstgr.cloud/veloscorer-staging</string>
+</resources>
