@@ -37,7 +37,7 @@ public class ChipTimingActivity extends BaseActivity {
     private TextView systemValue;
     private EditText readerHost, chipsPerRacer, suppress, lapGap, antennaPower, rollCall;
     private android.widget.Switch rollCallOn;
-    private Switch chipIdBib, beepUnknown, startBeepLong;
+    private Switch chipIdBib, startBeepLong;
     private TextView readerStatus;
     // Set as soon as BridgeService tells us the reader state, so a race in
     // progress is never probed behind its back — see onResume.
@@ -95,7 +95,6 @@ public class ChipTimingActivity extends BaseActivity {
         lapGap = findViewById(R.id.lapGap);
         antennaPower = findViewById(R.id.antennaPower);
         chipIdBib = findViewById(R.id.swChipIdBib);
-        beepUnknown = findViewById(R.id.swBeepUnknown);
         startBeepLong = findViewById(R.id.swStartBeepLong);
 
         readerHost.setText(prefs.readerHost());
@@ -130,8 +129,17 @@ public class ChipTimingActivity extends BaseActivity {
         makeNumberScrollable(chipsPerRacer, 1, 2, R.string.chips_per_racer);
         antennaPower.setText(String.valueOf(prefs.antennaPower()));
         chipIdBib.setChecked(prefs.chipIdEqualsBib());
-        beepUnknown.setChecked(prefs.beepUnknownChip());
         startBeepLong.setChecked(prefs.startBeepLong());
+        final Switch startHorn = findViewById(R.id.swStartHorn), beepOnRead = findViewById(R.id.swBeepOnRead);
+        final View longRow = findViewById(R.id.rowStartBeepLong); // the horn's shape: nothing without it
+        startHorn.setChecked(prefs.startHorn());
+        longRow.setAlpha(prefs.startHorn() ? 1f : 0.4f);
+        startHorn.setOnCheckedChangeListener((b, on) -> {
+            prefs.setStartHorn(on);
+            longRow.setAlpha(on ? 1f : 0.4f);
+        });
+        beepOnRead.setChecked(prefs.beepOnRead());
+        beepOnRead.setOnCheckedChangeListener((b, on) -> prefs.setBeepOnRead(on));
 
         final android.widget.SeekBar beepVolume = findViewById(R.id.beepVolume);
         final TextView beepVolumeLabel = findViewById(R.id.beepVolumeLabel);
@@ -348,7 +356,6 @@ public class ChipTimingActivity extends BaseActivity {
                 newSuppress,
                 newLapGap,
                 intOf(antennaPower.getText().toString(), 100),
-                beepUnknown.isChecked(),
                 rollCallOn.isChecked() ? parseMmss(rollCall.getText().toString()) : 0);
         prefs.setStartBeepLong(startBeepLong.isChecked());
         prefs.setBeepVolume(((android.widget.SeekBar) findViewById(R.id.beepVolume)).getProgress());

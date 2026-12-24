@@ -126,19 +126,17 @@ public final class Prefs {
     public int chipsPerRacer() { return sp.getInt("chipsPerRacer", 2); }
     public int antennaPower() { return sp.getInt("antennaPower", 100); }
     public void saveChipsPerRacer(int n) { sp.edit().putInt("chipsPerRacer", Math.max(1, n)).apply(); }
-    public boolean beepUnknownChip() { return sp.getBoolean("beepUnknownChip", true); }
     public void saveReaderHostPort(String host, int port) {
         sp.edit().putString("readerHost", host.trim()).putInt("readerPort", port).apply();
     }
     public void saveChipTiming(boolean idEqualsBib, int chipsPerRacer, int suppressSecs,
-                              int lapGapSecs, int antennaPower, boolean beepUnknown, int rollCallSecs) {
+                              int lapGapSecs, int antennaPower, int rollCallSecs) {
         sp.edit()
                 .putBoolean("chipIdEqualsBib", idEqualsBib)
                 .putInt("chipsPerRacer", Math.max(1, chipsPerRacer))
                 .putInt("suppressSecs", Math.max(0, suppressSecs))
                 .putInt("lapGapSecs", Math.max(0, lapGapSecs))
                 .putInt("antennaPower", Math.min(100, Math.max(1, antennaPower)))
-                .putBoolean("beepUnknownChip", beepUnknown)
                 .putInt("rollCallSecs", Math.max(0, rollCallSecs))
                 .apply();
     }

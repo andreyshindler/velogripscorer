@@ -70,8 +70,6 @@ public class SettingsActivity extends BaseActivity {
         PasswordReveal.attach(findViewById(R.id.wifiPassShow), wifiPass);
         android.widget.Switch beepSwitch = findViewById(R.id.beepOnRead);
         beepSwitch.setChecked(prefs.beepOnRead());
-        android.widget.Switch hornSwitch = findViewById(R.id.startHorn);
-        hornSwitch.setChecked(prefs.startHorn());
         android.widget.Switch cameraSwitch = findViewById(R.id.cameraCheck);
         cameraSwitch.setChecked(prefs.cameraCheck());
         android.widget.Switch bufferedSwitch = findViewById(R.id.readerBuffered);
@@ -107,14 +105,14 @@ public class SettingsActivity extends BaseActivity {
         // Opened for the reader (e.g. the checkpoint's Reader settings): start unfolded.
         if (getIntent().getBooleanExtra(EXTRA_ADVANCED, false)) {
             advanced.setVisibility(View.VISIBLE);
+            findViewById(R.id.beepOnReadRow).setVisibility(View.VISIBLE);
             advToggle.setText(R.string.settings_advanced_open);
         }
 
         Button save = findViewById(R.id.save);
         save.setOnClickListener(v -> {
             save(prefs);
-            prefs.setBeepOnRead(beepSwitch.isChecked());
-            prefs.setStartHorn(hornSwitch.isChecked());
+            if (findViewById(R.id.beepOnReadRow).getVisibility() == View.VISIBLE) prefs.setBeepOnRead(beepSwitch.isChecked());
             prefs.setCameraCheck(cameraSwitch.isChecked());
             prefs.setReaderBuffered(bufferedSwitch.isChecked());
             Toast.makeText(this, R.string.saved, Toast.LENGTH_SHORT).show();

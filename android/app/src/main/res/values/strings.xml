@@ -425,7 +425,6 @@
     <string name="timing_from_web">Both timers above sync with the website for this race. Change them here or on the website — the most recent change wins, and the race is scored with it.</string>
     <string name="chip_start_time">Chip start time:</string>
     <string name="chip_checkin">Chip check-in:</string>
-    <string name="beep_unknown_chip">Audible beep for chips not on start list:</string>
     <string name="long_start_beep">One long start beep (off = three short):</string>
     <string name="beep_volume">Beep volume</string>
     <string name="antenna_power">Antenna power (%):</string>

@@ -129,6 +129,21 @@ public class RaceConsoleTest {
         assertEquals(a.getString(R.string.show_names), text(open(), R.id.aNamesLabel));
     }
 
+    /** Every sound on one page, and its switches take effect at once. */
+    @Test
+    @Config(qualifiers = "w600dp-h887dp-night-tvdpi")
+    public void sounds() throws Exception {
+        ChipTimingActivity a = Robolectric.buildActivity(ChipTimingActivity.class).setup().get();
+        a.findViewById(R.id.tabSounds).performClick();
+        ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS);
+        shoot(a, "sounds");
+        assertTrue(prefs.startHorn() && prefs.beepOnRead());
+        a.findViewById(R.id.swBeepOnRead).performClick();
+        assertTrue("the horn stays with the chip beep off", prefs.startHorn() && !prefs.beepOnRead());
+        a.findViewById(R.id.swStartHorn).performClick();
+        assertTrue(!prefs.startHorn());
+    }
+
     /** Not a race screen: only that it opens, and how it looks. */
     @Test
     @Config(qualifiers = "w600dp-h887dp-night-tvdpi")
