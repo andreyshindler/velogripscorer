@@ -39,6 +39,9 @@ const f = (ms) => `${Math.floor(ms / 60000)}:${((ms % 60000) / 1000).toFixed(1).
   const leagues = all('SELECT league_id FROM league_races WHERE contest_id = ?', id).map((r) => r.league_id);
   show('leagues', leagues.map((l) => ({ league: l, races: all(`SELECT lr.contest_id id, c.status, (SELECT COUNT(DISTINCT bib) FROM tag_assignments a WHERE a.contest_id = lr.contest_id) racers
       FROM league_races lr JOIN contests c ON c.id = lr.contest_id WHERE lr.league_id = ?`, l) })));
+  show('riders removed from the league lists in the last day', all(`SELECT created_at at, action, target_id race FROM audit_log
+      WHERE created_at > datetime('now', '-1 day') AND (action LIKE '%rider%' OR action LIKE '%tag%') ORDER BY id DESC LIMIT 400`)
+    .reduce((o, r) => { const k = `${r.at.slice(0, 13)}h ${r.action} race ${r.race}`; o[k] = (o[k] || 0) + 1; return o; }, {}));
   show('corrections', all('SELECT bib, elapsed_ms, status FROM result_overrides WHERE contest_id = ?', id));
   show('log', all("SELECT created_at at, action, details FROM audit_log WHERE target_type = 'contest' AND target_id = ? ORDER BY id DESC LIMIT 25", id)
     .map((r) => `${r.at} ${r.action} ${/^[\x20-\x7e]*$/.test(r.details) ? r.details.slice(0, 80) : ''}`).join('\n'));
