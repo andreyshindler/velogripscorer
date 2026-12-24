@@ -293,6 +293,13 @@ public class ViewResultsActivity extends BaseActivity {
         }
         publishing = true;
         showPublishState(null);
+        ResultsPublisher.checkLaps(this, prefs, store, this::send, () -> {
+            publishing = false;
+            showPublishState(null);
+        });
+    }
+
+    private void send() {
         new Thread(() -> {
             ResultsPublisher.Outcome o = ResultsPublisher.publish(this, prefs, store, null);
             ui.post(() -> {

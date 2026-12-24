@@ -217,6 +217,7 @@ public class RaceSetupActivity extends BaseActivity {
         int laps = Math.max(1, Math.min(MAX_LAPS, store.lapsFor(distance) + delta));
         store.setLaps(distance, laps);
         store.close();
+        prefs.addLapsPending(distance, laps); // the website is to score it the same way
         count.setText(String.valueOf(laps));
     }
 

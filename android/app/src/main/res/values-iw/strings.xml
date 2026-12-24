@@ -877,4 +877,9 @@
     <string name="camera_check_title">🎥 המצלמה מקליטה?</string>
     <string name="camera_check_yes">✓ כן, מקליטה</string>
     <string name="camera_check_none">אין מצלמה</string>
+    <string name="laps_differ_title">מספר ההקפות באתר שונה</string>
+    <string name="laps_differ_line">%1$s: בטאבלט %2$s, באתר %3$s</string>
+    <string name="laps_differ_body">האתר מדרג לפי המספר שלו, ולכן המנצח והזמנים שם יכולים להיות שונים מהמסך הזה. איזה מספר נכון?</string>
+    <string name="laps_use_tablet">של הטאבלט</string>
+    <string name="laps_keep_web">של האתר</string>
 </resources>

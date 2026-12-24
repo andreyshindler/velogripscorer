@@ -242,9 +242,16 @@ public final class Uploader {
      * null unless they actually did (Prefs.timingDirty). That distinction is the
      * whole point: sending them unconditionally meant a tablet which had not
      * re-synced pushed its stale copy over a change made on the website.
+     *
+     * `setHere` holds the lap counts the operator changed on this device
+     * (Prefs.lapsPending): those do overwrite the website's.
      */
-    public boolean uploadLapTargets(java.util.Map<String, Integer> laps, TimingSettings timing) throws IOException {
+    public boolean uploadLapTargets(java.util.Map<String, Integer> laps, TimingSettings timing,
+                                    java.util.Map<String, Integer> setHere) throws IOException {
         StringBuilder json = new StringBuilder("{");
+        if (!setHere.isEmpty()) {
+            json.append("\"set_laps\":").append(new org.json.JSONObject(setHere)).append(',');
+        }
         if (timing != null) {
             json.append("\"record_laps\":").append(timing.recordLaps)
                     .append(",\"leader_ends_race\":").append(timing.leaderEndsRace)

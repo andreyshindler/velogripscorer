@@ -790,14 +790,17 @@ public class BridgeService extends Service {
                 // this device is on the reader's network and the internet comes
                 // and goes; the flag is cleared only once the server has it.
                 boolean timingDirty = prefs.timingDirty();
-                if (!manualOnly && (!lapTargetsSynced || timingDirty)) {
+                java.util.Map<String, Integer> lapsPending = checkpoint
+                        ? java.util.Collections.<String, Integer>emptyMap() : prefs.lapsPending();
+                if (!manualOnly && (!lapTargetsSynced || timingDirty || !lapsPending.isEmpty())) {
                     Uploader.TimingSettings timing = timingDirty
                             ? new Uploader.TimingSettings(prefs.suppressSecs(), prefs.lapGapSecs(),
                                     prefs.recordLaps(), prefs.leaderEndsRace())
                             : null;
-                    if (uploader.uploadLapTargets(store.lapTargets(), timing)) {
+                    if (uploader.uploadLapTargets(store.lapTargets(), timing, lapsPending)) {
                         lapTargetsSynced = true;
                         if (timingDirty) prefs.setTimingDirty(false);
+                        if (!lapsPending.isEmpty()) prefs.clearLapsPending(lapsPending);
                     }
                 }
                 // Chips belonging to nobody go up whatever "Live results" says: a

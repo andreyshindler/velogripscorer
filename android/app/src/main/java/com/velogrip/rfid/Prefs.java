@@ -317,6 +317,7 @@ public final class Prefs {
                 .remove("reqCategory").remove("reqGender").remove("liveResults").remove("liveSent")
                 .remove("resultsOrder").remove("timingDecimals").remove("categoryResults")
                 .remove("overallByDistance").remove("overallByGender").remove("overallAllDistances")
+                .remove("lapsPending")
                 .apply();
     }
 
@@ -388,6 +389,37 @@ public final class Prefs {
      * re-synced can no longer push a stale copy over a change made on the
      * website.
      */
+    /**
+     * Lap counts the operator changed here that the website has not been told,
+     * by distance ("" = a start list without distances). For the race they were
+     * set in only. Sent as set_laps, which wins over the website's own; the
+     * counts merely downloaded never are.
+     */
+    public java.util.Map<String, Integer> lapsPending() {
+        java.util.Map<String, Integer> out = new java.util.HashMap<>();
+        if (contestId() <= 0 || sp.getInt("lapsPendingContest", 0) != contestId()) return out;
+        try {
+            org.json.JSONObject j = new org.json.JSONObject(sp.getString("lapsPending", "{}"));
+            for (java.util.Iterator<String> k = j.keys(); k.hasNext(); ) { String d = k.next(); out.put(d, j.getInt(d)); }
+        } catch (org.json.JSONException ignored) { }
+        return out;
+    }
+    public synchronized void addLapsPending(String distance, int laps) {
+        java.util.Map<String, Integer> m = lapsPending();
+        m.put(distance, laps);
+        saveLapsPending(m);
+    }
+    /** The website has these now; one changed again meanwhile stays pending. */
+    public synchronized void clearLapsPending(java.util.Map<String, Integer> sent) {
+        java.util.Map<String, Integer> m = lapsPending();
+        m.entrySet().removeAll(sent.entrySet());
+        saveLapsPending(m);
+    }
+    private void saveLapsPending(java.util.Map<String, Integer> m) {
+        sp.edit().putInt("lapsPendingContest", contestId())
+                .putString("lapsPending", new org.json.JSONObject(m).toString()).apply();
+    }
+
     public boolean timingDirty() { return sp.getBoolean("timingDirty", false); }
     public void setTimingDirty(boolean dirty) { sp.edit().putBoolean("timingDirty", dirty).apply(); }
 

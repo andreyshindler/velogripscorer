@@ -877,4 +877,9 @@
     <string name="camera_check_title">🎥 Is the camera recording?</string>
     <string name="camera_check_yes">✓ Recording</string>
     <string name="camera_check_none">No camera</string>
+    <string name="laps_differ_title">The lap count is different on the website</string>
+    <string name="laps_differ_line">%1$s: %2$s here, %3$s on the website</string>
+    <string name="laps_differ_body">The website ranks by its own count, so the winner and the times there can differ from this screen. Which one is right?</string>
+    <string name="laps_use_tablet">The tablet\'s</string>
+    <string name="laps_keep_web">The website\'s</string>
 </resources>

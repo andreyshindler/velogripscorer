@@ -230,6 +230,12 @@ public class PostResultsActivity extends BaseActivity {
         successCard.setVisibility(android.view.View.GONE);
         postStatus.setVisibility(android.view.View.VISIBLE);
         postStatus.setText(R.string.posting);
+        ResultsPublisher.checkLaps(this, prefs, store, this::send,
+                () -> postStatus.setVisibility(android.view.View.GONE));
+    }
+
+    private void send() {
+        final android.view.View successCard = findViewById(R.id.successCard);
         new Thread(() -> {
             ResultsPublisher.Outcome o = ResultsPublisher.publish(this, prefs, store, photoDataUrl);
             String error = o.error;

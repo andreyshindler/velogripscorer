@@ -29,7 +29,7 @@ function signature(contest) {
       (SELECT GROUP_CONCAT(IFNULL(started_at, '') || '@' || IFNULL(gun_offset_ms, 0), ',') FROM waves WHERE contest_id = ?) AS guns,
       (SELECT COUNT(*) || ':' || IFNULL(GROUP_CONCAT(racer_status || distance || IFNULL(wave_id, '') || IFNULL(late_start_at, ''), ''), '') FROM tag_assignments WHERE contest_id = ?) AS racers`)
     .get(contest.id, contest.id, contest.id, contest.id);
-  return [contest.status, contest.timing_ended_at || '', contest.lap_targets || '', r.reads, r.fixes, r.guns, r.racers].join('|');
+  return [contest.status, contest.timing_ended_at || '', contest.lap_targets || '', contest.race_laps || '', r.reads, r.fixes, r.guns, r.racers].join('|');
 }
 
 function compute(contest) {

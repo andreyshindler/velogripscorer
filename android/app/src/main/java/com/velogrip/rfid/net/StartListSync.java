@@ -41,6 +41,8 @@ public final class StartListSync {
             if (json.has("leader_ends_race")) prefs.setLeaderEndsRace(json.optInt("leader_ends_race", 0) != 0);
         }
         if (json.has("sport") && !json.isNull("sport")) prefs.setSport(json.optString("sport", ""));
+        // A lap count just set here and not sent yet wins, like the settings above.
+        java.util.Map<String, Integer> lapsPending = prefs.lapsPending();
         prefs.setRaceLaps(json.isNull("race_laps") ? 0 : json.optInt("race_laps", 0));
         // Learn the device↔server clock offset while we're online, so checkpoint
         // reads can be stamped in server time at record time.
@@ -52,7 +54,7 @@ public final class StartListSync {
             java.util.Iterator<String> keys = lapTargets.keys();
             while (keys.hasNext()) {
                 String d = keys.next();
-                store.setLaps(d, lapTargets.optInt(d, 1));
+                if (!lapsPending.containsKey(d)) store.setLaps(d, lapTargets.optInt(d, 1));
             }
         }
         JSONArray waves = json.getJSONArray("waves");

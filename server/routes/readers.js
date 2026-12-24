@@ -344,6 +344,26 @@ router.post('/ingest/lap-targets', (req, res) => {
       if (Number.isInteger(laps) && laps >= 1 && laps <= 999 && !(key in merged)) merged[key] = laps;
     }
   }
+  // set_laps is the other thing: counts the operator changed on the timing
+  // device, which win over what is here. Without it a race set to 3 laps at the
+  // start line was scored on the website over the 2 it had been copied with, and
+  // published a different winner. '' is a start list with no distances, whose
+  // count is the race-wide one.
+  const setLaps = req.body?.set_laps;
+  if (setLaps && typeof setLaps === 'object' && !Array.isArray(setLaps) && reader.role !== 'checkpoint') {
+    const said = [];
+    for (const [dist, laps] of Object.entries(setLaps)) {
+      if (!Number.isInteger(laps) || laps < 1 || laps > 999) continue;
+      const key = dist.trim().slice(0, 80);
+      if (key) merged[key] = laps;
+      else db.prepare('UPDATE contests SET race_laps = ? WHERE id = ?').run(laps, reader.contest_id);
+      said.push(`${key || '*'}=${laps}`);
+    }
+    if (said.length) {
+      auditLog(null, 'race.laps_from_device', 'contest', reader.contest_id, `${said.join(', ')} via reader ${reader.id}`);
+      sseBroadcast(reader.contest_id, 'tag_reads', { laps: true }); // open results pages rank again
+    }
+  }
   db.prepare('UPDATE contests SET lap_targets = ? WHERE id = ?').run(JSON.stringify(merged), reader.contest_id);
 
   // The four settings below are PRESENT only when the operator changed them on
