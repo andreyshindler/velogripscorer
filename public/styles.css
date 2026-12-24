@@ -536,6 +536,13 @@ html[dir="rtl"] #toast { transform: translateX(50%); }
   padding: 4px 8px; border-radius: var(--r-sm);
 }
 .modal-back:hover { background: var(--surface-2); }
+/* Importing a start list over an existing one: the two ways, side by side in words. */
+.import-mode { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin: 10px 0; }
+.import-mode h4 { margin: 0 0 4px; }
+.import-mode p { margin: 0 0 8px; }
+.import-names { list-style: none; margin: 0 0 10px; padding: 6px 10px; max-height: 130px; overflow: auto; background: var(--surface-2); border-radius: 8px; font-size: .88rem; }
+.import-warn { color: var(--warn, #b45309); font-size: .88rem; }
+:root[data-theme="dark"] .import-warn { color: #ffb454; }
 .lglink {
   color: var(--primary); cursor: pointer;
   text-decoration: underline; text-underline-offset: 2px;

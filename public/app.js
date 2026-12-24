@@ -2731,6 +2731,41 @@ async function offerLeagueCopies(c, was, now, own = {}) {
   });
 }
 
+// A start-list file was picked for a race that already has racers: what each way
+// of importing it would do (`p` is the server's dry run), and which one. Resolves
+// to 'replace', 'merge', or null when nothing should happen.
+function askImportMode(p, replaceOnly) {
+  const names = (list) => `<ul class="import-names">${list.map((r) => `<li><strong>#${esc(r.bib || '—')}</strong> <bdi>${esc(r.participant)}</bdi></li>`).join('')}</ul>`;
+  const n = p.missing.length;
+  return new Promise((resolve) => {
+    const root = openModal(t('imp_title'), `
+      <p>${t('imp_counts', { n: p.existing, m: p.file })}</p>
+      ${p.skipped ? `<p class="import-warn">⚠️ ${t('imp_skipped', { s: p.skipped })}${p.errors[0] ? ` <bdi>${esc(p.errors[0])}</bdi>` : ''}</p>` : ''}
+      <div class="import-mode">
+        <h4>⇄ ${t('imp_replace')}</h4>
+        <p>${t('imp_replace_what', { m: p.file })} ${n ? t('imp_replace_gone', { r: n }) : t('imp_replace_none')}</p>
+        ${n ? names(p.missing) : ''}
+        ${p.statuses ? `<p class="import-warn">⚠️ ${t('imp_statuses', { k: p.statuses })}</p>` : ''}
+        <button class="btn" id="imp-replace" ${p.file ? '' : 'disabled'}>${t('imp_replace')}</button>
+      </div>
+      ${replaceOnly ? '' : `<div class="import-mode">
+        <h4>＋ ${t('imp_merge')}</h4>
+        <p>${t('imp_merge_what', { a: p.added, t: p.merged_total })}${n ? ' ' + t('imp_merge_stay', { r: n }) : ''}</p>
+        ${p.old_chip_kept.length ? `<p class="import-warn">⚠️ ${t('imp_old_chip', { d: p.old_chip_kept.length })}</p>${names(p.old_chip_kept)}` : ''}
+        <button class="btn secondary" id="imp-merge">${t('imp_merge')}</button>
+      </div>`}
+      <p class="muted" style="font-size:.85rem">${t('imp_times_kept')}</p>
+      <button class="btn small secondary" id="imp-cancel">${t('cancel')}</button>`);
+    const done = (v) => { closeModal(); resolve(v); };
+    root.querySelector('.modal-close').onclick = () => done(null);
+    root.querySelector('#imp-cancel').onclick = () => done(null);
+    root.addEventListener('click', (e) => { if (e.target === root) resolve(null); });
+    root.querySelector('#imp-replace').onclick = () => done('replace');
+    const m = root.querySelector('#imp-merge');
+    if (m) m.onclick = () => done('merge');
+  });
+}
+
 // Inline "edit every column" form for one racer in the Manage start list.
 function racerEditForm(a, waves) {
   const g = a.gender || '';
@@ -3200,30 +3235,37 @@ async function renderManage(box, c) {
 
   // ---- CSV start-list import ----
   const csvFile = $('#csv-file');
-  // Merge (the default) keeps whoever is already on the list; replace makes the
-  // race match the file exactly, which is what you want after fixing a roster.
+  // Merge keeps whoever is already on the list; replace makes the race match the
+  // file exactly, which is what you want after fixing a roster. With racers on
+  // the list the choice is made after picking the file, seeing what each does.
   let csvReplace = false;
   $('#import-csv').onclick = () => { csvReplace = false; csvFile.click(); };
-  $('#replace-csv').onclick = () => {
-    if (tags.length && !confirm(t('replace_csv_confirm', { n: tags.length }))) return;
-    csvReplace = true;
-    csvFile.click();
-  };
+  $('#replace-csv').onclick = () => { csvReplace = true; csvFile.click(); };
   csvFile.onchange = async () => {
     const file = csvFile.files[0];
     if (!file) return;
-    try {
+    const send = (fields) => {
       const form = new FormData();
+      for (const [k, v] of Object.entries(fields)) form.set(k, v);
       form.set('file', file);
-      if (csvReplace) form.set('replace', 'true');
-      const result = await api(`/contests/${c.id}/startlist-file`, { method: 'POST', form });
+      return api(`/contests/${c.id}/startlist-file`, { method: 'POST', form });
+    };
+    try {
+      let replace = csvReplace;
+      if (tags.length) {
+        const choice = await askImportMode(await send({ preview: 'true' }), csvReplace);
+        if (!choice) return;
+        replace = choice === 'replace';
+      }
+      const result = await send(replace ? { replace: 'true' } : {});
       toast((result.replaced ? t('replace_done', { n: result.imported, r: result.removed })
         : t('import_done', { n: result.imported, s: result.skipped }))
         + (result.errors.length ? ' — ' + result.errors[0] : ''), result.errors.length > 0);
       viewContest(c.id, 'manage');
-    } catch (err) { toast(err.message, true); }
-    csvFile.value = '';
-    csvReplace = false;
+    } catch (err) { toast(err.message, true); } finally {
+      csvFile.value = '';
+      csvReplace = false;
+    }
   };
 
   // ---- results timed elsewhere (a league round run by someone else) ----

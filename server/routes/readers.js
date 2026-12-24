@@ -910,6 +910,64 @@ router.delete('/contests/:id/tags/:epc', requireAuth, (req, res) => {
 // yields exactly that file. Without it the import upserts by (contest_id, epc)
 // and racers dropped from the new file linger from the old one.
 function importRacers(contest, racers, userId, { replace = false } = {}) {
+  const out = writeRacers(contest, racers, replace);
+  auditLog(userId, 'tag.bulk_import', 'contest', contest.id,
+    `${out.imported} racers${replace ? ` (replaced ${out.removed})` : ''}`);
+  return out;
+}
+
+/** The start list as racers, one per bib (two chips are one racer). */
+function rosterByBib(contestId) {
+  const out = new Map();
+  for (const r of db.prepare(
+    `SELECT epc, bib, participant, racer_status FROM tag_assignments
+      WHERE contest_id = ? ORDER BY CAST(bib AS INTEGER), bib, epc`).all(contestId)) {
+    const key = r.bib ? `b:${r.bib}` : `e:${r.epc}`;
+    const g = out.get(key);
+    if (!g) out.set(key, { bib: r.bib || '', participant: r.participant || '', status: r.racer_status || '', epcs: [r.epc] });
+    else { g.epcs.push(r.epc); if (!g.status) g.status = r.racer_status || ''; }
+  }
+  return out;
+}
+
+/**
+ * What importing this file would do, both ways, without doing it: each import
+ * is really run and rolled back, so the answer is the import's own and cannot
+ * drift from it.
+ */
+function previewImport(contest, racers) {
+  const before = rosterByBib(contest.id);
+  const run = (replace) => {
+    let result, after;
+    const undo = new Error('preview');
+    try {
+      db.transaction(() => {
+        result = writeRacers(contest, racers, replace);
+        after = rosterByBib(contest.id);
+        throw undo;
+      })();
+    } catch (err) { if (err !== undo) throw err; }
+    return { result, after };
+  };
+  const rep = run(true), mer = run(false);
+  const who = (r) => ({ bib: r.bib, participant: r.participant });
+  const gone = [...before].filter(([k]) => !rep.after.has(k)).map(([, r]) => r);
+  return {
+    existing: before.size,
+    file: rep.after.size,
+    skipped: rep.result.skipped,
+    errors: rep.result.errors,
+    added: [...rep.after.keys()].filter((k) => !before.has(k)).length,
+    missing: gone.map(who), // on the list, not in the file: replace removes them, merge keeps them
+    merged_total: mer.after.size,
+    statuses: [...before.values()].filter((r) => r.status).length, // marks that replace clears
+    // Merging matches by chip, so a racer whose chip changed keeps the old one too.
+    old_chip_kept: [...rep.after].filter(([k, r]) => (mer.after.get(k)?.epcs.length || 0) > r.epcs.length)
+      .map(([, r]) => who(r)),
+  };
+}
+
+function writeRacers(contest, racers, replace) {
   const waveIdByName = new Map(
     db.prepare('SELECT id, name FROM waves WHERE contest_id = ?').all(contest.id).map((w) => [w.name, w.id])
   );
@@ -968,8 +1026,6 @@ function importRacers(contest, racers, userId, { replace = false } = {}) {
     });
   });
   tx();
-  auditLog(userId, 'tag.bulk_import', 'contest', contest.id,
-    `${imported} racers${replace ? ` (replaced ${removed})` : ''}`);
   return { imported, removed, replaced: replace, skipped: racers.length - imported, errors: errors.slice(0, 20) };
 }
 
@@ -1107,6 +1163,7 @@ router.post('/contests/:id/startlist-file', requireAuth, uploadMemory.single('fi
     return true;
   }).slice(0, 2000);
   if (!racers.length) return res.status(400).json({ error: 'no racers found in the file' });
+  if (String(req.body?.preview ?? '') === 'true') return res.json(previewImport(contest, racers));
   // multipart: the flag arrives as a form field, so it is a string.
   const replace = String(req.body?.replace ?? '') === 'true';
   res.json(importRacers(contest, racers, req.user.id, { replace }));
