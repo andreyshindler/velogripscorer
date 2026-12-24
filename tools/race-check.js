@@ -17,7 +17,7 @@ const show = (title, v) => console.log(`== ${title}\n${typeof v === 'string' ? v
 const chip = (e) => String(e).replace(/^0+/, '');
 const f = (ms) => `${Math.floor(ms / 60000)}:${((ms % 60000) / 1000).toFixed(1).padStart(4, '0')}`;
 
-(async () => {
+(() => {
   const c = db.prepare('SELECT * FROM contests WHERE id = ?').get(id);
   if (!c) throw new Error(`no race ${id}`);
   show('race', Object.fromEntries(['id', 'sport', 'status', 'start_at', 'finished_at', 'race_laps', 'lap_targets', 'record_laps',
@@ -78,10 +78,10 @@ const f = (ms) => `${Math.floor(ms / 60000)}:${((ms % 60000) / 1000).toFixed(1).
       }
     }
   }
-  const base = (process.env.BASE_PATH || '').replace(/\/+$/, '');
-  const res = await fetch(`http://127.0.0.1:${process.env.PORT || 3000}${base}/api/contests/${id}/race-results`);
-  const web = (await res.json()).results || [];
-  show('website', { http: res.status, rows: web.length, status: by(web, 'status'), from_other_league_races: web.filter((r) => r.league_no_show).length });
+  // The function the results page is drawn from; asked directly, since a
+  // private race answers only its organizer over HTTP.
+  const web = [].concat(require('/app/server/race-results.js').computeRaceResults(c)).flatMap((x) => x.results || x);
+  show('website', { rows: web.length, status: by(web, 'status'), from_other_league_races: web.filter((r) => r.league_no_show).length });
 
   const diffs = [];
   console.log('== every rider with reads: place bib laps time | laps as counted here | raw reads since the gun (m manual)');
@@ -104,4 +104,4 @@ const f = (ms) => `${Math.floor(ms / 60000)}:${((ms % 60000) / 1000).toFixed(1).
   const bad = fin.filter((r, i) => i && (fin[i - 1].laps < r.laps || (fin[i - 1].laps === r.laps && fin[i - 1].elapsed_ms > r.elapsed_ms)));
   show('order wrong at', bad.map((r) => r.bib));
   show('DIFFERENCES website vs counted here', diffs.length ? diffs.join('\n') : 'none');
-})().catch((e) => { console.error(e); process.exit(1); });
+})();
