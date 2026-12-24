@@ -42,6 +42,12 @@ const f = (ms) => `${Math.floor(ms / 60000)}:${((ms % 60000) / 1000).toFixed(1).
   show('riders removed from the league lists in the last day', all(`SELECT created_at at, action, target_id race FROM audit_log
       WHERE created_at > datetime('now', '-1 day') AND (action LIKE '%rider%' OR action LIKE '%tag%') ORDER BY id DESC LIMIT 400`)
     .reduce((o, r) => { const k = `${r.at.slice(0, 13)}h ${r.action} race ${r.race}`; o[k] = (o[k] || 0) + 1; return o; }, {}));
+  const bibs = new Set(riders.keys());
+  show('bibs: here only / on other league lists only / on both', leagues.map((l) => {
+    const o = new Set(all(`SELECT DISTINCT TRIM(bib) b FROM tag_assignments WHERE TRIM(bib) != '' AND contest_id != ?
+        AND contest_id IN (SELECT contest_id FROM league_races WHERE league_id = ?)`, id, l).map((r) => r.b));
+    return [[...bibs].filter((b) => !o.has(b)).join(' '), [...o].filter((b) => !bibs.has(b)).join(' '), [...bibs].filter((b) => o.has(b)).length];
+  }));
   show('corrections', all('SELECT bib, elapsed_ms, status FROM result_overrides WHERE contest_id = ?', id));
   show('log', all("SELECT created_at at, action, details FROM audit_log WHERE target_type = 'contest' AND target_id = ? ORDER BY id DESC LIMIT 25", id)
     .map((r) => `${r.at} ${r.action} ${/^[\x20-\x7e]*$/.test(r.details) ? r.details.slice(0, 80) : ''}`).join('\n'));
