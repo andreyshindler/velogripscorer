@@ -29,6 +29,10 @@ on:
         description: "Put main's regular app back on the tablet (allows an older build)"
         type: boolean
         default: false
+      sound_log:
+        description: "Only read VeloGrip's sound settings and log off the tablet (no build, no install)"
+        type: boolean
+        default: false
       print_screens:
         description: 'Print the race console screenshots from the tests to the log (base64)'
         type: boolean
@@ -56,6 +60,7 @@ on:
 jobs:
   build:
     name: Build debug APK
+    if: ${{ !inputs.sound_log }}
     runs-on: ubuntu-latest
     outputs:
       pkg: ${{ steps.built.outputs.pkg }}
@@ -145,6 +150,39 @@ jobs:
             -F caption="${CAPTION}" \
             "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendDocument" > /dev/null
           echo "APK sent to Telegram chat ${TG_CHAT_ID}."
+
+  # "I can't hear the horn": what the tablet itself says about it. Reads only —
+  # the two apps' sound settings, the alarm volume, and the sound lines of the
+  # system log.
+  sound-log:
+    name: Read the tablet's sound log
+    if: ${{ inputs.sound_log && vars.TABLET_ADB != '' }}
+    runs-on: self-hosted
+    timeout-minutes: 3
+    env:
+      TABLET: ${{ vars.TABLET_ADB }}
+    steps:
+      - name: Read
+        run: |
+          set -uo pipefail
+          timeout 20 adb connect "$TABLET" || true
+          sh_() { timeout 40 adb -s "$TABLET" shell "$@" 2>/dev/null | tr -d '\r'; }
+          date; sh_ date
+          for P in com.velogrip.rfid.next com.velogrip.rfid; do
+            echo "== $P $(sh_ dumpsys package "$P" | grep -m1 -o 'versionCode=[0-9]*') pid $(sh_ pidof "$P")"
+            sh_ run-as "$P" cat shared_prefs/bridge.xml | grep -E '"(startHorn|beepOnRead|beepVolume|startBeepLong|beepSound|speakBib|announceWinner)"'
+          done
+          sh_ dumpsys audio > audio.txt
+          echo "== alarm stream"; sed -n '/^- STREAM_ALARM/,/^- STREAM_NOT/p' audio.txt | head -12
+          echo "== modes"; grep -iE 'ringer mode|zen|Do not disturb' audio.txt | head -8
+          echo "== volume history"; grep -iE 'velogrip' audio.txt | tail -30
+          echo "== log"
+          PIDS="$(sh_ pidof com.velogrip.rfid.next com.velogrip.rfid | tr ' ' '|')"
+          timeout 60 adb -s "$TABLET" logcat -d -v threadtime 2>/dev/null | tr -d '\r' \
+            | grep -E 'ToneGenerator|AudioTrack|MediaPlayer|AudioFlinger|APM_|AudioPolicy' \
+            | grep -E "velogrip|ToneGenerator| (${PIDS:-none}) |alarm|ALARM" | tail -120
+          rm -f audio.txt
+          adb disconnect "$TABLET" > /dev/null 2>&1 || true
 
   # Installs the APK on the race tablet over Tailscale with ADB, from the VPS
   # (the self-hosted runner deploy.yml uses), right after it is built. The
