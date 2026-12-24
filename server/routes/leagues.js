@@ -211,6 +211,17 @@ router.get('/leagues/:id/standings', async (req, res) => {
     }
   }
 
+  // Where each team and rider stood before the latest round with results, so
+  // the table can show who moved up or down (▲/▼). Null for a newcomer.
+  const lastDone = [...races].reverse().find((r) => r.contest.status === 'finished' && r.results.length);
+  if (lastDone) {
+    const before = computeLeagueStandings(races.map((r) => (r === lastDone ? { ...r, results: [] } : r)), settings);
+    const prevTeam = new Map(before.teams.filter((x) => x.total > 0).map((x, i) => [x.team, i + 1]));
+    for (const row of teams) row.prev_place = prevTeam.get(row.team) ?? null;
+    const prevRider = new Map();
+    for (const g of before.individual) g.rows.forEach((row, i) => prevRider.set(`${g.distance}|${g.gender}|${g.category}|${row.bib}`, i + 1));
+    for (const g of individual) for (const row of g.rows) row.prev_place = prevRider.get(`${g.distance}|${g.gender}|${g.category}|${row.bib}`) ?? null;
+  }
   res.json({ league: leagueJson(league), races: raceList, individual, teams, meta, roster: leagueRoster(races) });
 });
 

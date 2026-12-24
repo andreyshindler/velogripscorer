@@ -503,13 +503,15 @@ setTimeout(showInstallBar, 1500); // the iPhone case: no event to wait for
 
 async function viewHome() {
   main.innerHTML = `
-    <div class="hero">
+    <div class="hero hero-alive">
       <div class="brand-row">
         <img class="hero-logo" src="${BASE}/velogrip-logo.png" alt="VeloGrip" width="739" height="553">
         <h1>${t('hero_title')}</h1>
       </div>
       <p>${t('hero_sub')}</p>
+      <div class="hero-stats" id="hero-stats" hidden></div>
     </div>
+    <div id="next-race"></div>
     <form class="searchbar" id="search-form" role="search">
       <input type="search" id="q" placeholder="${t('search_placeholder')}" aria-label="${t('search_placeholder')}">
       <button class="btn" type="submit">🔍</button>
@@ -518,6 +520,82 @@ async function viewHome() {
 
   document.getElementById('search-form').onsubmit = (e) => { e.preventDefault(); loadRecentFinished(); };
   loadRecentFinished();
+  loadHomeSummary();
+}
+
+const reduceMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+// A number that counts up to its value as it appears.
+function countUp(el, to) {
+  if (!el) return;
+  if (reduceMotion() || !to) { el.textContent = String(to); return; }
+  const t0 = performance.now(), ms = 800;
+  const step = (now) => {
+    const k = Math.min(1, (now - t0) / ms);
+    el.textContent = String(Math.round(to * (1 - Math.pow(1 - k, 3))));
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+// The season in three numbers under the title, and the next race with a
+// countdown. Quietly absent when there is nothing to show.
+let nextRaceTimer = null;
+async function loadHomeSummary() {
+  let d;
+  try { d = await api('/home-summary'); } catch { return; }
+  const stats = document.getElementById('hero-stats');
+  if (stats && d.stats && d.stats.races) {
+    const items = [['races', 'home_stat_races'], ['riders', 'home_stat_riders'], ['leagues', 'home_stat_leagues']].filter(([k]) => d.stats[k]);
+    stats.innerHTML = items.map(([k, key]) => `<div><b data-to="${d.stats[k]}">0</b><span>${t(key)}</span></div>`).join('');
+    stats.hidden = false;
+    stats.querySelectorAll('b[data-to]').forEach((b) => countUp(b, Number(b.dataset.to)));
+  }
+  const box = document.getElementById('next-race');
+  const n = d.next;
+  if (!box || !n) return;
+  const at = toInstant(n.start_at);
+  const dateOnly = at.getHours() === 0 && at.getMinutes() === 0;
+  const meta = [fmtRaceDate(n.start_at), n.location, (n.distances || []).join(' / ')].filter(Boolean).map((x) => `<bdi>${esc(x)}</bdi>`).join(' · ');
+  box.innerHTML = `<a class="next-race" href="#/contest/${n.id}/startlist">
+      <span class="nr-label"><i></i> ${t('home_next_race')}</span>
+      <h3>${esc(n.title)}${n.league_names ? ` <small>· ${esc(n.league_names)}</small>` : ''}</h3>
+      <span class="muted">${meta}${n.entrants ? ` · <bdi>${competitorsLabel(n.sport, n.entrants)}</bdi>` : ''}</span>
+      <div class="nr-cd" id="nr-cd"></div>
+    </a>`;
+  const tick = () => {
+    const cd = document.getElementById('nr-cd');
+    if (!cd) { clearInterval(nextRaceTimer); nextRaceTimer = null; return; }
+    const ms = at.getTime() - Date.now();
+    const day = 864e5;
+    if (dateOnly) {
+      const days = Math.max(0, Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / day));
+      cd.innerHTML = `<div><b>${days}</b><span>${t('home_cd_days')}</span></div>`;
+      return;
+    }
+    const left = Math.max(0, ms);
+    const parts = [[Math.floor(left / day), 'home_cd_days'], [Math.floor((left % day) / 36e5), 'home_cd_hours'], [Math.floor((left % 36e5) / 6e4), 'home_cd_minutes']];
+    cd.innerHTML = parts.map(([v, key]) => `<div><b>${v}</b><span>${t(key)}</span></div>`).join('');
+  };
+  clearInterval(nextRaceTimer);
+  tick();
+  nextRaceTimer = setInterval(tick, 30_000);
+}
+
+// A finished race on the home page: a date tile, the sport's colour down the
+// side, and its top three (loaded after the cards are up).
+function homeRaceCard(c, i) {
+  const d = toInstant(c.first_gun_at || c.start_at);
+  const day = Number.isNaN(d.getTime()) ? '' : d.getDate();
+  const mon = Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(LANG === 'he' ? 'he-IL' : 'en-US', { month: 'short' });
+  const run = isTimeOnlySport(c.sport);
+  return `<a class="home-race ${run ? 'is-run' : 'is-ride'}" href="#/results/${c.id}" style="animation-delay:${i * 0.08}s">
+      <span class="hr-date"><b>${day}</b><span>${esc(mon)}</span></span>
+      <span class="hr-body">
+        <strong>${esc(c.title)}</strong>
+        <span class="hr-pod" data-pod="${c.id}"></span>
+        <span class="hr-meta"><span class="pill">${run ? '🏃' : '🚴'} ${esc(sportLabel(c.sport))}</span>${c.league_names ? `<span class="pill tag">🏆 ${esc(c.league_names)}</span>` : ''}${externalPill(c)}<span class="hr-count" data-count="${c.id}"></span></span>
+      </span>
+    </a>`;
 }
 
 // The most recently finished races (last 3, or all matches when searching),
@@ -534,18 +612,23 @@ async function loadRecentFinished() {
     const sorted = contests.slice().sort(byRaceDayDesc);
     const list = q ? sorted : sorted.slice(0, 3);
     box.innerHTML = list.length
-      ? `<h2 class="page-title-center">${t('recently_finished')}</h2>
-         <div class="grid">${list.map((c) => `
-           <a class="card contest-card" href="#/results/${c.id}" style="color:inherit;text-decoration:none">
-             <div><span class="pill">🏁 ${esc(sportLabel(c.sport))}</span>
-               <span class="pill finished">${t('status_finished')}</span>${externalPill(c)}</div>
-             <h3>${esc(c.title)}</h3>
-             <div class="meta">
-               ${c.location ? `<span>📍 ${esc(c.location)}</span>` : ''}
-               <span>🗓 ${raceDateOnCard(c)}</span>${raceTimesLine(c)}
-             </div>
-           </a>`).join('')}</div>`
+      ? `<h2 class="home-h">🏁 ${t('recently_finished')}</h2>
+         <div class="home-races">${list.map(homeRaceCard).join('')}</div>`
       : `<p class="muted">${t('no_finished_races')}</p>`;
+    // Each card's top three, one request a card (the first six at most).
+    list.slice(0, 6).forEach(async (c) => {
+      try {
+        const p = await api(`/contests/${c.id}/podium`);
+        const el = box.querySelector(`[data-pod="${c.id}"]`);
+        if (el && p.top.length) {
+          el.innerHTML = p.top.map((r, k) => `<span class="hr-row"><span>${['🥇', '🥈', '🥉'][k]} ${esc(r.participant)}</span><em><bdi>${esc(r.elapsed)}</bdi></em></span>`).join('')
+            + (p.distances.length > 1 && p.distance ? `<small class="muted">${esc(p.distance)}</small>` : '');
+          el.classList.add('in');
+        }
+        const cnt = box.querySelector(`[data-count="${c.id}"]`);
+        if (cnt && p.entrants) cnt.innerHTML = `<span class="pill">${competitorsLabel(c.sport, p.entrants)}</span>`;
+      } catch { /* the card stands without it */ }
+    });
   } catch { /* not fatal */ }
 }
 
@@ -1797,7 +1880,7 @@ async function viewPublicResults(id, tab) {
       }));
     }
     else if (tab === 'top3') body.innerHTML = topFinishersTables(results, c.sport);
-    else body.innerHTML = raceWinnersTables(id, results, c.status === 'finished');
+    else body.innerHTML = raceWinnersTables(id, results, c.status === 'finished', c.sport);
   };
   render(data.results);
 
@@ -2315,49 +2398,65 @@ function filteredResultsTable(results, id, dist, cat, gender) {
     </tr></thead><tbody>${finishedHtml}${othersHtml}</tbody></table></div>`;
 }
 
-function raceWinnersTables(id, results, raceDone) {
+// Initials for a winner's medal disc: "קראל לוי" → "קל".
+const initialsOf = (name) => String(name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('') || '?';
+
+// The winners tab: per distance, the overall podium as a podium (1 in the
+// middle, 2 and 3 beside it; in cycling 4th and 5th under it), then a card per
+// group — women, men, each category — with its winner, time and size, each
+// opening that group's results.
+function raceWinnersTables(id, results, raceDone, sport) {
   const byDist = groupByDistance(results);
   const dists = [...byDist.keys()].sort();
-  // One shared table (a distance separator row per distance) so every column
-  // aligns across all distances/categories — the leader and time columns size
-  // to the longest name across the whole result set, not per distance.
-  // Lap times aren't a per-row column here — they live in the top "lap times"
-  // tab, so a lap race keeps this table just as clean as a single-lap one.
-  const colCount = 5;
+  const deep = overallPodium(sport);
+  const seg = (d, view, catFilter, gender) => `#/results/${id}/${view}?dist=${encodeURIComponent(d)}`
+    + `&cat=${encodeURIComponent(catFilter || '')}&gender=${encodeURIComponent(gender || '')}`;
+  const started = (scope) => raceDone || scope.some((r) => r.wave_started_at);
 
-  const line = (d, label, scope, indent, catFilter, gender) => {
-    const seg = (view) => `#/results/${id}/${view}?dist=${encodeURIComponent(d)}`
-      + `&cat=${encodeURIComponent(catFilter || '')}&gender=${encodeURIComponent(gender || '')}`;
-    const leader = leaderOf(scope);
-    return `<tr>
-      <td style="padding-left:${indent}px"><a href="${seg('winners')}" class="cat-link">${arrow()} ${esc(label)}</a></td>
-      <td>${leader ? nameWithTeam(leader) : '–'}</td>
-      <td style="font-variant-numeric:tabular-nums">${leader ? leader.elapsed : '–'}</td>
-      <td style="text-align:center"><strong>${scope.length}</strong></td>
-      <td>${raceDone ? `<a href="${seg('live')}" class="live-link">${arrow()} ${t('results_word')}</a>`
-        : scope.some((r) => r.wave_started_at) ? `<a href="${seg('live')}" class="live-link">${arrow()} ${t('live_race')}</a>`
-        : `<span class="muted">${t('not_started_yet')}</span>`}</td>
-    </tr>`;
+  const podium = (rows) => {
+    const fin = rows.filter((r) => r.status === 'finished').sort((a, b) => (a.rank || 1e9) - (b.rank || 1e9));
+    if (!fin.length) return '';
+    const col = (r, n) => (r ? `<div class="pod-col pod-${n}">
+        <div class="pod-av">${esc(initialsOf(r.participant))}</div>
+        <div class="pod-name">${esc(r.participant)}</div>
+        ${r.team ? `<div class="pod-team">${esc(r.team)}</div>` : ''}
+        <div class="pod-time"><bdi>${esc(r.elapsed)}</bdi></div>
+        <div class="pod-blk">${n}</div></div>` : '<div></div>');
+    const rest = deep > 3 ? fin.slice(3, deep) : [];
+    return `<div class="podium">${col(fin[1], 2)}${col(fin[0], 1)}${col(fin[2], 3)}</div>
+      ${rest.length ? `<div class="pod-rest">${rest.map((r, i) => `<span><b>${i + 4}</b> 🏅 ${esc(r.participant)} <em><bdi>${esc(r.elapsed)}</bdi></em></span>`).join('')}</div>` : ''}`;
   };
 
-  const body = dists.map((d) => {
+  const card = (d, label, scope, catFilter, gender, i) => {
+    const leader = leaderOf(scope);
+    const href = seg(d, started(scope) ? 'live' : 'winners', catFilter, gender);
+    return `<a class="cat-win" href="${href}" style="animation-delay:${Math.min(i, 10) * 0.05}s">
+        <small>${esc(label)} · ${scope.length}</small>
+        <b>${leader ? `🥇 ${esc(leader.participant)}` : '–'}</b>
+        <em>${leader ? `<bdi>${esc(leader.elapsed)}</bdi>${leader.team ? ` · ${esc(leader.team)}` : ''}` : (started(scope) ? '' : t('not_started_yet'))}</em>
+      </a>`;
+  };
+
+  return dists.map((d) => {
     const rows = byDist.get(d);
     const cats = [...new Set(rows.map((r) => r.category).filter(Boolean))].sort(compareCategories);
-    return `<tr class="dist-sep"><td colspan="${colCount}">${esc(d || t('overall'))}</td></tr>
-      ${line(d, t('overall'), rows, 0, '', '')}
-      ${rows.some((r) => isFemaleW(r.gender)) ? line(d, t('female'), rows.filter((r) => isFemaleW(r.gender)), 20, '', 'Female') : ''}
-      ${rows.some((r) => isMaleW(r.gender)) ? line(d, t('male'), rows.filter((r) => isMaleW(r.gender)), 20, '', 'Male') : ''}
-      ${cats.map((cat) => line(d, cat, rows.filter((r) => r.category === cat), 20, cat, '')).join('')}`;
-  }).join('');
-
-  return `<p class="muted" style="margin:8px 0">${arrow()} ${t('click_green_category')}</p>
-    <div style="overflow-x:auto"><table class="board winners mt">
-      <thead><tr>
-        <th>${t('category')}</th><th>${t('leader')}</th><th>${t('leading_time')}</th>
-        <th style="text-align:center">${t('total_racers')}</th><th>${raceDone ? t('results_word') : t('progress_view')}</th>
-      </tr></thead>
-      <tbody>${body}</tbody>
-    </table></div>`;
+    const groups = [];
+    if (rows.some((r) => isFemaleW(r.gender))) groups.push([t('female'), rows.filter((r) => isFemaleW(r.gender)), '', 'Female']);
+    if (rows.some((r) => isMaleW(r.gender))) groups.push([t('male'), rows.filter((r) => isMaleW(r.gender)), '', 'Male']);
+    // A category named like a gender group ("נשים") is that group again: one card.
+    const shown = new Set(groups.map((g) => String(g[0]).trim().toLowerCase()));
+    for (const cat of cats) {
+      if (shown.has(String(cat).trim().toLowerCase())) continue;
+      groups.push([cat, rows.filter((r) => r.category === cat), cat, '']);
+    }
+    const overallHref = seg(d, started(rows) ? 'live' : 'winners', '', '');
+    return `<section class="win-dist">
+        <h3 class="win-h"><span>🏆 ${esc(d || t('overall'))} · ${t('overall')}</span>
+          <a class="live-link" href="${overallHref}">${rows.length} · ${raceDone ? t('results_word') : t('live_race')} ${arrow()}</a></h3>
+        ${podium(rows)}
+        ${groups.length ? `<div class="cat-wins">${groups.map((g, i) => card(d, g[0], g[1], g[2], g[3], i)).join('')}</div>` : ''}
+      </section>`;
+  }).join('') || `<p class="muted">${t('no_results_yet')}</p>`;
 }
 
 // The overall podium is five deep in cycling, three in running (overallPodium);
@@ -3703,14 +3802,38 @@ function leagueIndividualTables(individual, races) {
     <p class="muted" style="font-size:12.5px">${t('league_dropped_note')}</p>`;
 }
 
+// The team standings as a leaderboard: a medal disc for the top three (👑
+// for the leader), each team's move since the round before (▲/▼), its points
+// round by round as small bars (a dropped round faded), and the total.
+function leagueMove(row, place) {
+  if (row.prev_place == null) return row.total ? `<span class="lg-mv new" title="${t('league_move_new')}">●</span>` : '<span class="lg-mv"></span>';
+  const d = row.prev_place - place;
+  if (d > 0) return `<span class="lg-mv up" title="${t('league_move_up', { n: d })}"><bdi dir="ltr">▲${d}</bdi></span>`;
+  if (d < 0) return `<span class="lg-mv dn" title="${t('league_move_down', { n: -d })}"><bdi dir="ltr">▼${-d}</bdi></span>`;
+  return '<span class="lg-mv eq">—</span>';
+}
 function leagueTeamsTable(teams, races) {
   if (!teams.length) return `<p class="muted">${t('league_no_scores')}</p>`;
-  return `<div style="overflow-x:auto"><table class="board winners mt"><thead>
-    <tr><th>${t('place')}</th><th>${t('team')}</th>${leagueRoundHeads(races)}<th>${t('league_total')}</th></tr></thead>
-    <tbody>${teams.map((row, i) => `<tr class="${i < 3 ? 'top' + (i + 1) : ''}">
-      <td><strong>${i + 1}</strong></td><td>${teamLink(row.team)}</td>
-      ${leaguePointCells(row, races)}
-      <td><strong style="font-variant-numeric:tabular-nums">${row.total}</strong></td></tr>`).join('')}</tbody></table></div>
+  const max = Math.max(1, ...teams.flatMap((x) => Object.values(x.per_race || {})));
+  // Only rounds that have been run: a round still to come is not a score yet.
+  const shown = races.filter((r) => !r.hidden && r.status === 'finished');
+  return `<div class="lg-board">${teams.map((row, i) => {
+      const place = i + 1;
+      const counted = new Set(row.counted_ids || []);
+      const bars = shown.map((r) => {
+        const v = (row.per_race || {})[r.contest_id];
+        const h = v == null ? 3 : Math.max(3, Math.round((v / max) * 26));
+        return `<i class="${v == null ? 'none' : counted.has(r.contest_id) ? '' : 'drop'}" style="height:${h}px" title="R${r.round}: ${v ?? '–'}"></i>`;
+      }).join('');
+      const per = shown.map((r) => `<bdi>R${r.round} ${(row.per_race || {})[r.contest_id] ?? '–'}</bdi>`).join(' · ');
+      return `<div class="lg-row ${place <= 3 ? 't' + place : ''}" style="animation-delay:${Math.min(i, 12) * 0.04}s">
+        <span class="lg-rk">${place}</span>
+        <span class="lg-nm">${teamLink(row.team)}${place === 1 ? ' <span aria-hidden="true">👑</span>' : ''}<small>${per}</small></span>
+        ${leagueMove(row, place)}
+        <span class="lg-spark" aria-hidden="true">${bars}</span>
+        <b class="lg-tot">${row.total}</b>
+      </div>`;
+    }).join('')}</div>
     <p class="muted" style="font-size:12.5px">${t('league_dropped_note_team')}</p>`;
 }
 
