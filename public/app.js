@@ -1552,6 +1552,7 @@ async function renderRaceResults(box, c) {
           <th>${t('category_place')}</th><th>${t('distance')}</th><th>${t('wave')}</th><th>${t('laps')}</th><th>${t('elapsed_col')}</th><th>${t('behind')}</th>${canEdit ? '<th></th>' : ''}
         </tr></thead><tbody id="race-results-body"></tbody></table>
       </div>
+      <div id="rr-absent"></div>
     </div>`;
 
   const csvBtn = box.querySelector('#rr-dl-csv');
@@ -1567,11 +1568,7 @@ async function renderRaceResults(box, c) {
   if (tpBtn) tpBtn.onclick = () => downloadAuthed(`/contests/${c.id}/race-results?format=pdf&doc=teampoints`, `team-points-${c.id}.pdf`);
 
   const editKey = (r) => r.bib || ('epc:' + r.epc);
-  // A league rider shown DNS because they were not on this race's start list
-  // has no entry here to edit; what can be done is removing the entry they
-  // come from (another round's start list).
-  const editCell = (r) => (canEdit
-    ? r.league_no_show ? `<td>${leagueRiderDelBtn(r)}</td>` : `<td><button class="btn small secondary rr-edit" data-key="${esc(editKey(r))}">✎ ${t('edit_result')}</button></td>` : '');
+  const editCell = (r) => (canEdit ? `<td><button class="btn small secondary rr-edit" data-key="${esc(editKey(r))}">✎ ${t('edit_result')}</button></td>` : '');
   let currentResults = data.results;
 
   const draw = (results) => {
@@ -1585,7 +1582,10 @@ async function renderRaceResults(box, c) {
     // The search (bib or name) narrows what is shown; places stay the race's.
     const search = box.querySelector('#rr-search');
     const q = search ? search.value.trim().toLowerCase().replace(/^#/, '') : '';
-    const inCat = results.filter((r) => !cat || r.category === cat);
+    const listed = results.filter((r) => !cat || r.category === cat);
+    const inCat = listed.filter((r) => !r.league_no_show);
+    const absentEl = box.querySelector('#rr-absent');
+    if (absentEl) absentEl.innerHTML = leagueAbsentHtml(listed.filter((r) => r.league_no_show && racerMatches(r, q)), canEdit, !!q);
     const rows = inCat.filter((r) => racerMatches(r, q));
     const shownEl = box.querySelector('.racer-search-count');
     if (shownEl) shownEl.textContent = q ? t('racer_search_count', { n: rows.length, total: inCat.length }) : '';
@@ -1638,9 +1638,11 @@ async function renderRaceResults(box, c) {
 
   // Admin: open the per-racer result editor (status + crossings) on ✎ click.
   if (canEdit) {
-    box.querySelector('#race-results-body').addEventListener('click', (e) => {
+    box.querySelector('#rr-absent').addEventListener('click', (e) => {
       const del = e.target.closest('.rr-lgdel');
-      if (del) { deleteLeagueRider(c, del.dataset.bib, refetch); return; }
+      if (del) deleteLeagueRider(c, del.dataset.bib, refetch);
+    });
+    box.querySelector('#race-results-body').addEventListener('click', (e) => {
       const btn = e.target.closest('.rr-edit');
       if (!btn) return;
       const row = currentResults.find((r) => editKey(r) === btn.dataset.key);
@@ -2250,7 +2252,7 @@ function liveRaceView(results, id, dist, cat, gender, raceDone, checkpoints) {
   const finished = scope.filter((r) => r.status === 'finished').sort((a, b) => (a.rank || 1e9) - (b.rank || 1e9));
   const onCourse = scope.filter((r) => r.status === 'on_course');
   const notStarted = scope.filter((r) => r.status === 'not_started');
-  const dns = scope.filter((r) => r.status === 'DNS');
+  const dns = scope.filter((r) => r.status === 'DNS' && !r.league_no_show); // entered here and did not start
   const dnf = scope.filter((r) => r.status === 'DNF');
   const dsq = scope.filter((r) => r.status === 'DSQ');
   const leader = finished[0] || null;
@@ -2373,7 +2375,7 @@ function filteredResultsTable(results, id, dist, cat, gender) {
   else if (gender === 'Female') scope = scope.filter((r) => isFemaleW(r.gender));
   if (cat) scope = scope.filter((r) => r.category === cat);
   const finished = scope.filter((r) => r.status === 'finished').sort((a, b) => (a.rank || 1e9) - (b.rank || 1e9));
-  const others = scope.filter((r) => r.status !== 'finished');
+  const others = scope.filter((r) => r.status !== 'finished' && !r.league_no_show);
   const leader = finished[0] || null;
   const genderCrumb = gender === 'Male' ? t('male') + ' ' : gender === 'Female' ? t('female') + ' ' : '';
   const crumb = `${esc(dist || t('overall'))} ${genderCrumb}- ${cat ? esc(cat) : t('overall')}`;
@@ -2399,7 +2401,8 @@ function filteredResultsTable(results, id, dist, cat, gender) {
       <th>${t('place')}</th><th>${t('bib')}</th>
       <th>${t('participant')}</th>
       <th>${t('category')}</th><th>${t('gender_col')}</th><th>${t('finish_time')}</th><th>${t('difference')}</th>
-    </tr></thead><tbody>${finishedHtml}${othersHtml}</tbody></table></div>`;
+    </tr></thead><tbody>${finishedHtml}${othersHtml}</tbody></table></div>
+    ${leagueAbsentHtml(scope.filter((r) => r.league_no_show), false)}`;
 }
 
 // Initials for a winner's medal disc: "קראל לוי" → "קל".
@@ -2505,7 +2508,29 @@ function topFinishersTables(results, sport) {
 // A league rider who is DNS here only because another round's start list has
 // them: the organizer can remove that entry from the race(s) it comes from.
 function leagueRiderDelBtn(r) {
-  return `<button class="btn small danger rr-lgdel" data-bib="${esc(r.bib || '')}" title="${t('league_rider_del_hint')}">🗑 ${t('delete')}</button>`;
+  return `<button class="btn small secondary rr-lgdel" data-bib="${esc(r.bib || '')}" title="${t('league_rider_del_hint')}">${t('league_rider_del')}</button>`;
+}
+
+// The league's riders who are not on this race's start list. A finished round
+// carries them as DNS for the season's sake, but in the table itself they read
+// as this race's own entries — left over, it seemed, from a list that had just
+// been replaced. So: a closed line under it. `open` (a search that matches some
+// of them) shows them; otherwise it stays as it was last left.
+let leagueAbsentOpen = false;
+document.addEventListener('toggle', (e) => {
+  if (e.target.matches && e.target.matches('.league-absent:not([data-found])')) leagueAbsentOpen = e.target.open;
+}, true); // toggle does not bubble
+function leagueAbsentHtml(rows, editable, open) {
+  if (!rows.length) return '';
+  const sorted = [...rows].sort((a, b) => (Number(a.bib) || 1e9) - (Number(b.bib) || 1e9));
+  return `<details class="league-absent"${open ? ' data-found' : ''}${open || leagueAbsentOpen ? ' open' : ''}>
+    <summary>${t('league_absent_title')} <strong>(${rows.length})</strong></summary>
+    <p class="muted">${t('league_absent_help')}</p>
+    <div style="overflow-x:auto"><table class="board"><thead><tr>
+      <th>${t('bib')}</th><th>${t('participant')}</th><th>${t('category')}</th><th>${t('distance')}</th>${editable ? '<th></th>' : ''}</tr></thead>
+      <tbody>${sorted.map((r) => `<tr><td><strong>${esc(r.bib || '')}</strong></td><td>${nameWithTeam(r)}</td>
+        <td>${esc(r.category || '')}</td><td>${esc(r.distance || '')}</td>${editable ? `<td>${leagueRiderDelBtn(r)}</td>` : ''}</tr>`).join('')}</tbody></table></div>
+  </details>`;
 }
 async function deleteLeagueRider(c, bib, refetch) {
   try {
@@ -2533,9 +2558,7 @@ function fullResultsTable(results, editable, checkpoints, sport) {
   const OVERALL_PODIUM = overallPodium(sport);
   const cps = checkpoints || [];
   const eKey = (r) => r.bib || ('epc:' + r.epc);
-  const eCell = (r) => (editable
-    ? r.league_no_show ? `<td>${leagueRiderDelBtn(r)}</td>`
-      : `<td><button class="btn small secondary rr-edit" data-key="${esc(eKey(r))}">✎ ${t('edit_result')}</button></td>` : '');
+  const eCell = (r) => (editable ? `<td><button class="btn small secondary rr-edit" data-key="${esc(eKey(r))}">✎ ${t('edit_result')}</button></td>` : '');
   // A split cell per checkpoint (elapsed-from-gun), blank until the racer passes.
   const cpHeads = cps.map((cp) => `<th title="${esc(cp.location || '')}">${esc(cp.name)}</th>`).join('');
   const cpCells = (r) => cps.map((cp) => {
@@ -2543,7 +2566,7 @@ function fullResultsTable(results, editable, checkpoints, sport) {
     return `<td class="muted" style="font-variant-numeric:tabular-nums">${s ? esc(s.elapsed) : ''}</td>`;
   }).join('');
   const cols = (editable ? 9 : 8) + cps.length;
-  const byDist = groupByDistance(results);
+  const byDist = groupByDistance(results.filter((r) => !r.league_no_show));
   const dists = [...byDist.keys()].sort();
   const sections = dists.map((d) => {
     const all = byDist.get(d);
@@ -2575,7 +2598,8 @@ function fullResultsTable(results, editable, checkpoints, sport) {
       <th>${t('category_place')}</th><th>${t('laps')}</th><th>${t('elapsed_col')}</th><th>${t('behind')}</th>${cpHeads}${editable ? '<th></th>' : ''}</tr></thead>
       <tbody>${finRows}${otherRows}</tbody></table></div>`;
   }).join('');
-  return sections || `<p class="muted">${t('no_results_yet')}</p>`;
+  return (sections || `<p class="muted">${t('no_results_yet')}</p>`)
+    + leagueAbsentHtml(results.filter((r) => r.league_no_show), editable);
 }
 
 // Search a start list by bib or name: a number matches bibs that start with

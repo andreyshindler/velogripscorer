@@ -536,6 +536,11 @@ html[dir="rtl"] #toast { transform: translateX(50%); }
   padding: 4px 8px; border-radius: var(--r-sm);
 }
 .modal-back:hover { background: var(--surface-2); }
+/* League riders not entered in this race: a closed line under the results. */
+.league-absent { margin-top: 14px; border: 1px solid var(--border); border-radius: 12px; padding: 0 14px; }
+.league-absent summary { cursor: pointer; padding: 12px 0; color: var(--muted); }
+.league-absent[open] { padding-bottom: 12px; }
+.league-absent p { margin: 0 0 8px; font-size: .88rem; }
 /* Importing a start list over an existing one: the two ways, side by side in words. */
 .import-mode { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin: 10px 0; }
 .import-mode h4 { margin: 0 0 4px; }
