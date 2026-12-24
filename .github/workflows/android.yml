@@ -37,6 +37,10 @@ on:
         description: 'Print the race console screenshots from the tests to the log (base64)'
         type: boolean
         default: false
+      restore_commit:
+        description: "With restore_main: an older commit of main to go back to (empty = main as it is)"
+        type: string
+        default: ''
       # Re-opening the tablet's ADB port without a cable. After a restart the
       # tablet stops listening on 5555 ("Connection refused") and only
       # `adb tcpip 5555` brings it back — which needed a USB cable and a
@@ -76,7 +80,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.restore_main && 'main' || '' }}
+          ref: ${{ inputs.restore_main && (inputs.restore_commit || 'main') || '' }}
           # versionCode is the commit count (see app/build.gradle); the default
           # shallow clone would make every build report 1.
           fetch-depth: 0
