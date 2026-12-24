@@ -586,7 +586,7 @@ async function loadHomeSummary() {
 }
 
 // A finished race on the home page: a date tile, the sport's colour down the
-// side, and its top three (loaded after the cards are up).
+// side, and its overall podium (loaded after the cards are up).
 function homeRaceCard(c, i) {
   const d = toInstant(c.first_gun_at || c.start_at);
   const day = Number.isNaN(d.getTime()) ? '' : d.getDate();
@@ -619,13 +619,13 @@ async function loadRecentFinished() {
       ? `<h2 class="home-h">🏁 ${t('recently_finished')}</h2>
          <div class="home-races">${list.map(homeRaceCard).join('')}</div>`
       : `<p class="muted">${t('no_finished_races')}</p>`;
-    // Each card's top three, one request a card (the first six at most).
+    // Each card's podium, one request a card (the first six at most).
     list.slice(0, 6).forEach(async (c) => {
       try {
         const p = await api(`/contests/${c.id}/podium`);
         const el = box.querySelector(`[data-pod="${c.id}"]`);
         if (el && p.top.length) {
-          el.innerHTML = p.top.map((r, k) => `<span class="hr-row"><span>${['🥇', '🥈', '🥉'][k]} ${esc(r.participant)}</span><em><bdi>${esc(r.elapsed)}</bdi></em></span>`).join('')
+          el.innerHTML = p.top.map((r, k) => `<span class="hr-row"><span>${MEDALS[k + 1] || ''} ${esc(r.participant)}</span><em><bdi>${esc(r.elapsed)}</bdi></em></span>`).join('')
             + (p.distances.length > 1 && p.distance ? `<small class="muted">${esc(p.distance)}</small>` : '');
           el.classList.add('in');
         }

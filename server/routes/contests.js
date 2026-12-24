@@ -309,7 +309,8 @@ router.get('/home-summary', (req, res) => {
   res.json({ stats, next });
 });
 
-// A finished race's top three, for a card: the overall of its main distance
+// A finished race's overall podium, for a card: the places that get a medal,
+// five in cycling and three in running (overallPodium in app.js), of its main distance
 // (the one most people finished), with how many finished and entered.
 router.get('/contests/:id/podium', (req, res) => {
   const c = db.prepare('SELECT * FROM contests WHERE id = ?').get(req.params.id);
@@ -325,7 +326,8 @@ router.get('/contests/:id/podium', (req, res) => {
     byDist.get(d).push(r);
   }
   const main = [...byDist.entries()].sort((a, b) => b[1].length - a[1].length)[0];
-  const top = main ? main[1].slice().sort((a, b) => (b.laps || 0) - (a.laps || 0) || a.elapsed_ms - b.elapsed_ms).slice(0, 3) : [];
+  const top = main ? main[1].slice().sort((a, b) => (b.laps || 0) - (a.laps || 0) || a.elapsed_ms - b.elapsed_ms)
+    .slice(0, isTimeOnlySport(c.sport) ? 3 : 5) : [];
   res.json({
     distance: main ? main[0] : '', distances: [...byDist.keys()].filter(Boolean).sort(),
     finishers: fin.length, entrants: entered.length,
