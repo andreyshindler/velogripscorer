@@ -549,6 +549,7 @@
     <string name="record_manual">⏱ Record</string>
     <string name="standings">Live standings</string>
     <string name="start_gun">▶ Start</string>
+    <string name="restart_race_button">↺ Restart race</string>
     <string name="restart_gun">↺ Restart</string>
     <string name="restart_gun_confirm">This wave already started. Restart and reset its gun time?</string>
     <string name="not_started_wave">not started</string>

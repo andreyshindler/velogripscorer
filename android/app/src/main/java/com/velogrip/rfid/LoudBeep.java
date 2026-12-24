@@ -60,6 +60,9 @@ final class LoudBeep {
         if (cached != null) return cached;
         short amp = (short) Math.round(32767 * Math.max(1, Math.min(100, volume)) / 100.0);
         java.util.ArrayList<Short> out = new java.util.ArrayList<>();
+        // The tablet's speaker sleeps after a few quiet seconds and loses the
+        // first instant of the next sound: of a 140 ms beep, most of it.
+        silence(out, WAKE_MS);
         if ("single".equals(key)) {          // one Triple-alert burst, a little longer
             square(out, 3100, 3100, 140, amp);
         } else if ("triple".equals(key)) {
@@ -94,6 +97,52 @@ final class LoudBeep {
     private static void silence(java.util.List<Short> out, int ms) {
         for (int i = 0, n = RATE * ms / 1000; i < n; i++) out.add((short) 0);
     }
+
+    private static final int WAKE_MS = 120;
+
+    /**
+     * The start horn: one long blast, or three short. Made here, not with a
+     * ToneGenerator: its only tone that lasts is the telephone dial tone, two
+     * soft notes near 400 Hz that a tablet's speaker barely plays (the log said
+     * "played, full volume" and nobody heard it). This is an air horn's chord
+     * driven into clipping, so most of it lies between 1 and 4 kHz. It starts at
+     * once, with no lead-in: the gun is stamped at its first instant.
+     */
+    static synchronized short[] hornPcm(boolean oneLong, int volume) {
+        String id = "horn" + oneLong + "@" + volume;
+        short[] cached = PCM.get(id);
+        if (cached != null) return cached;
+        double amp = 32767 * Math.max(1, Math.min(100, volume)) / 100.0;
+        java.util.ArrayList<Short> out = new java.util.ArrayList<>();
+        if (oneLong) {
+            horn(out, 1500, amp);
+        } else {
+            horn(out, 180, amp);
+            silence(out, 170);
+            horn(out, 180, amp);
+            silence(out, 170);
+            horn(out, 400, amp);
+        }
+        short[] s = new short[out.size()];
+        for (int i = 0; i < s.length; i++) s[i] = out.get(i);
+        PCM.put(id, s);
+        return s;
+    }
+
+    private static void horn(java.util.List<Short> out, int ms, double amp) {
+        int n = RATE * ms / 1000, attack = RATE * 4 / 1000, release = RATE * 30 / 1000;
+        double[] chord = {932.33, 1174.66, 1396.91}; // A#5 D6 F6
+        for (int i = 0; i < n; i++) {
+            double t = i / (double) RATE, v = 0;
+            for (double f : chord) v += Math.sin(2 * Math.PI * f * t) + 0.5 * Math.sin(4 * Math.PI * f * t);
+            v = Math.max(-1, Math.min(1, v * 1.6));
+            double env = Math.min(1.0, i / (double) attack) * Math.min(1.0, (n - 1 - i) / (double) release);
+            out.add((short) Math.round(v * env * amp));
+        }
+    }
+
+    /** The start horn on the alarm stream; returns its length in ms. */
+    static int playHorn(boolean oneLong, int volume) { return play(hornPcm(oneLong, volume)); }
 
     /** Play a synthesized sound on the alarm stream; returns its length in ms. */
     static int playSynth(Prefs prefs, int volume) {

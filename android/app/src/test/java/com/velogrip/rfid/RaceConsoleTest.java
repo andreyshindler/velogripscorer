@@ -63,6 +63,7 @@ public class RaceConsoleTest {
         shoot(a, "before");
         assertEquals(View.VISIBLE, a.findViewById(R.id.cameraBanner).getVisibility());
         assertEquals(View.INVISIBLE, a.findViewById(R.id.finishButton).getVisibility());
+        assertEquals(View.GONE, a.findViewById(R.id.restartButton).getVisibility());
         assertBibs(a, 28);
         assertTrue(text(a, R.id.raceSubtitle).startsWith("MTB – XCO · 3 "));
         assertTrue(text(a, R.id.raceSubtitle).endsWith("(56/4)"));
@@ -76,6 +77,24 @@ public class RaceConsoleTest {
         assertEquals(View.VISIBLE, a.findViewById(R.id.jcCard).getVisibility());
         assertEquals(View.VISIBLE, a.findViewById(R.id.finishButton).getVisibility());
         assertBibs(a, 28);
+        // Restart is at hand, and asks before it clears anything.
+        a.findViewById(R.id.restartButton).performClick();
+        assertTrue(org.robolectric.shadows.ShadowAlertDialog.getLatestDialog().isShowing());
+        assertEquals(1, store.waves().stream().filter(w -> w.startedAtMs != null).count());
+    }
+
+    /** Loud enough to carry: driven close to full scale, and at full volume
+     *  from the first instant the gun is stamped at. */
+    @Test
+    public void hornIsLoud() {
+        for (boolean oneLong : new boolean[]{true, false}) {
+            short[] s = LoudBeep.hornPcm(oneLong, 100);
+            double sum = 0;
+            for (int i = 0; i < 44100 / 10; i++) sum += (double) s[i] * s[i];
+            double rms = Math.sqrt(sum / 4410) / 32767;
+            System.out.println("horn " + (s.length * 1000 / 44100) + " ms, first 100 ms at " + rms + " of full scale");
+            assertTrue("only " + rms, rms > 0.7);
+        }
     }
 
     @Test
@@ -180,7 +199,8 @@ public class RaceConsoleTest {
             assertEquals("tile " + i + " is cut off", tile.getHeight(), all.height());
             assertWhole(tile);
         }
-        for (int id : new int[]{R.id.clockText, R.id.clockSub, R.id.jcStatus, R.id.jcUndo}) assertWhole(a, id);
+        for (int id : new int[]{R.id.clockText, R.id.clockSub, R.id.jcStatus, R.id.jcUndo,
+                R.id.restartButton, R.id.finishButton}) assertWhole(a, id);
     }
 
     private static void assertWhole(RaceTimingActivity a, int id) { assertWhole(a.findViewById(id)); }

@@ -1,9 +1,7 @@
 package com.velogrip.rfid;
 
 import android.content.Context;
-import android.media.AudioManager;
 import android.media.MediaPlayer;
-import android.media.ToneGenerator;
 import android.os.Handler;
 import android.os.Looper;
 
@@ -50,29 +48,16 @@ final class StartSound {
         // Heard with or without a reader: the volume is up for the tone and the
         // spoken line after it (about 1.8 s + up to 5 s), then back.
         LoudBeep.boostFor(ctx, 8000);
+        int ms = 0;
         try {
-            final ToneGenerator tg =
-                    new ToneGenerator(LoudBeep.STREAM, prefs.beepVolume()); // loud, like the rider beep
-            Handler h = new Handler(Looper.getMainLooper());
-            if (prefs.startBeepLong()) {
-                // TONE_PROP_BEEP has a short fixed length; use a continuous tone
-                // so it actually sustains for ~1.5 seconds (a "go" horn).
-                tg.startTone(ToneGenerator.TONE_SUP_DIAL, 1500);
-                h.postDelayed(tg::release, 1700);
-            } else {
-                tg.startTone(ToneGenerator.TONE_PROP_BEEP, 180);
-                h.postDelayed(() -> tg.startTone(ToneGenerator.TONE_PROP_BEEP, 180), 350);
-                h.postDelayed(() -> tg.startTone(ToneGenerator.TONE_PROP_BEEP, 400), 700);
-                h.postDelayed(tg::release, 1400);
-            }
-            if (clipName != null) {
-                final Context app = ctx.getApplicationContext();
-                final int volume = prefs.beepVolume();
-                h.postDelayed(() -> say(app, volume, clipName),
-                        prefs.startBeepLong() ? 1800 : 1500);
-            }
+            ms = LoudBeep.playHorn(prefs.startBeepLong(), prefs.beepVolume());
         } catch (RuntimeException ignored) {
-            // some devices refuse the tone generator; the race still starts
+            // no horn on this device; the race still starts, and is announced
+        }
+        if (clipName != null) {
+            final Context app = ctx.getApplicationContext();
+            final int volume = prefs.beepVolume();
+            new Handler(Looper.getMainLooper()).postDelayed(() -> say(app, volume, clipName), ms + 300);
         }
     }
 

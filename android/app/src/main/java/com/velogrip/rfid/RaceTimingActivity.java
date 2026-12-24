@@ -251,6 +251,10 @@ public class RaceTimingActivity extends BaseActivity {
         });
         findViewById(R.id.backButton).setOnClickListener(v -> goBack());
         findViewById(R.id.finishButton).setOnClickListener(v -> finishRace());
+        TextView restartButton = findViewById(R.id.restartButton);
+        restartButton.setOnClickListener(v -> restartRace());
+        // A phone has no room for the words beside Finish.
+        if (getResources().getConfiguration().screenWidthDp < 500) restartButton.setText("↺");
         findViewById(R.id.clockButton).setOnClickListener(v -> {
             // Nothing to time before a mass start: the clock sets its adjustment.
             if (!anyGun && !multiWave) pickClockAdjust(); else onTimer();
@@ -374,6 +378,7 @@ public class RaceTimingActivity extends BaseActivity {
         findViewById(R.id.jcCard).setBackground(card(0xFF151C2B, 0xFF2A3550, 20));
         findViewById(R.id.tabBar).setBackground(card(C_CARD, 0xFF1F2840, 14));
         findViewById(R.id.finishButton).setBackground(card(0xFF43B54F, 0, 20));
+        findViewById(R.id.restartButton).setBackground(card(C_BTN, 0xFF6B5330, 20));
         findViewById(R.id.prevPage).setBackground(card(C_BTN, 0, 10));
         findViewById(R.id.nextPage).setBackground(card(C_BTN, 0, 10));
         findViewById(R.id.finishCounter).setBackground(card(0xFF1F3A2A, 0, 10));
@@ -1191,6 +1196,7 @@ public class RaceTimingActivity extends BaseActivity {
         // Nothing to finish before the gun; hidden, not gone, so the grid's
         // height does not change under the operator.
         findViewById(R.id.finishButton).setVisibility(anyGun ? View.VISIBLE : View.INVISIBLE);
+        findViewById(R.id.restartButton).setVisibility(anyGun ? View.VISIBLE : View.GONE);
         LinearLayout.LayoutParams startLp = (LinearLayout.LayoutParams) startWaveButton.getLayoutParams();
         int gap = anyGun ? dp(6) : 0; // a wave still to go: under the numbers
         if (startLp.topMargin != gap) { startLp.topMargin = gap; startWaveButton.setLayoutParams(startLp); }

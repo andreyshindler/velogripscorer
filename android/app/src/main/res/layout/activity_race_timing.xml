@@ -587,6 +587,22 @@
             android:textColor="#FFE07A"
             android:textSize="14sp" />
 
+        <!-- A false start: asks what to do with the times before anything goes. -->
+        <TextView
+            android:id="@+id/restartButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="10dp"
+            android:contentDescription="@string/rc_restart_title"
+            android:maxLines="1"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="11dp"
+            android:text="@string/restart_race_button"
+            android:textColor="#FFC46B"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
         <TextView
             android:id="@+id/finishButton"
             android:layout_width="wrap_content"

@@ -549,6 +549,7 @@
     <string name="record_manual">⏱ רשום</string>
     <string name="standings">דירוג חי</string>
     <string name="start_gun">▶ זנק</string>
+    <string name="restart_race_button">↺ הפעל מחדש</string>
     <string name="restart_gun">↺ זנק מחדש</string>
     <string name="restart_gun_confirm">המקצה כבר זונק. לזנק מחדש ולאפס את זמן הזינוק?</string>
     <string name="not_started_wave">לא זונק</string>
