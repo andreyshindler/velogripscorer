@@ -957,3 +957,13 @@ html[dir="ltr"] .lg-row.t1 { background: linear-gradient(to right, rgba(245, 197
 .hero-stats span { display: block; }
 .hs-split { display: flex; justify-content: center; gap: 6px; font-size: .62rem; line-height: 1.1; opacity: .85; margin-top: 0; }
 .hs-split span { display: inline; font-size: inherit; opacity: 1; white-space: nowrap; }
+/* The stat boxes stay on one row, on a phone too (a fourth box used to wrap
+   onto a row of its own); the by-sport icons sit on dark chips to stand out
+   against the green. */
+.hero-stats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; max-width: 520px; margin-inline: auto; }
+.hero-stats div { min-width: 0; padding-inline: 4px; }
+.hero-stats span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: clamp(.62rem, 2.6vw, .74rem); }
+.hero-stats b { font-size: clamp(1.1rem, 5vw, 1.35rem); }
+.hs-split { gap: 3px; flex-wrap: nowrap; margin-top: 0; opacity: 1; }
+.hs-split span { display: inline-flex; align-items: center; gap: 2px; padding: 0 4px; border-radius: 99px; background: rgba(0, 0, 0, .28);
+  font-size: .62rem; font-weight: 700; line-height: 1.25; overflow: visible; }
