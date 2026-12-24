@@ -1889,6 +1889,7 @@ public class RaceTimingActivity extends BaseActivity {
             float ringFrac = -1f;   // lap ring: laps done / target (multi-lap riders on course)
             int ringColor = 0;
             boolean dim = false;    // not started / not seen: faded
+            int stripeColor = 0;    // wave race: a thin bar in the wave's colour
             if (t instanceof String) { // No Bib / Unknown Racer
                 tile.setBackground(card(0xFF2B3550, 0xFF35406A, 16));
                 tile.addView(line(getString(R.string.no_bib), 17, true, 0xFFFFFFFF));
@@ -1931,13 +1932,7 @@ public class RaceTimingActivity extends BaseActivity {
                         : getString(R.string.tap_to_finish);
                 boolean tagWave = multiWave && r.wave != null && !r.wave.isEmpty();
                 if (tagWave) {
-                    // A thin colour bar so the wave reads at a glance.
-                    View stripe = new View(this);
-                    stripe.setBackground(roundedTile(waveColor(r.wave)));
-                    LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(30), dp(4));
-                    slp.bottomMargin = dp(3);
-                    stripe.setLayoutParams(slp);
-                    tile.addView(stripe);
+                    stripeColor = waveColor(r.wave);
                     status = r.wave + " · " + status;
                 }
                 if (showNames && r.name != null && !r.name.trim().isEmpty()) {
@@ -1981,6 +1976,15 @@ public class RaceTimingActivity extends BaseActivity {
             holder.addView(tile, new android.widget.FrameLayout.LayoutParams(
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT));
             if (dim) holder.setAlpha(0.5f);
+            if (stripeColor != 0) {
+                // On the tile's top edge, so it takes no height from the text.
+                View stripe = new View(this);
+                stripe.setBackground(roundedTile(stripeColor));
+                android.widget.FrameLayout.LayoutParams sl = new android.widget.FrameLayout.LayoutParams(
+                        dp(30), dp(3), Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+                sl.topMargin = dp(2);
+                holder.addView(stripe, sl);
+            }
             if (ringFrac >= 0) {
                 LapRing ring = new LapRing(this, ringFrac, ringColor, dp(3));
                 android.widget.FrameLayout.LayoutParams rl = new android.widget.FrameLayout.LayoutParams(

@@ -70,15 +70,37 @@ public class RaceConsoleTest {
 
     @Test
     public void racing() throws Exception {
-        long gun = System.currentTimeMillis() - 85 * 60_000;
-        store.startWave("", gun, true);
-        for (int i = 0; i < 40; i++) store.recordPassing("chip" + (10 + i), gun + (24 * 60 + i * 9) * 1000L);
-        for (int lap = 2; lap <= 3; lap++) store.recordPassing("chip14", gun + lap * 25 * 60_000L);
+        firstLap();
         RaceTimingActivity a = open();
         shoot(a, "racing");
         assertEquals(View.VISIBLE, a.findViewById(R.id.jcCard).getVisibility());
         assertEquals(View.VISIBLE, a.findViewById(R.id.finishButton).getVisibility());
         assertBibs(a, 28);
+    }
+
+    @Test
+    public void racingWithAWinner() throws Exception {
+        long gun = firstLap();
+        for (int lap = 2; lap <= 3; lap++) store.recordPassing("chip14", gun + lap * 25 * 60_000L);
+        RaceTimingActivity a = open();
+        shoot(a, "winner");
+        assertBibs(a, 24); // the winner's strip takes a row
+    }
+
+    @Test
+    @Config(qualifiers = "iw-ldrtl-w600dp-h887dp-tvdpi")
+    public void racingInHebrew() throws Exception {
+        firstLap();
+        RaceTimingActivity a = open();
+        shoot(a, "hebrew");
+        assertBibs(a, 28);
+    }
+
+    private long firstLap() {
+        long gun = System.currentTimeMillis() - 85 * 60_000;
+        store.startWave("", gun, true);
+        for (int i = 0; i < 40; i++) store.recordPassing("chip" + (10 + i), gun + (24 * 60 + i * 9) * 1000L);
+        return gun;
     }
 
     @Test
@@ -88,6 +110,7 @@ public class RaceConsoleTest {
             store.upsertRacer(new RaceStore.Racer("chip" + (10 + i), String.valueOf(10 + i),
                     FIRST[i % FIRST.length] + " " + LAST[i % LAST.length], "", i < 30 ? "גברים" : "נשים", "", "", "M"));
         }
+        store.upsertWave("נשים", null, true);
         store.startWave("גברים", System.currentTimeMillis() - 5 * 60_000, true);
         RaceTimingActivity a = open();
         shoot(a, "waves");
