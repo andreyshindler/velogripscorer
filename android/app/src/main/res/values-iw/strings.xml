@@ -234,8 +234,6 @@
     <string name="next_category">קטגוריה\nהבאה</string>
     <string name="view_option_unsupported">אפשרות תצוגה זו אינה נתמכת עדיין.</string>
     <string name="finish_split">סיום  +%1$s</string>
-    <string name="timing_hint">הקש על הטיימר או הזן מספר חזה מראש | %1$d - %2$d/%3$d</string>
-    <string name="page_counts">%1$d - %2$d/%3$d</string>
     <string name="last_tap">%1$s  %2$s  +%3$s:  %4$s</string>
     <string name="last_read">נקרא: %1$s</string>
     <string name="show_names">הצג שמות</string>
@@ -732,8 +730,6 @@
     <string name="pregun_clock_item">תיקון שעון: %1$s</string>
     <string name="start_race_first">קודם מזנקים את המרוץ</string>
     <string name="pregun_title">לפני הזינוק</string>
-    <string name="live_chip_on">LIVE פעיל</string>
-    <string name="live_chip_off">LIVE כבוי</string>
     <string name="clock_chip">⏱ שעון %1$s</string>
     <string name="live_badge_on">● LIVE</string>
     <string name="live_badge_off">LIVE כבוי</string>
@@ -828,14 +824,10 @@
     <string name="kpi_leader">מוביל</string>
     <string name="kpi_riders">רוכבים</string>
     <string name="kpi_distances">מרחקים</string>
-    <string name="kpi_laps">הקפות</string>
-    <string name="kpi_waves">גלים</string>
     <string name="tab_grid">אריחים</string>
     <string name="tab_list">רשימת סיום</string>
     <string name="tab_progress">התקדמות</string>
     <string name="clock_waiting_gun">ממתין לזינוק</string>
-    <string name="clock_elapsed">זמן מהזינוק · %1$s</string>
-    <string name="clock_waiting_badge">%1$d ממתינים</string>
     <string name="pill_reader_ok">קורא %1$s</string>
     <string name="pill_reader_connecting">מתחבר לקורא…</string>
     <string name="pill_reader_off">הקורא מנותק · מנסה שוב ⓘ</string>
@@ -879,11 +871,9 @@
         <item quantity="one">הקפה</item>
         <item quantity="other">%d הקפות</item>
     </plurals>
-    <string name="kpi_men_women">גברים/נשים</string>
     <string name="label_camera_check">בדיקת מצלמת סיום</string>
     <string name="label_camera_check_help">לפני היריה הראשונה: \"המצלמה מקליטה?\". בכל יריה: הבהוב מסך מלא עם השעה, כדי שרגע הזינוק יסומן בסרטון.</string>
     <string name="camera_check_title">🎥 המצלמה מקליטה?</string>
-    <string name="camera_check_sub">הדלק את ה-GoPro והתחל להקליט לפני הזינוק, כדי שיהיה סרטון של קו הסיום</string>
     <string name="camera_check_yes">✓ כן, מקליטה</string>
     <string name="camera_check_none">אין מצלמה</string>
 </resources>

@@ -69,6 +69,9 @@ public final class Prefs {
     // clocks run without anyone pressing start.
     public long gunsClearedAt() { return sp.getLong("gunsClearedAt", 0L); }
     public void setGunsClearedAt(long ms) { sp.edit().putLong("gunsClearedAt", ms).apply(); }
+    /** Names on the bib tiles: on until the operator hides them. */
+    public boolean showNames() { return sp.getBoolean("showNames", true); }
+    public void setShowNames(boolean on) { sp.edit().putBoolean("showNames", on).apply(); }
     /** The race console's tab: 0 = Grid, 1 = Finish list. */
     public int consoleTab() { return sp.getInt("consoleTab", 0); }
     public void setConsoleTab(int tab) { sp.edit().putInt("consoleTab", tab).apply(); }

@@ -1,0 +1,161 @@
+package com.velogrip.rfid;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Rect;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
+
+import com.velogrip.rfid.db.RaceStore;
+
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.android.controller.ActivityController;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.shadows.ShadowLooper;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * The race console at the race tablet's size (800×1340, less the system bars),
+ * with a 60-rider, 3-lap mass start: how many bibs it shows, and that nothing
+ * on the way there is cut off. Screenshots go to app/build/screens.
+ */
+@RunWith(RobolectricTestRunner.class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = 33, qualifiers = "w600dp-h887dp-tvdpi")
+public class RaceConsoleTest {
+    private static final String[] FIRST = {"יואב", "נועם", "איתי", "דניאל", "עידו", "תומר", "רועי", "אלון", "גיא", "עומר"};
+    private static final String[] LAST = {"כהן", "לוי", "מזרחי", "פרץ", "ביטון", "אברהם-פרידמן", "שפירא"};
+
+    private Prefs prefs;
+    private RaceStore store;
+
+    @Before
+    public void race() {
+        prefs = new Prefs(RuntimeEnvironment.getApplication());
+        store = new RaceStore(RuntimeEnvironment.getApplication());
+        prefs.setContestTitle("תחרות לדוגמה");
+        prefs.setSport("MTB – Cross-country (XCO)");
+        prefs.setStartType(RaceSetupActivity.TYPE_MASS);
+        prefs.setRecordLaps(true);
+        prefs.setRaceLaps(3);
+        for (int i = 0; i < 60; i++) {
+            store.upsertRacer(new RaceStore.Racer("chip" + (10 + i), String.valueOf(10 + i),
+                    FIRST[i % FIRST.length] + " " + LAST[i % LAST.length], "", "", "", "", i < 56 ? "M" : "F"));
+        }
+    }
+
+    @Test
+    public void beforeTheGun() throws Exception {
+        RaceTimingActivity a = open();
+        shoot(a, "before");
+        assertEquals(View.VISIBLE, a.findViewById(R.id.cameraBanner).getVisibility());
+        assertEquals(View.INVISIBLE, a.findViewById(R.id.finishButton).getVisibility());
+        assertBibs(a, 28);
+        assertTrue(text(a, R.id.raceSubtitle).startsWith("MTB – XCO · 3 "));
+        assertTrue(text(a, R.id.raceSubtitle).endsWith("(56/4)"));
+    }
+
+    @Test
+    public void racing() throws Exception {
+        long gun = System.currentTimeMillis() - 85 * 60_000;
+        store.startWave("", gun, true);
+        for (int i = 0; i < 40; i++) store.recordPassing("chip" + (10 + i), gun + (24 * 60 + i * 9) * 1000L);
+        for (int lap = 2; lap <= 3; lap++) store.recordPassing("chip14", gun + lap * 25 * 60_000L);
+        RaceTimingActivity a = open();
+        shoot(a, "racing");
+        assertEquals(View.VISIBLE, a.findViewById(R.id.jcCard).getVisibility());
+        assertEquals(View.VISIBLE, a.findViewById(R.id.finishButton).getVisibility());
+        assertBibs(a, 28);
+    }
+
+    @Test
+    public void waveRaceWithAGunToGo() throws Exception {
+        prefs.setStartType(RaceSetupActivity.TYPE_WAVE);
+        for (int i = 0; i < 60; i++) {
+            store.upsertRacer(new RaceStore.Racer("chip" + (10 + i), String.valueOf(10 + i),
+                    FIRST[i % FIRST.length] + " " + LAST[i % LAST.length], "", i < 30 ? "גברים" : "נשים", "", "", "M"));
+        }
+        store.startWave("גברים", System.currentTimeMillis() - 5 * 60_000, true);
+        RaceTimingActivity a = open();
+        shoot(a, "waves");
+        // The numbers and the next wave's gun share the space beside the clock.
+        assertEquals(View.VISIBLE, a.findViewById(R.id.kpiRow).getVisibility());
+        assertEquals(View.VISIBLE, a.findViewById(R.id.startWaveButton).getVisibility());
+        assertWhole(a, R.id.startWaveLabel);
+        assertBibs(a, 20);
+    }
+
+    @Test
+    public void hiddenNamesStayHidden() {
+        RaceTimingActivity a = open();
+        assertEquals(a.getString(R.string.hide_name), text(a, R.id.aNamesLabel));
+        a.findViewById(R.id.aSplits).performClick();
+        assertEquals(a.getString(R.string.show_names), text(open(), R.id.aNamesLabel));
+    }
+
+    private RaceTimingActivity open() {
+        ActivityController<RaceTimingActivity> c = Robolectric.buildActivity(RaceTimingActivity.class);
+        c.setup();
+        for (int i = 0; i < 20; i++) ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS);
+        return c.get();
+    }
+
+    private static String text(RaceTimingActivity a, int id) {
+        return ((TextView) a.findViewById(id)).getText().toString();
+    }
+
+    /** At least this many bibs on the first page, each one wholly on screen
+     *  with none of its text cut off. */
+    private static void assertBibs(RaceTimingActivity a, int atLeast) {
+        View pager = a.findViewById(R.id.bibPager);
+        ViewGroup page = (ViewGroup) ((ViewGroup) a.findViewById(R.id.bibPagerInner)).getChildAt(0);
+        int n = page.getChildCount();
+        System.out.println("bibs on the first page: " + n + ", grid " + pager.getWidth() + "x" + pager.getHeight() + "px");
+        assertTrue("only " + n + " bibs", n >= atLeast);
+        Rect all = new Rect();
+        for (int i = 0; i < n; i++) {
+            View tile = page.getChildAt(i);
+            assertTrue(tile.getGlobalVisibleRect(all));
+            assertEquals("tile " + i + " is cut off", tile.getHeight(), all.height());
+            assertWhole(tile);
+        }
+        for (int id : new int[]{R.id.clockText, R.id.clockSub, R.id.jcStatus, R.id.jcUndo}) assertWhole(a, id);
+    }
+
+    private static void assertWhole(RaceTimingActivity a, int id) { assertWhole(a.findViewById(id)); }
+
+    private static void assertWhole(View v) {
+        if (!v.isShown()) return;
+        if (v instanceof ViewGroup) {
+            for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) assertWhole(((ViewGroup) v).getChildAt(i));
+        } else if (v instanceof TextView && ((TextView) v).length() > 0) {
+            Rect r = new Rect();
+            assertTrue("\"" + ((TextView) v).getText() + "\" is off screen", v.getGlobalVisibleRect(r));
+            assertEquals("\"" + ((TextView) v).getText() + "\" is cut off", v.getHeight(), r.height());
+        }
+    }
+
+    private static void shoot(RaceTimingActivity a, String name) throws Exception {
+        View root = a.getWindow().getDecorView();
+        Bitmap b = Bitmap.createBitmap(root.getWidth(), root.getHeight(), Bitmap.Config.ARGB_8888);
+        root.draw(new Canvas(b));
+        File dir = new File("build/screens");
+        dir.mkdirs();
+        try (FileOutputStream out = new FileOutputStream(new File(dir, name + ".jpg"))) {
+            b.compress(Bitmap.CompressFormat.JPEG, 82, out);
+        }
+    }
+}

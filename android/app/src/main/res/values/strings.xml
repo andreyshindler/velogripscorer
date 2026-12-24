@@ -234,8 +234,6 @@
     <string name="next_category">Next\ncategory</string>
     <string name="view_option_unsupported">This view option is not supported yet.</string>
     <string name="finish_split">Finish  +%1$s</string>
-    <string name="timing_hint">Tap timer button or pre-enter bib | %1$d - %2$d/%3$d</string>
-    <string name="page_counts">%1$d - %2$d/%3$d</string>
     <string name="last_tap">%1$s  %2$s  +%3$s:  %4$s</string>
     <string name="last_read">Read: %1$s</string>
     <string name="show_names">Show names</string>
@@ -732,8 +730,6 @@
     <string name="pregun_clock_item">Clock adjust: %1$s</string>
     <string name="start_race_first">Start the race first</string>
     <string name="pregun_title">Before the start</string>
-    <string name="live_chip_on">LIVE ON</string>
-    <string name="live_chip_off">LIVE OFF</string>
     <string name="clock_chip">⏱ Clock %1$s</string>
     <string name="live_badge_on">● LIVE</string>
     <string name="live_badge_off">LIVE OFF</string>
@@ -828,14 +824,10 @@
     <string name="kpi_leader">Leader</string>
     <string name="kpi_riders">Riders</string>
     <string name="kpi_distances">Distances</string>
-    <string name="kpi_laps">Laps</string>
-    <string name="kpi_waves">Waves</string>
     <string name="tab_grid">Grid</string>
     <string name="tab_list">Finish list</string>
     <string name="tab_progress">Progress</string>
     <string name="clock_waiting_gun">Waiting for the gun</string>
-    <string name="clock_elapsed">Elapsed · gun %1$s</string>
-    <string name="clock_waiting_badge">%1$d waiting</string>
     <string name="pill_reader_ok">Reader %1$s</string>
     <string name="pill_reader_connecting">Reader connecting…</string>
     <string name="pill_reader_off">Reader offline · retrying ⓘ</string>
@@ -879,11 +871,9 @@
         <item quantity="one">1 lap</item>
         <item quantity="other">%d laps</item>
     </plurals>
-    <string name="kpi_men_women">Men/Women</string>
     <string name="label_camera_check">Finish camera check</string>
     <string name="label_camera_check_help">Before the first gun: \"Is the camera recording?\". At every gun: a full-screen flash with the time, so the start is marked in the video.</string>
     <string name="camera_check_title">🎥 Is the camera recording?</string>
-    <string name="camera_check_sub">Start the GoPro before the gun, for a video of the finish line</string>
     <string name="camera_check_yes">✓ Recording</string>
     <string name="camera_check_none">No camera</string>
 </resources>

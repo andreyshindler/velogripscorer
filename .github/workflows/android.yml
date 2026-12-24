@@ -29,6 +29,10 @@ on:
         description: "Put main's regular app back on the tablet (allows an older build)"
         type: boolean
         default: false
+      print_screens:
+        description: 'Print the race console screenshots from the tests to the log (base64)'
+        type: boolean
+        default: false
       # Re-opening the tablet's ADB port without a cable. After a restart the
       # tablet stops listening on 5555 ("Connection refused") and only
       # `adb tcpip 5555` brings it back — which needed a USB cable and a
@@ -81,6 +85,17 @@ jobs:
       - name: Build debug APK
         working-directory: android
         run: gradle assembleDebug --no-daemon
+      # Opens the race console at the race tablet's size and counts the bibs.
+      # Not when putting main back: that must not depend on main having tests.
+      - name: Test the race console
+        if: ${{ !inputs.restore_main }}
+        working-directory: android
+        run: gradle testDebugUnitTest --no-daemon
+      - name: Print the console's screenshots
+        if: ${{ !cancelled() && inputs.print_screens }}
+        working-directory: android/app/build/screens
+        run: |
+          for f in *.jpg; do echo "SCREEN-BEGIN $f"; base64 -w 4000 "$f"; echo "SCREEN-END $f"; done
       # Which app this is, read from the APK's own metadata: the install job
       # goes by this and never by the branch name.
       - name: Read what was built

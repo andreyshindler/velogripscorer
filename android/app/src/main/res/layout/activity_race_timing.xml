@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Race console ("Race Control"): always dark. Header · status pills · banners ·
-     clock card · Just crossed · KPI row · start/live chips · wave chips · tabs ·
-     grid (pager) or finish list · page nav + Finish · hint · bottom bar.
+     clock beside Start / the race numbers · Just crossed · wave chips · tabs ·
+     grid (pager) or finish list · page nav + hint + Finish · bottom bar.
+     Everything above the grid is kept low: each row saved is a row of bibs.
      Most colours are set in code (RaceTimingActivity), like the state colours. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
@@ -139,8 +140,9 @@
         android:layout_marginBottom="8dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="14dp"
-        android:paddingVertical="10dp"
+        android:paddingStart="14dp"
+        android:paddingEnd="4dp"
+        android:paddingVertical="4dp"
         android:visibility="gone">
         <LinearLayout
             android:layout_width="0dp"
@@ -154,12 +156,6 @@
                 android:textColor="#FFCF85"
                 android:textSize="16sp"
                 android:textStyle="bold" />
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/camera_check_sub"
-                android:textColor="#A9B4C2"
-                android:textSize="12sp" />
         </LinearLayout>
         <TextView
             android:id="@+id/cameraNone"
@@ -195,54 +191,91 @@
         android:textStyle="bold"
         android:visibility="gone" />
 
-    <!-- Clock card: tap to record a time -->
+    <!-- The clock (tap to record a time; before a mass start, to adjust it)
+         beside the start button, and once racing the four race numbers. A wave
+         race still waiting for a gun shows both, one above the other. -->
     <LinearLayout
-        android:id="@+id/clockButton"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="12dp"
-        android:gravity="center_horizontal"
-        android:orientation="vertical"
-        android:paddingHorizontal="18dp"
-        android:paddingVertical="10dp">
+        android:baselineAligned="false"
+        android:minHeight="72dp"
+        android:orientation="horizontal">
+
         <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:id="@+id/clockButton"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="42"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="5dp">
             <TextView
-                android:id="@+id/clockTitle"
-                android:layout_width="0dp"
+                android:id="@+id/clockText"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:autoSizeMaxTextSize="38sp"
+                android:autoSizeMinTextSize="16sp"
+                android:autoSizeStepGranularity="1sp"
+                android:autoSizeTextType="uniform"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="0:00.0"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/clockSub"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:singleLine="true"
+                android:text="@string/tap_to_record"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="58"
+            android:orientation="vertical">
+
+            <!-- Racing: on course · finished · DNS · leader -->
+            <LinearLayout
+                android:id="@+id/kpiRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:baselineAligned="false"
+                android:orientation="horizontal"
+                android:visibility="gone" />
+
+            <!-- Before the gun: Start race (mass) / the next wave's gun -->
+            <LinearLayout
+                android:id="@+id/startWaveButton"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:gravity="center"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-            <TextView
-                android:id="@+id/clockBadge"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="3dp"
-                android:textSize="13sp"
-                android:textStyle="bold"
-                android:visibility="gone" />
+                android:orientation="vertical"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="12dp"
+                android:visibility="gone">
+                <TextView
+                    android:id="@+id/startWaveLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:gravity="center"
+                    android:maxLines="2"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
         </LinearLayout>
-        <TextView
-            android:id="@+id/clockText"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:includeFontPadding="false"
-            android:text="0:00.0"
-            android:textSize="44sp"
-            android:textStyle="bold" />
-        <TextView
-            android:id="@+id/clockSub"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/tap_to_record"
-            android:textSize="14sp"
-            android:textStyle="bold" />
     </LinearLayout>
 
     <!-- Just crossed: the last counted crossing, big, with the two before it -->
@@ -251,16 +284,16 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="12dp"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="8dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingVertical="8dp"
+        android:paddingVertical="4dp"
         android:paddingEnd="12dp"
         android:visibility="gone">
         <View
             android:id="@+id/jcAccent"
             android:layout_width="5dp"
-            android:layout_height="64dp" />
+            android:layout_height="48dp" />
         <TextView
             android:id="@+id/jcBib"
             android:layout_width="wrap_content"
@@ -269,7 +302,7 @@
             android:includeFontPadding="false"
             android:minWidth="96dp"
             android:textColor="#FFFFFF"
-            android:textSize="52sp"
+            android:textSize="42sp"
             android:textStyle="bold" />
         <LinearLayout
             android:layout_width="0dp"
@@ -293,6 +326,7 @@
                 android:textDirection="ltr"
                 android:ellipsize="end"
                 android:singleLine="true"
+                android:includeFontPadding="false"
                 android:textColor="#E8ECF4"
                 android:textSize="19sp"
                 android:textStyle="bold" />
@@ -316,33 +350,28 @@
                 android:textSize="22sp"
                 android:textStyle="bold" />
             <LinearLayout
-                android:id="@+id/jcPrev"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:orientation="horizontal" />
-            <TextView
-                android:id="@+id/jcUndo"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:paddingStart="10dp"
-                android:paddingTop="6dp"
-                android:text="@string/jc_undo"
-                android:textColor="#FF9AA2"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView
+                    android:id="@+id/jcUndo"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="5dp"
+                    android:text="@string/jc_undo"
+                    android:textColor="#FF9AA2"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+                <LinearLayout
+                    android:id="@+id/jcPrev"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal" />
+            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
-
-    <!-- KPI row: on course · finished · DNS · leader (before the gun: riders ·
-         distances · laps · waves) -->
-    <LinearLayout
-        android:id="@+id/kpiRow"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginHorizontal="8dp"
-        android:layout_marginTop="10dp"
-        android:orientation="horizontal" />
 
     <!-- Start gate: how many riders have been read since the gun, live, while
          the start-line roll call is still deciding who is DNS. Colour, text and
@@ -361,72 +390,6 @@
         android:textSize="15sp"
         android:textStyle="bold"
         android:visibility="gone" />
-
-    <!-- Before the gun: Start race (mass) / the next wave's gun -->
-    <LinearLayout
-        android:id="@+id/startWaveButton"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginHorizontal="12dp"
-        android:layout_marginTop="10dp"
-        android:gravity="center"
-        android:orientation="vertical"
-        android:paddingVertical="15dp"
-        android:visibility="gone">
-        <TextView
-            android:id="@+id/startWaveLabel"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textColor="#FFFFFFFF"
-            android:textSize="20sp"
-            android:textStyle="bold" />
-    </LinearLayout>
-
-    <!-- Before the first gun: live results and clock adjustment -->
-    <LinearLayout
-        android:id="@+id/preGunOptions"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginHorizontal="8dp"
-        android:layout_marginTop="8dp"
-        android:gravity="center"
-        android:orientation="horizontal"
-        android:paddingVertical="2dp"
-        android:visibility="gone">
-
-        <LinearLayout
-            android:id="@+id/liveChip"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingHorizontal="16dp"
-            android:paddingVertical="8dp">
-            <View
-                android:id="@+id/liveDot"
-                android:layout_width="10dp"
-                android:layout_height="10dp"
-                android:layout_marginEnd="8dp" />
-            <TextView
-                android:id="@+id/liveChipText"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textColor="#FFFFFF"
-                android:textSize="15sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <TextView
-            android:id="@+id/clockChip"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
-            android:paddingHorizontal="16dp"
-            android:paddingVertical="8dp"
-            android:textColor="#C8CFDC"
-            android:textSize="15sp"
-            android:textStyle="bold" />
-    </LinearLayout>
 
     <HorizontalScrollView
         android:id="@+id/waveFilterScroll"
@@ -560,7 +523,7 @@
             android:orientation="vertical" />
     </ScrollView>
 
-    <!-- Page nav (grid tab) · Finish -->
+    <!-- Page nav (grid tab) · hint · Finish (once the race has started) -->
     <LinearLayout
         android:id="@+id/actionRow"
         android:layout_width="match_parent"
@@ -610,10 +573,19 @@
             </LinearLayout>
         </LinearLayout>
 
-        <View
+        <!-- Only when there is something to say, and here rather than on a line
+             of its own, so it never moves the bibs. -->
+        <TextView
+            android:id="@+id/timingHint"
             android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1" />
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="8dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="2"
+            android:textColor="#FFE07A"
+            android:textSize="14sp" />
 
         <TextView
             android:id="@+id/finishButton"
@@ -627,16 +599,6 @@
             android:textSize="16sp"
             android:textStyle="bold" />
     </LinearLayout>
-
-    <TextView
-        android:id="@+id/timingHint"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="#0B0F18"
-        android:paddingHorizontal="12dp"
-        android:paddingVertical="7dp"
-        android:textColor="#9AA4B8"
-        android:textSize="14sp" />
 
     <!-- Bottom bar page A (swipe sideways to flip to page B): the actions used
          during a race. Page B holds the start list and settings. -->

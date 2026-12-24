@@ -75,6 +75,11 @@ android {
         }
     }
 
+    testOptions {
+        unitTests.includeAndroidResources = true
+        unitTests.all { testLogging { showStandardStreams = true; exceptionFormat "full" } }
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
@@ -89,6 +94,11 @@ dependencies {
     // The app's first dependency; enables the "Scan QR" button on the checkpoint
     // join screen. (useAndroidX is on in gradle.properties for this.)
     implementation 'com.google.android.gms:play-services-code-scanner:16.1.0'
+
+    // Tests only, nothing of it is in the APK: opens real screens on the build
+    // server (RaceConsoleTest).
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.13'
 }
 
 // Single source of truth for the CI notification: the workflow used to grep the
