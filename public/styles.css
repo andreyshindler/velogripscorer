@@ -914,8 +914,10 @@ html[dir="ltr"] .tl .tl-done .tl-card { background: linear-gradient(to right, rg
 .hr-row { display: flex; justify-content: space-between; gap: 8px; }
 .hr-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hr-row em { font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums; flex: 0 0 auto; }
-.hr-meta { display: flex; gap: 6px; flex-wrap: wrap; }
-.hr-meta .pill { font-size: .72rem; }
+/* Narrow enough that a cycling race's sport and league share a line on a phone,
+   as a running race's do; the count goes under them in both. */
+.hr-meta { display: flex; gap: 5px; flex-wrap: wrap; }
+.hr-meta .pill { font-size: .69rem; padding-inline: 7px; white-space: nowrap; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .nr-label { color: #93c5fd; } }
 :root[data-theme="dark"] .nr-label { color: #93c5fd; }
 
