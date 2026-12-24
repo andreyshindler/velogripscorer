@@ -952,3 +952,8 @@ html[dir="ltr"] .lg-row.t1 { background: linear-gradient(to right, rgba(245, 197
 .lg-spark i { width: 7px; border-radius: 2px; background: #4f8ef7; }
 .lg-spark i.drop { opacity: .35; } .lg-spark i.none { background: var(--border); }
 .lg-tot { flex: 0 0 40px; text-align: end; font-size: 1.2rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+/* The split by sport inside a stat box: tiny, and paid for out of the box's own padding so it stays the same size. */
+.hero-stats div:has(.hs-split) { padding-top: 3px; padding-bottom: 2px; }
+.hero-stats span { display: block; }
+.hs-split { display: flex; justify-content: center; gap: 6px; font-size: .62rem; line-height: 1.1; opacity: .85; margin-top: 0; }
+.hs-split span { display: inline; font-size: inherit; opacity: 1; white-space: nowrap; }

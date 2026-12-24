@@ -56,3 +56,9 @@ test('season numbers: the active leagues\' races, done or not; not test leagues 
   assert.deepEqual(p.top.map((x) => x.participant), ['Dana', 'Avi', 'Moshe']);
   assert.equal(p.finishers, 3);
 });
+
+test('season numbers split by sport', async () => {
+  const s = (await request(app).get('/api/home-summary')).body;
+  assert.deepEqual(s.stats.by_sport.run, { races: 3, finished: 1, riders: 4, leagues: 1 });
+  assert.deepEqual(s.stats.by_sport.ride, { races: 0, finished: 0, riders: 0, leagues: 0 });
+});

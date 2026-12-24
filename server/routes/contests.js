@@ -267,7 +267,7 @@ router.get('/contests', (req, res) => {
 router.get('/home-summary', (req, res) => {
   const visible = (c) => canView(c, req.user, null);
   const leagueIds = db.prepare(`SELECT id FROM leagues WHERE status = 'active' AND COALESCE(is_test, 0) = 0`).all().map((x) => x.id);
-  const seasonRaces = leagueIds.length ? db.prepare(`SELECT DISTINCT c.id, c.status FROM contests c JOIN league_races lr ON lr.contest_id = c.id
+  const seasonRaces = leagueIds.length ? db.prepare(`SELECT DISTINCT c.id, c.status, c.sport FROM contests c JOIN league_races lr ON lr.contest_id = c.id
                                                       WHERE lr.league_id IN (${leagueIds.map(() => '?').join(',')})`).all(...leagueIds) : [];
   const ids = seasonRaces.map((c) => c.id);
   const riders = ids.length ? db.prepare(`SELECT COUNT(DISTINCT lower(trim(participant))) AS n FROM tag_assignments
@@ -275,6 +275,24 @@ router.get('/home-summary', (req, res) => {
   const leagues = db.prepare(`SELECT COUNT(DISTINCT lr.league_id) AS n FROM league_races lr JOIN leagues l ON l.id = lr.league_id
                               WHERE l.status = 'active' AND COALESCE(l.is_test, 0) = 0`).get().n;
   const stats = { races: ids.length, finished: seasonRaces.filter((c) => c.status === 'finished').length, riders, leagues };
+  // The same four numbers split by sport: running (and walking) and cycling.
+  const kindOf = (sport) => (isTimeOnlySport(sport) ? 'run' : 'ride');
+  const bySport = { run: { races: 0, finished: 0, riders: 0, leagues: 0 }, ride: { races: 0, finished: 0, riders: 0, leagues: 0 } };
+  for (const c of seasonRaces) {
+    bySport[kindOf(c.sport)].races++;
+    if (c.status === 'finished') bySport[kindOf(c.sport)].finished++;
+  }
+  for (const k of ['run', 'ride']) {
+    const kIds = seasonRaces.filter((c) => kindOf(c.sport) === k).map((c) => c.id);
+    bySport[k].riders = kIds.length ? db.prepare(`SELECT COUNT(DISTINCT lower(trim(participant))) AS n FROM tag_assignments
+                                                   WHERE contest_id IN (${kIds.map(() => '?').join(',')}) AND trim(participant) != ''`).get(...kIds).n : 0;
+  }
+  // A league's sport is its races' (the first one's, as the leagues list has it).
+  for (const id of leagueIds) {
+    const first = db.prepare(`SELECT c.sport FROM league_races lr JOIN contests c ON c.id = lr.contest_id WHERE lr.league_id = ? ORDER BY lr.round LIMIT 1`).get(id);
+    if (first) bySport[kindOf(first.sport)].leagues++;
+  }
+  stats.by_sport = bySport;
   // The next race: the soonest one not yet run (no gun) from today on.
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const upcoming = db.prepare(`SELECT c.*, (SELECT GROUP_CONCAT(l.name, ', ') FROM league_races lr JOIN leagues l ON l.id = lr.league_id
