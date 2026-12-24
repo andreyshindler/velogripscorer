@@ -18,13 +18,37 @@ on:
       - 'Caddyfile'
       - '.github/workflows/deploy-staging.yml'
   workflow_dispatch:
+    inputs:
+      race_check:
+        description: 'Only check this race id on staging against its raw reads (reads, deploys nothing)'
+        type: string
+        default: ''
 
 concurrency:
   group: deploy-staging
   cancel-in-progress: false
 
 jobs:
+  # Are a race's results what the chips say? tools/race-check.js, read-only.
+  race-check:
+    if: ${{ inputs.race_check != '' }}
+    runs-on: self-hosted
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check
+        env:
+          RACE: ${{ inputs.race_check }}
+          STAGING_DEPLOY_DIR: ${{ vars.STAGING_DEPLOY_DIR }}
+        run: |
+          set -euo pipefail
+          case "$RACE" in *[!0-9]*) echo "race_check is a race id" >&2; exit 1 ;; esac
+          cd "${STAGING_DEPLOY_DIR:-$HOME/projects/velogripscorer-staging}"
+          CID=$(docker compose -p velogrip-staging ps -q app | head -n1)
+          docker exec -i "$CID" node - "$RACE" < "$GITHUB_WORKSPACE/tools/race-check.js"
+
   deploy:
+    if: ${{ !inputs.race_check }}
     runs-on: self-hosted
     env:
       TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
