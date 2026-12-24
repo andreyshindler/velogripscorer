@@ -3312,6 +3312,7 @@ public class RaceTimingActivity extends BaseActivity {
             // pull the old gun times back down and re-run the wave clocks.
             prefs.setGunsClearedAt(System.currentTimeMillis());
             prefs.setRaceFinalized(false);
+            prefs.setPublishedAt(0);               // the new run's results are not on the website
             prefs.setRollCallClosedAt(0);          // fresh race: roll call re-opens
             prefs.setCourseClosedAt(0);            // fresh race: the course is open
             prefs.setCameraAnswered("");           // ask "is the camera recording?" again

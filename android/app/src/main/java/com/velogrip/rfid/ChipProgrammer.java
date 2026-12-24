@@ -72,7 +72,10 @@ public final class ChipProgrammer {
             listener.onStatus(host + ":" + port, true);
         } catch (Exception e) {
             connected = false;
-            listener.onStatus("Not connected: " + e.getMessage(), false);
+            boolean reached = socket != null && socket.isConnected();
+            listener.onStatus(!reached && ReaderNet.vpnOn(appContext)
+                    ? appContext.getString(R.string.reader_vpn_on) + " [" + e.getMessage() + "]"
+                    : "Not connected: " + e.getMessage(), false);
         }
     }
 

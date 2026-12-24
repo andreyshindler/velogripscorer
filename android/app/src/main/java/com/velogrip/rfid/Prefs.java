@@ -242,8 +242,14 @@ public final class Prefs {
     // Live-results screen.
     public int contestId() { return sp.getInt("contestId", 0); }
     /** When this device last published the race's results (0 = never). */
-    public long publishedAt() { return sp.getLong("publishedAt", 0L); }
-    public void setPublishedAt(long ms) { sp.edit().putLong("publishedAt", ms).apply(); }
+    // Kept with the race it was for: it used to be one date for the whole
+    // tablet, so a race never published opened as "Published" weeks ago.
+    public long publishedAt() {
+        return contestId() > 0 && sp.getInt("publishedContestId", 0) == contestId() ? sp.getLong("publishedAt", 0L) : 0L;
+    }
+    public void setPublishedAt(long ms) {
+        sp.edit().putLong("publishedAt", ms).putInt("publishedContestId", contestId()).apply();
+    }
     public void setContestId(int id) { sp.edit().putInt("contestId", id).apply(); }
     public boolean resultsPrivate() { return sp.getBoolean("resultsPrivate", false); }
     public void setResultsPrivate(boolean on) { sp.edit().putBoolean("resultsPrivate", on).apply(); }

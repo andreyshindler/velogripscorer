@@ -257,6 +257,9 @@ public class BridgeService extends Service {
                     why = getString(R.string.reader_refused_other_client) + " [LLRP 2]";
                 } else if (readerBusy(e)) {
                     why = why + "\n" + getString(R.string.reader_busy_hint);
+                } else if (st < 0 && ReaderNet.vpnOn(this)) {
+                    // Never got as far as the reader, with a VPN in the way.
+                    why = getString(R.string.reader_vpn_on) + " [" + why + "]";
                 }
                 broadcastStatus(getString(R.string.log_reader_error, why));
                 try {

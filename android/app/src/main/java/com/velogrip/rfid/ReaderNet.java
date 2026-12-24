@@ -83,6 +83,24 @@ public final class ReaderNet {
     }
 
     /**
+     * Whether this app's traffic goes through a VPN (Tailscale, on the race
+     * tablet). Android then refuses to bind a socket to the reader's own
+     * network — "Binding socket to network NNN failed: EPERM" — and a plain
+     * socket leaves on the wrong one. False when the VPN is set to leave this
+     * app out, which is the way to have both.
+     */
+    public static boolean vpnOn(Context ctx) {
+        try {
+            ConnectivityManager cm = (ConnectivityManager)
+                    ctx.getApplicationContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+            NetworkCapabilities caps = cm.getNetworkCapabilities(cm.getActiveNetwork());
+            return caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN);
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    /**
      * Whether this handle can still be bound to.
      *
      * Pulling the cable destroys the Ethernet network, but a handle to it
