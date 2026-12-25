@@ -106,6 +106,8 @@ const f = (ms) => `${Math.floor(ms / 60000)}:${((ms % 60000) / 1000).toFixed(1).
   const web = [].concat(require('/app/server/race-results.js').computeRaceResults(c)).flatMap((x) => x.results || x);
   show('website', { rows: web.length, status: by(web, 'status'), from_other_league_races: web.filter((r) => r.league_no_show).length });
 
+  show('DNF laps on the website', web.filter((r) => r.status === 'DNF').map((r) => `${r.bib}: ${r.laps}/${r.dnf_of ?? '-'} ${(r.lap_splits || []).join(' ')}`));
+
   const diffs = [];
   console.log('== every rider with reads: place bib laps time | laps as counted here | raw reads since the gun (m manual)');
   const pos = new Map(web.map((r, i) => [r.bib, i]));
