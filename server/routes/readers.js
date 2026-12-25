@@ -1998,8 +1998,8 @@ function resultsCsv(results) {
   // on this start list are left out of the sheet.
   const out = results.filter((r) => r.status !== 'finished' && !r.league_no_show);
   // A DNF's laps, then "DNF" on the one they quit.
-  const outLaps = (r, n) => Array.from({ length: n }, (_, j) => (r.status !== 'DNF' || !r.lap_ms ? ''
-    : j < r.lap_ms.length ? formatElapsed(r.lap_ms[j] - (j > 0 ? r.lap_ms[j - 1] : 0)) : j === r.lap_ms.length ? 'DNF' : ''));
+  const outLaps = (r, n) => Array.from({ length: n }, (_, j) => (!r.dnf_of ? ''
+    : j < r.laps ? formatElapsed(r.lap_ms[j] - (j > 0 ? r.lap_ms[j - 1] : 0)) : j === r.laps ? 'DNF' : ''));
   const section = (title, rowsIn, outIn = []) => {
     const rows = rowsIn.slice().sort(byTime);
     if (!rows.length && !outIn.length) return;

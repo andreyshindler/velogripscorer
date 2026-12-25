@@ -54,7 +54,7 @@ test('a DNF keeps the laps they completed, without a place or a time', () => {
   const by = byBib(rows);
   assert.deepEqual([by['42'].status, by['42'].laps, by['42'].dnf_of], ['DNF', 2, 3]);
   assert.deepEqual(by['44'].lap_ms, [1050_000]);
-  assert.deepEqual([by['61'].status, by['61'].laps], ['DNF', 0]);
+  assert.deepEqual([by['61'].status, by['61'].laps, by['61'].dnf_of], ['DNF', 0, 3]);
   assert.equal(by['70'].status, 'DNS');
   for (const b of ['42', '44', '61']) assert.ok(!by[b].rank && !by[b].elapsed && !by[b].laps_down, b);
   assert.deepEqual(rows.filter((r) => r.status === 'DNF').map((r) => r.bib), ['80', '42', '44', '61'], 'whoever got further first');

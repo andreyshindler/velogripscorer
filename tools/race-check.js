@@ -51,7 +51,7 @@ const f = (ms) => `${Math.floor(ms / 60000)}:${((ms % 60000) / 1000).toFixed(1).
     return { bibs: [...m.keys()], same_team: new Set(v.map((x) => String(x.same_team).trim())).size === 1, same_category: new Set(v.map((x) => x.category)).size === 1, source: v.map((x) => x.source || '-') };
   }));
   const leagues = all('SELECT league_id FROM league_races WHERE contest_id = ?', id).map((r) => r.league_id);
-  show('leagues', leagues.map((l) => ({ league: l, races: all(`SELECT lr.contest_id id, c.status, (SELECT COUNT(DISTINCT bib) FROM tag_assignments a WHERE a.contest_id = lr.contest_id) racers
+  show('leagues', leagues.map((l) => ({ league: l, dnf_scores: !!JSON.parse(db.prepare('SELECT settings FROM leagues WHERE id = ?').get(l).settings || '{}').dnf_scores, races: all(`SELECT lr.contest_id id, c.status, (SELECT COUNT(DISTINCT bib) FROM tag_assignments a WHERE a.contest_id = lr.contest_id) racers
       FROM league_races lr JOIN contests c ON c.id = lr.contest_id WHERE lr.league_id = ?`, l) })));
   show('riders removed from the league lists in the last day', all(`SELECT created_at at, action, target_id race FROM audit_log
       WHERE created_at > datetime('now', '-1 day') AND (action LIKE '%rider%' OR action LIKE '%tag%') ORDER BY id DESC LIMIT 400`)

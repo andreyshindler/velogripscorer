@@ -190,7 +190,8 @@ function computeRaceResults(contest, { category, overrides = true } = {}) {
       // because they have no crossing yet to be measured against.
       .filter((r) => r.at >= startMs
         && (r.manual || r.at >= Math.max(startMs, lateStartMs) + suppressMs));
-    if (!valid.length) return { ...base, status: raceFinished || lapDnf ? 'DNF' : 'on_course', laps: 0 };
+    if (!valid.length && lapDnf) return { ...base, status: 'DNF', laps: 0, dnf_of: targetFor(a.distance || '') };
+    if (!valid.length) return { ...base, status: raceFinished ? 'DNF' : 'on_course', laps: 0 };
 
     const target = targetFor(a.distance || '');
     const crossings = [];
@@ -389,7 +390,7 @@ function applyResultOverrides(contest, results, targetFor) {
     if (!o || r.league_no_show) continue;
     r.corrected = true;
     r.chip_elapsed = r.status === 'finished' ? r.elapsed : (r.status || '');
-    if (o.status === 'DNF' && r.lap_ms && keepsDnfLaps(contest, targetFor(r.distance || ''))) {
+    if (o.status === 'DNF' && keepsDnfLaps(contest, targetFor(r.distance || ''))) {
       r.dnf_of = targetFor(r.distance || '');
       toDnf(r);
       continue;

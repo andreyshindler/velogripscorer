@@ -192,12 +192,12 @@ public class RaceConsoleTest {
         assertEquals(0, by.get("44").rank);
         assertEquals("finished 2", by.get("42").status + " " + by.get("42").laps);
         // A DNF who had done every lap still does not end the race for the rest.
-        store.setRacerStatus("chip10", "DNF");
+        store.setRacerStatus("10", "DNF");
         for (RaceEngine.Result r : RaceResults.compute(store, prefs, true)) {
             if (r.bib.equals("10")) assertEquals("DNF 3", r.status + " " + r.laps);
             if (r.bib.equals("11")) assertEquals("finished 3 #1", r.status + " " + r.laps + " #" + r.rank);
         }
-        store.setRacerStatus("chip10", "");
+        store.setRacerStatus("10", "");
         // On a run a DNF is only a DNF.
         prefs.setSport("Running");
         for (RaceEngine.Result r : RaceResults.compute(store, prefs, true)) {
@@ -230,7 +230,7 @@ public class RaceConsoleTest {
         q.add(v);
         while (!q.isEmpty()) {
             View x = q.poll();
-            if (x instanceof TextView && ((TextView) x).getText().toString().startsWith(bib + "  ")) row = (ViewGroup) x.getParent().getParent();
+            if (x instanceof TextView && ((TextView) x).getText().toString().replaceAll("[\u200e\u200f]", "").startsWith(bib + "  ")) row = (ViewGroup) x.getParent().getParent();
             if (x instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) x).getChildCount(); i++) q.add(((ViewGroup) x).getChildAt(i));
         }
         for (int i = 0; i < row.getChildCount(); i++) {

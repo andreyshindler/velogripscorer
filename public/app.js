@@ -2047,7 +2047,7 @@ function lapTimesTables(results) {
       .filter((r) => r.status === 'finished' && (r.lap_ms ? r.lap_ms.length : 0) > 0)
       .sort((a, b) => (a.rank || 1e9) - (b.rank || 1e9));
     // Whoever set off and quit: their laps, and DNF on the one they did not finish.
-    const quit = byDist.get(d).filter((r) => r.status === 'DNF' && (r.dnf_of || (r.lap_ms || []).length))
+    const quit = byDist.get(d).filter((r) => r.dnf_of)
       .sort((a, b) => (b.laps || 0) - (a.laps || 0) || (Number(a.bib) || 0) - (Number(b.bib) || 0));
     const maxLaps = [...rows, ...quit].reduce((m, r) => Math.max(m, (r.lap_ms || []).length), 0);
     if (maxLaps < 2) continue; // lap-times view is only meaningful for multi-lap races

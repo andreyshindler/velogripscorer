@@ -74,7 +74,7 @@ final class FinishCheck {
             row.setPadding(0, dp(a, 7), 0, dp(a, 7));
             LinearLayout who = new LinearLayout(a);
             who.setOrientation(LinearLayout.VERTICAL);
-            who.addView(text(a, o.r.bib + "  " + (o.r.name == null ? "" : o.r.name), 17, R.color.text_primary, true));
+            who.addView(text(a, (rtl(a) ? "\u200f" : "\u200e") + o.r.bib + "  " + (o.r.name == null ? "" : o.r.name), 17, R.color.text_primary, true));
             who.addView(text(a, detail(a, o.r), 13, R.color.text_muted, false));
             row.addView(who, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             final TextView first = choice(a, o.suggested), second = choice(a, o.other);
@@ -110,15 +110,18 @@ final class FinishCheck {
         return a.getString(r.seenSinceGun ? R.string.finish_open_start_only : R.string.finish_open_never);
     }
 
+    /** The app's side, not the text's: a Hebrew name stays over its line, after
+     *  its bib, in the English app too. */
+    private static boolean rtl(Activity a) {
+        return a.getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+    }
+
     private static TextView text(Activity a, String s, int sp, int color, boolean bold) {
         TextView t = new TextView(a);
         t.setText(s);
         t.setTextSize(sp);
         t.setTextColor(a.getColor(color));
-        // The app's side, not the text's: a Hebrew name stays over its line in English.
-        boolean rtl = a.getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
-        t.setTextDirection(rtl ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_LTR);
-        t.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        t.setGravity(rtl(a) ? Gravity.RIGHT : Gravity.LEFT);
         if (bold) t.setTypeface(null, Typeface.BOLD);
         return t;
     }
