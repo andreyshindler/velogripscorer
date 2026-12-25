@@ -24,7 +24,7 @@ vm.runInContext(`
   ${between('function lapTargetOf', '// Who took part, once the race is over')}
   ${between('function isFemaleW', '// Sports scored on a single crossing')}
   ${between('function isTimeOnlySport', '\n}')}\n}
-  ${between('function sameResult', 'function lapsCell')}
+  ${between('function sameResult', 'function bibNumW')}
   ${between('function bibNumW', '\n')}
   ${between('const byRank', '// A league rider who is DNS here only')}
   ${between('function racerMatches', 'function wireRacerSearch')}

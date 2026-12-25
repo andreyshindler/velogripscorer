@@ -190,20 +190,6 @@ label { display: block; font-weight: 600; margin: 12px 0 4px; font-size: var(--f
   pointer-events: none; white-space: nowrap;
 }
 
-.contest-card { display: flex; flex-direction: column; gap: 8px; transition: transform 0.12s ease, box-shadow 0.12s ease; }
-.contest-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
-.contest-card h3 { margin: 0; font-size: var(--fs-md); }
-.contest-card .meta { color: var(--muted); font-size: var(--fs-xs); display: flex; gap: 12px; flex-wrap: wrap; }
-/* Card header: pills wrap within their own column while "View results" stays
-   pinned to the end and never wraps — stays aligned even when the league name
-   is long (the league pill then truncates with an ellipsis). */
-.contest-card .card-head { display: flex; align-items: flex-start; gap: 10px; }
-.contest-card .card-pills { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto; min-width: 0; }
-.card-pills .pill.tag { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pill.view-results { flex: 0 0 auto; background: var(--primary); color: #fff; white-space: nowrap; }
-:root[data-theme="dark"] .pill.view-results { background: var(--primary); color: #0d1120; }
-/* Blue outer line around every card (matches the mockup). */
-.contest-card { outline: 2px solid var(--primary); outline-offset: 4px; }
 /* Running race clock on a live card: counts up from the first wave's gun.
    LTR digits and tabular figures so the time reads the same way in Hebrew and
    never jitters as the seconds turn over. */
@@ -286,8 +272,6 @@ table.board tr.top2 td { background: #f5f7fc; }
 table.board tr.top3 td { background: #fff6ec; }
 table.board tr.top4 td, table.board tr.top5 td { background: #eef4ff; } /* rest of the 5-deep podium */
 /* place number + medal: fixed width so numbers and medals line up row to row */
-.place-medal { display: inline-flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 2.6em; }
-.place-medal strong { font-variant-numeric: tabular-nums; }
 table.board tr { transition: background 0.6s ease; }
 table.board tbody tr:hover td { background: color-mix(in srgb, var(--primary) 5%, transparent); }
 tr.flash td { background: #e4f6ee !important; }
@@ -376,17 +360,6 @@ html[dir="rtl"] #toast { transform: translateX(50%); }
 
 /* ---------- Public results page (the shareable race-results link) ---------- */
 .pubresults { max-width: 980px; margin: 0 auto; }
-.pubtabs { display: flex; gap: 6px; justify-content: center; margin: 16px 0 6px; flex-wrap: wrap; }
-.pubtab {
-  padding: 9px 20px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--muted);
-  text-decoration: none; font-weight: 600; font-size: var(--fs-sm); border: 1px solid transparent;
-}
-.pubtab:hover { color: var(--text); text-decoration: none; }
-.pubtab.active { background: var(--primary); color: #fff; box-shadow: var(--shadow-sm); }
-.board.winners th:first-child, .board.winners td:first-child { text-align: start; }
-.board.winners .cat-link, .board.winners .live-link { color: var(--primary); font-weight: 700; text-decoration: none; white-space: nowrap; }
-.board.winners .cat-link:hover, .board.winners .live-link:hover { text-decoration: underline; }
-.board.winners tbody tr:nth-child(even) { background: color-mix(in srgb, var(--surface-2) 60%, transparent); }
 .board tr.dist-sep td { background: var(--menu-section-bg); font-weight: 700; text-align: start; padding: 10px 10px; border-top: 2px solid var(--border-strong); }
 /* Blink a just-duplicated start-list row twice to draw the eye to it. */
 @keyframes row-blink {
@@ -408,17 +381,6 @@ html[dir="rtl"] #toast { transform: translateX(50%); }
 .stat-tile.dnf { background: #fce6d5; }
 .stat-num { font-size: 1.6rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 .stat-label { font-size: var(--fs-xs); color: var(--muted); }
-
-/* Phones: keep the 4 result tabs on one line, and shrink the winners/standings
-   summary table so it fits without sliding sideways. */
-@media (max-width: 560px) {
-  .pubtabs { flex-wrap: nowrap; gap: 5px; }
-  .pubtab { padding: 6px 9px; font-size: .68rem; white-space: nowrap; }
-  .board.winners { font-size: .78rem; }
-  .board.winners th { font-size: .6rem; letter-spacing: 0; padding: 8px 5px; }
-  .board.winners td { padding: 9px 5px; }
-  .board.winners .cat-link, .board.winners .live-link { font-size: .72rem; }
-}
 
 /* ---------- Dark theme (Clean Sport — deep navy, blue brand kept) ---------- */
 :root[data-theme="dark"] {
@@ -491,7 +453,6 @@ html[dir="rtl"] #toast { transform: translateX(50%); }
 :root[data-theme="dark"] .btn.secondary { background: transparent; color: var(--primary); border-color: var(--border-strong); }
 :root[data-theme="dark"] .btn.secondary:hover { background: rgba(111,140,255,0.12); }
 :root[data-theme="dark"] .btn.danger { background: var(--danger); color: #fff; border-color: var(--danger); }
-:root[data-theme="dark"] .pubtab.active { color: #0d1120; }
 :root[data-theme="dark"] .pill { background: var(--primary-tint); color: #a9bcff; }
 :root[data-theme="dark"] .pill.finished { background: #232a3d; color: var(--muted); }
 :root[data-theme="dark"] .pill.live { background: #123522; color: #4ade80; }
@@ -585,16 +546,8 @@ html[dir="rtl"] #toast { transform: translateX(50%); }
 @media (max-width: 900px) { .tr-three { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 @media (max-width: 720px) { .tr-grid, .tr-three { grid-template-columns: minmax(0, 1fr); } }
 
-/* League races tab: the team points PDF as a small one-line button, and the
-   date / status shortened on a phone so no row wraps (leagueRacesTable). */
 .lg-tp-btn { border: 1px solid var(--border-strong); background: transparent; color: var(--primary); font: inherit; font-size: var(--fs-xs); font-weight: 600; padding: 4px 8px; border-radius: 8px; white-space: nowrap; cursor: pointer; }
 .lg-tp-btn:hover { background: var(--primary-tint); }
-.narrow-only { display: none; }
-@media (max-width: 600px) { .wide-only { display: none; } .narrow-only { display: inline; } }
-
-/* Finished short of the full distance under the leader rule: "2/3" / "-1". */
-.pill.laps-down { background: #fff1dc; color: #9a5a00; border: 1px solid #f0c47a; font-weight: 700; font-size: var(--fs-xs); padding: 1px 7px; }
-:root[data-theme="dark"] .pill.laps-down { background: #3b2a10; color: #ffb547; border-color: #6b4a14; }
 
 /* A private race: hidden until its results are checked. */
 .private-pill { background: rgba(124, 58, 237, 0.10); color: #6d28d9; border: 1px solid rgba(124, 58, 237, 0.40); white-space: nowrap; }
@@ -1187,6 +1140,7 @@ html[dir="ltr"] .rr.p1 { background: linear-gradient(to right, rgba(245, 197, 66
 .rp-hero #title-input { max-width: 340px; }
 .rp-stats div span { display: block; }
 .rp-tabs { margin: 14px 0; }
+#tab-content .external-note { margin: 0 auto 14px; }
 .rp-seg button { flex: 1 1 auto; border: 0; background: none; padding: 8px 6px; border-radius: 10px; font-size: .84rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
 .sl .rr { grid-template-columns: 52px minmax(0, 1.5fr) minmax(0, 1fr) auto; }
 .sl-bib { text-align: center; padding: 6px 2px; border-radius: 9px; background: var(--surface-2); color: var(--primary); font-weight: 800; font-size: .92rem; }
@@ -1202,6 +1156,78 @@ html[dir="ltr"] .rr.p1 { background: linear-gradient(to right, rgba(245, 197, 66
   .sl .rr { grid-template-columns: 50px minmax(0, 1fr) minmax(0, auto) auto; grid-template-areas: none; }
   .sl .rr > * { grid-area: auto; }
   .sl-cat { text-align: end; max-width: 120px; }
+}
+
+/* A league's page: the season as a bar, and its three tables. */
+.rp-hero.is-league.is-run { --shade: linear-gradient(150deg, #3b2a86, #2f55c8 60%, #1f86b8); }
+.lg-segs { display: flex; gap: 5px; }
+.lg-segs i { flex: 1; height: 7px; border-radius: 5px; background: var(--border-strong); }
+.lg-segs .x { background: #22c55e; }
+.lg-season { background: rgba(0, 0, 0, .2); border-radius: 14px; padding: 12px 14px 8px; margin-bottom: 9px; }
+.lg-season .lg-segs i { background: rgba(255, 255, 255, .28); }
+.lg-season .lg-segs .x { background: #5df09a; }
+.lg-season .lg-segs .n { box-shadow: 0 0 0 1.5px #ffd76a; }
+.lg-rounds { display: flex; gap: 5px; margin-top: 5px; font-size: .76rem; font-weight: 600; }
+.lg-rounds span { flex: 1; min-width: 0; text-align: center; }
+.lg-rounds .n { color: #ffd76a; }
+.lg-pdfs { display: flex; gap: 12px; }
+.lg-hint { margin-top: 0; }
+.rp-body .lg-board { margin-top: 0; }
+.rp-info dd a { color: var(--primary); }
+
+.lgi .rr { grid-template-columns: 36px minmax(0, 1fr) 40px auto 52px; }
+.lgi .rr.out { opacity: .65; }
+.lgi .rr-who b a { color: inherit; }
+.lgi .rr-who small a { color: var(--muted); }
+.lgi .lg-mv { display: block; }
+.lgi-r { display: flex; flex-wrap: wrap; gap: 6px; }
+.lgi-r span { min-width: 54px; text-align: center; padding: 3px 7px; border-radius: 8px; background: var(--surface-2); font-size: .84rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.lgi-r small { color: var(--muted); font-weight: 500; font-size: .76rem; }
+.lgi-r .drop { text-decoration: line-through; opacity: .6; }
+.lgi-r .none { color: var(--muted); font-weight: 500; }
+.lgi-t { font-size: 1.25rem; font-weight: 900; text-align: end; font-variant-numeric: tabular-nums; }
+.lg-more { display: block; width: 100%; padding: 9px; border-radius: 12px; border: 1px dashed var(--border-strong); background: none; color: var(--primary); font-weight: 600; font-size: .88rem; }
+
+.lgr { position: relative; list-style: none; margin: 0; padding: 0; }
+.lgr::before { content: ''; position: absolute; inset-block: 26px; inset-inline-start: 18px; width: 2px; background: var(--border); }
+.lgr li { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 10px; align-items: center; margin-bottom: 10px; }
+.lgr-n { position: relative; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-size: .8rem; font-weight: 800; background: var(--surface-2); border: 2px solid var(--border-strong); color: var(--muted); }
+.lgr .done .lgr-n { background: #15803d; border-color: #15803d; color: #fff; }
+.lgr .next .lgr-n { border-color: #e0a82e; color: var(--text); }
+.lgr-c { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 11px 13px; border-radius: 15px; background: var(--surface); border: 1px solid var(--border); }
+.lgr .next .lgr-c { border-color: #e0a82e; }
+.lgr-t { min-width: 0; overflow-wrap: anywhere; }
+.lgr-t > a, .lgr-t > b { color: var(--text); font-weight: 700; }
+.lgr-t small { display: block; color: var(--muted); font-size: .8rem; }
+.lgr-won a, .lgr-won b { color: var(--text); }
+.lgr-e { display: flex; flex-direction: column; gap: 7px; align-items: flex-end; }
+.rp .lg-tp-btn { font-size: .8rem; font-weight: 600; }
+.lgr-s { font-size: .8rem; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.lgr-s.finished { color: var(--best); }
+.lgr-s.live { color: var(--danger); }
+.lgr-s.awaiting, .lgr .next .lgr-s { color: var(--warn); }
+
+/* The leagues: a card each. */
+.lg-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }
+.lg-mine { margin: 0 0 14px; }
+.fc-top .fc-t { flex: 1; }
+.lgc-cup { flex: none; width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-size: 1.3rem; background: var(--surface-2); }
+.lgc-st { flex: none; font-size: .8rem; font-weight: 700; color: var(--muted); }
+.lgc-st.on { color: var(--best); }
+.lgc-season { display: block; margin-top: 13px; }
+.lgc-season small { display: block; margin-top: 6px; color: var(--muted); font-size: .8rem; }
+.lgc-foot { display: flex; justify-content: space-between; gap: 10px; margin-top: 10px; font-size: .8rem; color: var(--muted); }
+.lgc-foot em { font-style: normal; color: var(--primary); font-weight: 600; flex: none; }
+.lgc-tools { display: flex; gap: 8px; margin-top: 10px; }
+.fc.league-test { padding-bottom: 14px; }
+@media (min-width: 901px) { .rp-chips { flex-wrap: wrap; } }
+@media (max-width: 760px) {
+  .lgi .rr { grid-template-columns: 34px minmax(0, 1fr) auto auto; grid-template-areas: "rk who mv total" "rk rounds rounds rounds"; gap: 6px 11px; }
+  .lgi-mv { grid-area: mv; }
+  .lgi-r { grid-area: rounds; }
+  .lgi-t { grid-area: total; min-width: 34px; }
+  .lgr-c { grid-template-columns: 46px minmax(0, 1fr); }
+  .lgr-e { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: center; border-top: 1px solid var(--border); padding-top: 8px; }
 }
 
 /* ---------- a phone's own navigation: tabs at the bottom, and a menu ---------- */

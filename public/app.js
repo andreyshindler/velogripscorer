@@ -210,15 +210,6 @@ function avatar(url, name) {
 // in running (and walking) it is three, like a category's.
 const MEDALS = { 1: '🥇', 2: '🥈', 3: '🥉', 4: '🏅', 5: '🏅' };
 const overallPodium = (sport) => (isTimeOnlySport(sport) ? 3 : 5);
-// A place cell: the number, and for the podium its medal beside it. Both sit
-// in a fixed-width box so every row's number lines up, and every medal lines
-// up on the far (left, in Hebrew) side of it.
-function placeCell(place, podium = 5) {
-  const medal = place <= podium ? MEDALS[place] : null;
-  if (!medal) return `<strong>${place ?? ''}</strong>`;
-  return `<span class="place-medal"><strong>${place}</strong><span class="medal">${medal}</span></span>`;
-}
-
 // A small badge marking an admin account, shown next to their name.
 function adminBadge(role) {
   if (role !== 'admin') return '';
@@ -1546,7 +1537,7 @@ async function viewContest(id, tab) {
     note: `${c.status === 'finished' ? t('status_finished') : c.timing_ended_at ? t('race_ended') : c.started ? '' : t('not_started_yet')}${over || !c.started ? ' · ' : ''}${t('by')} <a href="#/profile/${c.organizer.id}">${esc(c.organizer.name)}</a>`,
     title: `<h1 id="race-title"><span>${esc(c.title)}</span>
           ${c.is_organizer ? `<button id="title-edit" class="ghost" title="${t('edit')}" aria-label="${t('edit')}">✏️</button>` : ''}</h1>`,
-    facts: ahead ? '<div class="rp-stats" id="race-cd"></div>' : raceSpanBox(c),
+    facts: ahead ? '<div class="rp-stats" id="race-cd"></div>' : `${raceSpanBox(c)}<div class="rp-stats" id="rp-stats"></div>`,
   })}
     <div class="rp-top rp-tabs">
       <div class="rp-seg" role="tablist">
@@ -1628,139 +1619,39 @@ const RACE_STATUS_LABEL = () => ({
   not_started: t('status_not_started'), DNS: 'DNS', DNF: 'DNF', DSQ: 'DSQ',
 });
 
+// The same list as the race's results page, under the race's own header.
 async function renderRaceResults(box, c) {
   const generation = renderGeneration;
   const data = await api(`/contests/${c.id}/race-results`);
   if (generation !== renderGeneration) return;
-  const categories = [...new Set(data.results.map((r) => r.category).filter(Boolean))];
-  const canEdit = isAdmin(); // editing results is restricted to admins
-
-  box.innerHTML = `
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-        <h3 style="margin:0">${t('race_results')} ${c.status === 'finished'
-          ? `<span class="pill finished">${t('final_results_label')}</span>${externalPill(c)}`
-          : c.timing_ended_at ? `<span class="pill finished">${t('race_ended')}</span>`
-          : c.started ? `<span class="live-indicator">● ${t('live')}</span>`
-          : `<span class="pill">${t('not_started_yet')}</span>`}
-          <span class="pill" id="rr-count"></span></h3>
-        <div style="display:flex;gap:8px;align-items:center">
-          ${categories.length ? `<select id="cat-filter" aria-label="${t('category')}">
-            <option value="">${t('all_cats')}</option>
-            ${categories.map((cat) => `<option value="${esc(cat)}">${esc(cat)}</option>`).join('')}
-          </select>` : ''}
-          ${c.is_organizer ? `<button class="btn small secondary" id="rr-dl-csv">⬇ ${t('export_csv')}</button>
-          <button class="btn small secondary" id="rr-dl-taps">⬇ ${t('export_taps')}</button>
-` : ''}
-          ${c.league_id ? `<button class="btn small secondary" id="rr-dl-individual">⬇ ${t('individual_pdf')}</button>
-          <button class="btn small secondary" id="rr-dl-team">⬇ ${t('team_pdf')}</button>
-          <button class="btn small secondary" id="rr-dl-teampoints" title="${t('team_points_pdf_hint')}">⬇ ${t('team_points_pdf')}</button>` : ''}
-        </div>
-      </div>
-      ${data.results.length > 1 ? `<div class="mt">${racerSearchHtml('rr-search')}</div>` : ''}
-      <div style="overflow-x:auto">
-        <table class="board"><thead><tr>
-          <th>${t('place')}</th><th>${t('bib')}</th><th>${t('participant')}</th><th>${t('category')}</th>
-          <th>${t('category_place')}</th><th>${t('distance')}</th><th>${t('wave')}</th><th>${t('laps')}</th><th>${t('elapsed_col')}</th><th>${t('behind')}</th>${canEdit ? '<th></th>' : ''}
-        </tr></thead><tbody id="race-results-body"></tbody></table>
-      </div>
-      <div id="rr-absent"></div>
+  const viewId = `contest:${c.id}`;
+  if (resView.id !== viewId) Object.assign(resView, { id: viewId, dist: null, cat: '', gender: '', q: '', info: false });
+  const live = !!c.started && c.status !== 'finished' && !c.timing_ended_at;
+  box.innerHTML = `<div class="rp">
+      ${c.external_results ? `<div class="external-note">${externalPill(c)}<div>${t('external_note')}</div></div>` : ''}
+      ${c.is_organizer ? `<div class="rp-org"><h2>🔒 ${t('rp_org_tools')}</h2><div>
+        <button id="rr-dl-csv">⬇ ${t('export_csv')}</button><button id="rr-dl-taps">⬇ ${t('export_taps')}</button></div></div>` : ''}
+      <div id="rr-body"><div id="rp-dists"></div><div id="rp-filters"></div><div id="rp-list"></div></div>
     </div>`;
+  if (c.is_organizer) {
+    box.querySelector('#rr-dl-csv').onclick = () => downloadAuthed(`/contests/${c.id}/race-results?format=csv`, `race-results-${c.id}.csv`);
+    box.querySelector('#rr-dl-taps').onclick = () => downloadAuthed(`/contests/${c.id}/taps`, `taps-${c.id}.csv`);
+  }
 
-  const csvBtn = box.querySelector('#rr-dl-csv');
-  if (csvBtn) csvBtn.onclick = () => downloadAuthed(`/contests/${c.id}/race-results?format=csv`, `race-results-${c.id}.csv`);
-  const tapsBtn = box.querySelector('#rr-dl-taps');
-  if (tapsBtn) tapsBtn.onclick = () => downloadAuthed(`/contests/${c.id}/taps`, `taps-${c.id}.csv`);
-  const indBtn = box.querySelector('#rr-dl-individual');
-  if (indBtn) indBtn.onclick = () => downloadAuthed(`/contests/${c.id}/race-results?format=pdf&doc=individual`, `individual-${c.id}.pdf`);
-  const teamBtn = box.querySelector('#rr-dl-team');
-  if (teamBtn) teamBtn.onclick = () => downloadAuthed(`/contests/${c.id}/race-results?format=pdf&doc=team`, `team-${c.id}.pdf`);
-  // This race's team score and the riders it is made of (as the bot sends it).
-  const tpBtn = box.querySelector('#rr-dl-teampoints');
-  if (tpBtn) tpBtn.onclick = () => downloadAuthed(`/contests/${c.id}/race-results?format=pdf&doc=teampoints`, `team-points-${c.id}.pdf`);
-
-  const editKey = (r) => r.bib || ('epc:' + r.epc);
-  const editCell = (r) => (canEdit ? `<td><button class="btn small secondary rr-edit" data-key="${esc(editKey(r))}">✎ ${t('edit_result')}</button></td>` : '');
-  let currentResults = data.results;
-
-  const draw = (results) => {
-    currentResults = results;
-    // Entrants of this race (as the race info panel counts them), in the
-    // sport's word: runners for a run or walk, riders otherwise.
-    const countEl = box.querySelector('#rr-count');
-    if (countEl) countEl.textContent = competitorsLabel(c.sport, results.filter((r) => !r.league_no_show).length);
-    const filter = box.querySelector('#cat-filter');
-    const cat = filter ? filter.value : '';
-    // The search (bib or name) narrows what is shown; places stay the race's.
-    const search = box.querySelector('#rr-search');
-    const q = search ? search.value.trim().toLowerCase().replace(/^#/, '') : '';
-    const listed = results.filter((r) => !cat || r.category === cat);
-    const inCat = listed.filter((r) => !r.league_no_show);
-    const absentEl = box.querySelector('#rr-absent');
-    if (absentEl) absentEl.innerHTML = leagueAbsentHtml(listed.filter((r) => r.league_no_show && racerMatches(r, q)), canEdit, !!q);
-    const rows = inCat.filter((r) => racerMatches(r, q));
-    const shownEl = box.querySelector('.racer-search-count');
-    if (shownEl) shownEl.textContent = q ? t('racer_search_count', { n: rows.length, total: inCat.length }) : '';
-    const finished = rows.filter((r) => r.status === 'finished');
-    const others = rows.filter((r) => r.status !== 'finished');
-    const body = box.querySelector('#race-results-body');
-    if (!body) return;
-    body.innerHTML = [
-      ...finished.map((r) => `
-        <tr class="${r.rank <= 3 && !cat ? 'top' + r.rank : ''}">
-          <td>${!cat ? placeCell(r.rank, overallPodium(c.sport)) : `<strong>${r.category_rank ?? ''}</strong>`}</td>
-          <td><strong>${esc(r.bib || '')}</strong></td>
-          <td>${esc(r.participant)}</td>
-          <td>${esc(r.category || '')}</td>
-          <td>${r.category_rank ?? ''}</td>
-          <td>${esc(r.distance || '')}</td>
-          <td>${esc(r.wave || '')}</td>
-          <td>${lapsCell(r)}</td>
-          <td style="font-variant-numeric:tabular-nums"><strong>${r.elapsed}</strong></td>
-          <td style="font-variant-numeric:tabular-nums" class="muted">${esc(r.behind || '')}</td>
-          ${editCell(r)}
-        </tr>`),
-      ...others.map((r) => `
-        <tr>
-          <td class="muted">–</td>
-          <td><strong>${esc(r.bib || '')}</strong></td>
-          <td>${esc(r.participant)}</td>
-          <td>${esc(r.category || '')}</td>
-          <td></td>
-          <td>${esc(r.distance || '')}</td>
-          <td>${esc(r.wave || '')}</td>
-          <td>${lapsCell(r)}</td>
-          <td class="muted">${RACE_STATUS_LABEL()[r.status] || r.status}</td>
-          <td></td>
-          ${editCell(r)}
-        </tr>`),
-    ].join('') || `<tr><td colspan="${canEdit ? 11 : 10}" class="muted">${t('no_results_yet')}</td></tr>`;
+  let current = data;
+  const put = changedOnly();
+  const draw = () => {
+    raceRanksOnTime = isTimeOnlySport(c.sport);
+    put('rp-stats', heroStats(c, current.results, live));
+    drawResultsList(put, c, current.results, { live, checkpoints: current.checkpoints || [] });
   };
-  draw(data.results);
-
-  const filter = box.querySelector('#cat-filter');
   const refetch = async () => {
     const fresh = await api(`/contests/${c.id}/race-results`);
-    draw(fresh.results);
+    if (generation === renderGeneration) { current = fresh; draw(); }
     return fresh.results;
   };
-  if (filter) filter.onchange = refetch;
-  const rrSearch = box.querySelector('#rr-search');
-  if (rrSearch) rrSearch.addEventListener('input', () => draw(currentResults));
-
-  // Admin: open the per-racer result editor (status + crossings) on ✎ click.
-  if (canEdit) {
-    box.querySelector('#rr-absent').addEventListener('click', (e) => {
-      const del = e.target.closest('.rr-lgdel');
-      if (del) deleteLeagueRider(c, del.dataset.bib, refetch);
-    });
-    box.querySelector('#race-results-body').addEventListener('click', (e) => {
-      const btn = e.target.closest('.rr-edit');
-      if (!btn) return;
-      const row = currentResults.find((r) => editKey(r) === btn.dataset.key);
-      if (row) openResultEditor(c, row, refetch);
-    });
-  }
+  draw();
+  wireResultsList(document.getElementById('rr-body'), c, { results: () => current.results, draw, refetch });
 
   closeSse();
   state.sse = new EventSource(`${BASE}/api/contests/${c.id}/stream`);
@@ -1918,6 +1809,64 @@ async function openResultEditor(c, row, refetch) {
 // while a live race redraws itself; a link may set it (?dist=…&cat=…&gender=…).
 const resView = { id: null, dist: null, cat: '', gender: '', q: '', info: false };
 
+// Writes only what changed: a live race sends an update for every read, and the
+// podium must not grow again, nor the search lose its cursor, each time.
+function changedOnly() {
+  const shown = {};
+  return (elId, html) => {
+    const el = document.getElementById(elId);
+    if (!el || shown[elId] === html) return false;
+    el.innerHTML = html; shown[elId] = html;
+    return true;
+  };
+}
+
+// The distances to pick from, and the results of the one picked (resView.dist).
+function drawResultsDists(put, c, results) {
+  // League riders who were not entered here are no part of a distance.
+  const byDist = groupByDistance(results.filter((r) => !r.league_no_show));
+  const dists = [...byDist.keys()].sort();
+  if (!dists.includes(resView.dist)) Object.assign(resView, { dist: dists[0] ?? '', cat: '', gender: '' });
+  put('rp-dists', dists.length < 2 ? '' : `<div class="rp-dists">${dists.map((d) => `<button data-dist="${esc(d)}"${d === resView.dist ? ' class="on" aria-pressed="true"' : ''}>${esc(d || t('overall'))}
+        <small>${t('rp_finishers', { n: byDist.get(d).filter((r) => r.status === 'finished' && !stillRiding(c, r)).length })}</small></button>`).join('')}</div>`);
+  return byDist;
+}
+
+// A distance's whole list, with its search and groups.
+function drawResultsList(put, c, results, { live, checkpoints }) {
+  const byDist = drawResultsDists(put, c, results);
+  const rows = byDist.get(resView.dist) || [];
+  if (put('rp-filters', rows.length ? resultsFilters(rows) : '') && rows.length) document.getElementById('rp-q').value = resView.q;
+  put('rp-list', resultsList(rows, results.filter((r) => r.league_no_show && ((r.distance || '') === resView.dist || !byDist.has(r.distance || ''))), { live, checkpoints, editable: isAdmin(), contest: c }));
+}
+
+// The clicks and the search of a results list. Its element stays while what is
+// in it is redrawn, so one listener serves it. Admins get ✎ per racer.
+function wireResultsList(body, c, { results, draw, refetch }) {
+  body.addEventListener('click', (e) => {
+    const pick = (sel) => e.target.closest(sel);
+    const dist = pick('[data-dist]'), group = pick('[data-group]');
+    if (dist) {
+      Object.assign(resView, { dist: dist.dataset.dist, cat: '', gender: '' });
+      draw();
+    } else if (group) {
+      const [k, v] = group.dataset.group.split(/:(.*)/s);
+      Object.assign(resView, { cat: '', gender: '' }, k ? { [k]: v } : {});
+      draw();
+    } else if (isAdmin() && pick('.rr-lgdel')) {
+      deleteLeagueRider(c, pick('.rr-lgdel').dataset.bib, refetch);
+    } else if (isAdmin() && pick('.rr-edit')) {
+      const row = results().find((r) => (r.bib || ('epc:' + r.epc)) === pick('.rr-edit').dataset.key);
+      if (row) openResultEditor(c, row, refetch);
+    }
+  });
+  body.addEventListener('input', (e) => {
+    if (e.target.id !== 'rp-q') return;
+    resView.q = e.target.value;
+    draw();
+  });
+}
+
 async function viewPublicResults(id, sub) {
   closeSse();
   let [tab, qs] = String(sub || 'winners').split('?');
@@ -2004,34 +1953,16 @@ async function viewPublicResults(id, sub) {
 
   let currentResults = data.results;
   let checkpoints = data.checkpoints || [];
-  // Only what changed is written: a live race sends an update for every read,
-  // and the podium must not grow again, nor the search lose its cursor, each time.
-  const shown = {};
-  const put = (elId, html) => {
-    const el = document.getElementById(elId);
-    if (!el || shown[elId] === html) return false;
-    el.innerHTML = html; shown[elId] = html;
-    return true;
-  };
+  const put = changedOnly();
   const render = (results) => {
     if (!document.getElementById('rp-list')) return;
     currentResults = results;
     raceRanksOnTime = run; // running -> gaps are always times
     put('rp-stats', heroStats(c, results, live));
     if (tab === 'arrivals') { put('rp-list', arrivalTimesTable(results)); return; }
-    // League riders who were not entered here are no part of a distance.
-    const byDist = groupByDistance(results.filter((r) => !r.league_no_show));
-    const dists = [...byDist.keys()].sort();
-    if (!dists.includes(resView.dist)) Object.assign(resView, { dist: dists[0] ?? '', cat: '', gender: '' });
-    const rows = byDist.get(resView.dist) || [];
-    put('rp-dists', dists.length < 2 ? '' : `<div class="rp-dists">${dists.map((d) => `<button data-dist="${esc(d)}"${d === resView.dist ? ' class="on" aria-pressed="true"' : ''}>${esc(d || t('overall'))}
-        <small>${t('rp_finishers', { n: byDist.get(d).filter((r) => r.status === 'finished' && !stillRiding(c, r)).length })}</small></button>`).join('')}</div>`);
-    if (tab === 'full') {
-      if (put('rp-filters', rows.length ? resultsFilters(rows) : '') && rows.length) document.getElementById('rp-q').value = resView.q;
-      put('rp-list', resultsList(rows, results.filter((r) => r.league_no_show && ((r.distance || '') === resView.dist || !byDist.has(r.distance || ''))), { live, checkpoints, editable: isAdmin(), contest: c }));
-    } else {
-      put('rp-list', tab === 'laps' ? lapTimesTable(rows) : raceWinners(id, rows, resView.dist, c.status === 'finished', c.sport));
-    }
+    if (tab === 'full') { drawResultsList(put, c, results, { live, checkpoints }); return; }
+    const rows = drawResultsDists(put, c, results).get(resView.dist) || [];
+    put('rp-list', tab === 'laps' ? lapTimesTable(rows) : raceWinners(id, rows, resView.dist, c.status === 'finished', c.sport));
   };
   render(data.results);
   // A race opens at its top; a group's link from the winners, at its list.
@@ -2044,33 +1975,13 @@ async function viewPublicResults(id, sub) {
     render(fresh.results);
     return fresh.results;
   };
-  // The body persists while its contents are redrawn, so one listener serves it.
-  // Admins get ✎ per racer in the full results (the Results tab's own editor).
   const body = document.getElementById('pubbody');
+  wireResultsList(body, c, { results: () => currentResults, draw: () => render(currentResults), refetch });
   body.addEventListener('click', (e) => {
-    const pick = (sel) => e.target.closest(sel);
-    const dist = pick('[data-dist]'), group = pick('[data-group]'), arr = pick('[data-arr]');
-    if (dist) {
-      Object.assign(resView, { dist: dist.dataset.dist, cat: '', gender: '' });
-      render(currentResults);
-    } else if (group) {
-      const [k, v] = group.dataset.group.split(/:(.*)/s);
-      Object.assign(resView, { cat: '', gender: '' }, k ? { [k]: v } : {});
-      render(currentResults);
-    } else if (arr) {
-      const [k, v] = arr.dataset.arr.split(':');
-      arrivalView[k] = k === 'laps' ? v === '1' : v;
-      render(currentResults);
-    } else if (isAdmin() && pick('.rr-lgdel')) {
-      deleteLeagueRider(c, pick('.rr-lgdel').dataset.bib, refetch);
-    } else if (isAdmin() && pick('.rr-edit')) {
-      const row = currentResults.find((r) => (r.bib || ('epc:' + r.epc)) === pick('.rr-edit').dataset.key);
-      if (row) openResultEditor(c, row, refetch);
-    }
-  });
-  body.addEventListener('input', (e) => {
-    if (e.target.id !== 'rp-q') return;
-    resView.q = e.target.value;
+    const arr = e.target.closest('[data-arr]');
+    if (!arr) return;
+    const [k, v] = arr.dataset.arr.split(':');
+    arrivalView[k] = k === 'laps' ? v === '1' : v;
     render(currentResults);
   });
 
@@ -2231,37 +2142,6 @@ function raceInfoList(c, results) {
     ${group(t('rp_times'), times)}${group(t('rp_the_race'), [...race, [t('organized_by'), organizerOf(c)]])}${group(t('rp_measure'), [...measure, visibility])}`;
 }
 
-// League summary card (sport, location, series type, race counts, racers,
-// last-updated, organizer) — the league-page equivalent of raceInfoList.
-function leagueInfoPanel(league, meta) {
-  const loc = meta.location
-    ? `${esc(meta.location)} &nbsp;<a href="https://www.google.com/maps/search/${encodeURIComponent(meta.location)}" target="_blank" rel="noopener" style="color:var(--primary);font-weight:600">${t('view_on_map')}</a>`
-    : null;
-  const seriesType = league.settings && league.settings.individual_best_n
-    ? t('series_type_points_n', { n: league.settings.individual_best_n, m: meta.race_count })
-    : t('series_type_points');
-  const rows = [
-    ...(meta.sport ? [[t('sport'), esc(sportLabel(meta.sport))]] : []),
-    ...(loc ? [[t('location'), loc]] : []),
-    [t('series_type'), seriesType],
-    [t('series_races'), meta.race_count],
-    [t('completed_races'), meta.finished_race_count],
-    [t('racers'), meta.racer_count],
-    ...(meta.updated_at ? [[t('updated_label'), fmtDate(meta.updated_at)]] : []),
-    [t('organized_by'), esc(meta.organizer || 'VeloGrip')],
-  ];
-  return `<div style="display:flex;justify-content:center;margin-bottom:16px">
-    <div class="card" style="flex:1 1 260px;max-width:340px;margin:0;padding:12px;box-sizing:border-box;display:flex;flex-direction:column">
-      <div style="background:var(--menu-section-bg,#eee);font-weight:700;padding:5px 10px;margin:-12px -12px 8px;border-radius:8px 8px 0 0;font-size:13px">${t('league_info')}</div>
-      <table style="width:100%;border-collapse:collapse;font-size:12.5px">
-        <tbody>${rows.map(([k, v], i) => `<tr>
-          <td style="text-align:right;color:var(--muted);padding:2px 8px 2px 0;white-space:nowrap;vertical-align:top;${i === rows.length - 1 ? 'border-top:1px solid var(--border);padding-top:6px' : ''}">${k}:</td>
-          <td style="font-weight:600;${i === rows.length - 1 ? 'border-top:1px solid var(--border);padding-top:6px' : ''}">${v}</td></tr>`).join('')}</tbody>
-      </table>
-    </div>
-  </div>`;
-}
-
 // ---------- private / public, from the website ----------
 // The same switch as the bot's 🔒 Private: private hides the race page, its
 // results, the live view and its league points from everyone but its
@@ -2402,14 +2282,6 @@ function sharedPlaces(rows) {
     prev = r;
   });
   return out;
-}
-
-// A rider the leader rule finished short of the full distance (the leader's
-// finish closed the lap they were on): "2/3", so it reads at a glance that
-// they rode fewer laps. From laps_down / lap_target in server/race-results.js.
-function lapsCell(r) {
-  if (r.dnf_of) return `${r.laps}/${r.dnf_of}`; // the laps a DNF did complete
-  return r.laps_down ? `${r.laps}/${r.lap_target} <span class="pill laps-down">−${r.laps_down}</span>` : `${r.laps || ''}`;
 }
 
 function bibNumW(bib) { const n = parseInt(String(bib || '').replace(/[^0-9]/g, ''), 10); return Number.isNaN(n) ? 1e9 : n; }
@@ -3773,55 +3645,56 @@ async function viewMyLeagues() {
   await renderLeagueManager(document.getElementById('ml-box'), 'mine', viewMyLeagues);
 }
 
+// Whether a league is a running one: its type says, else its races' sport.
+const isRunLeague = (preset, sport) => (preset ? preset === 'running' : isTimeOnlySport(sport));
+// The season as a bar: a piece per race, filled once it has been run.
+const seasonBar = (cls) => `<span class="lg-segs" aria-hidden="true">${cls.map((c) => `<i${c ? ` class="${c}"` : ''}></i>`).join('')}</span>`;
+
+function leagueCard(l) {
+  const run = isRunLeague(l.preset, l.sport);
+  const over = l.status === 'finished' || (l.race_count > 0 && l.finished_race_count === l.race_count);
+  const kind = l.preset ? t('league_preset_' + l.preset) : l.sport ? sportLabel(l.sport) : '';
+  const canDelete = state.user && (state.user.role === 'admin' || l.created_by === state.user.id);
+  return `<a class="fc ${run ? 'is-run' : 'is-ride'}${l.is_test ? ' league-test' : ''}" href="#/league/${l.id}">
+      <span class="fc-top"><span class="lgc-cup" aria-hidden="true">🏆</span>
+        <span class="fc-t"><strong>${esc(l.name)}</strong>
+          <small>${[kind && `${run ? '🏃' : '🚵'} ${esc(kind)}`, esc(l.season || ''), l.location && `📍 ${esc(l.location)}`].filter(Boolean).join(' · ')}</small></span>
+        <span class="lgc-st${over ? '' : ' on'}">${over ? t('status_finished') : t('status_active')}</span></span>
+      <span class="lgc-season">${seasonBar(Array.from({ length: l.race_count }, (_, i) => (i < l.finished_race_count ? 'x' : '')))}
+        <small>${t('league_races_finished', { done: l.finished_race_count, total: l.race_count })} · 👥 ${l.racer_count} ${t('racers')}</small></span>
+      <span class="fc-pod" data-top="${l.id}"></span>
+      <span class="lgc-foot"><small>${t('organized_by')}: ${esc(l.organizer || 'VeloGrip')}</small>${l.is_test ? '' : `<em>${t('lg_full_table')} ${arrow()}</em>`}</span>
+      ${canDelete ? `<span class="lgc-tools"><button class="btn small secondary league-manage">${t('league_manage')}</button>
+        <button class="btn small danger league-del" data-id="${l.id}" data-name="${esc(l.name)}">${t('delete')}</button></span>` : ''}
+      ${l.is_test ? `<span class="league-test-ribbon">🧪 ${t('league_test_pill')}</span>` : ''}
+    </a>`;
+}
+
 async function viewLeagues() {
   const { leagues } = await api('/leagues');
-  main.innerHTML = `
-    <div class="brand-row">
-      <img class="hero-logo" src="${BASE}/velogrip-logo.png" alt="VeloGrip" width="739" height="553">
-      <h1 class="page-title-center">${t('leagues_title')}</h1>
-    </div>
-    ${state.user && state.user.role === 'admin' ? `<div style="text-align:center;margin:0 0 18px">
-      <a class="btn secondary" href="#/myleagues">➕ ${t('my_leagues_title')}</a></div>` : ''}
-    ${leagues.length ? (() => {
-      // Real leagues first; the test ones in a section of their own below,
-      // each card marked (dashed frame, stripes, ribbon) — they used to sit
-      // among the real leagues, told apart only by a small pill.
-      const card = (l) => {
-      const allRacesDone = l.race_count > 0 && l.finished_race_count === l.race_count;
-      const isFinished = l.status === 'finished' || allRacesDone;
-      const canDelete = state.user && (state.user.role === 'admin' || l.created_by === state.user.id);
-      return `
-      <a class="card contest-card${l.is_test ? ' league-test' : ''}" href="#/league/${l.id}" style="color:inherit;text-decoration:none">
-        <div class="card-head">
-          <div class="card-pills">
-            ${l.preset
-              ? `<span class="pill tag">🏆 ${esc(t('league_preset_' + l.preset))}</span>`
-              : (l.sport ? `<span class="pill">🏁 ${esc(sportLabel(l.sport))}</span>` : '')}
-            <span class="pill ${isFinished ? 'finished' : 'live'}">${isFinished ? t('status_finished') : t('status_active')}</span>
-            ${l.is_test ? `<span class="pill tag">🧪 ${t('league_test_pill')}</span>` : ''}
-          </div>
-          ${canDelete ? `<span style="display:flex;gap:6px;margin-inline-start:auto">
-            <button class="btn small secondary league-manage">${t('league_manage')}</button>
-            <button class="btn small danger league-del" data-id="${l.id}" data-name="${esc(l.name)}">${t('delete')}</button>
-          </span>` : ''}
-        </div>
-        <h3>${esc(l.name)}</h3>
-        <div class="meta">
-          ${l.location ? `<span>📍 ${esc(l.location)}</span>` : ''}
-          <span>${l.season ? esc(l.season) + ' · ' : ''}${t('league_races_finished', { done: l.finished_race_count, total: l.race_count })}</span>
-          <span>👥 ${l.racer_count} ${t('racers')}</span>
-          <span>🏳️ ${t('organized_by')}: ${esc(l.organizer || 'VeloGrip')}</span>
-        </div>
-        ${l.is_test ? `<div class="league-test-ribbon">🧪 ${t('league_test_pill')}</div>` : ''}
-      </a>`;
-      };
-      const real = leagues.filter((l) => !l.is_test);
-      const tests = leagues.filter((l) => l.is_test);
-      return `${real.length ? `<div class="grid">${real.map(card).join('')}</div>` : ''}
-        ${tests.length ? `<h3 class="league-test-head">🧪 ${t('league_test_section', { n: tests.length })}</h3>
-          <p class="muted league-test-note">${t('league_test_note')}</p>
-          <div class="grid">${tests.map(card).join('')}</div>` : ''}`;
-    })() : `<p class="muted">${t('league_no_leagues')}</p>`}`;
+  // Real leagues first; the test ones in a section of their own below, each
+  // card marked (dashed frame, stripes, ribbon) — they used to sit among the
+  // real leagues, told apart only by a small pill.
+  const real = leagues.filter((l) => !l.is_test);
+  const tests = leagues.filter((l) => l.is_test);
+  const grid = (list) => `<div class="fin-grid lg-grid">${list.map(leagueCard).join('')}</div>`;
+  main.innerHTML = `<div class="rp">
+    <h1 class="fin-h">${t('leagues_title')}</h1>
+    ${state.user && state.user.role === 'admin' ? `<p class="lg-mine"><a class="btn secondary" href="#/myleagues">➕ ${t('my_leagues_title')}</a></p>` : ''}
+    ${real.length ? grid(real) : ''}
+    ${tests.length ? `<h3 class="league-test-head">🧪 ${t('league_test_section', { n: tests.length })}</h3>
+      <p class="muted league-test-note">${t('league_test_note')}</p>${grid(tests)}` : ''}
+    ${leagues.length ? '' : `<p class="muted">${t('league_no_leagues')}</p>`}</div>`;
+
+  // Who leads each: its table's first three teams, once they are in.
+  leagues.filter((l) => l.finished_race_count).forEach(async (l) => {
+    const data = await api(`/leagues/${l.id}/standings`).catch(() => null);
+    const el = main.querySelector(`[data-top="${l.id}"]`);
+    if (data && el) {
+      el.innerHTML = data.teams.filter((x) => x.total > 0).slice(0, 3)
+        .map((x, i) => `<span class="cw-r"><span>${MEDALS[i + 1]} ${esc(x.team)}</span><bdi>${x.total}</bdi></span>`).join('');
+    }
+  });
 
   // The manage/delete buttons live inside the card link — intercept their
   // clicks so they act instead of following the card to the standings page.
@@ -3838,63 +3711,120 @@ async function viewLeagues() {
   });
 }
 
+// What is being looked at in a league's own table: which distance, which
+// group of it (rosterKeyOf), and a search. Kept while moving between its tabs.
+const leagueView = { id: null, dist: null, group: '', q: '', info: false };
+
+// The next race on the league's calendar: the soonest still ahead.
+const nextLeagueRace = (races, now = Date.now()) => races
+  .filter((r) => r.status !== 'finished' && Date.parse(r.start_at) > now)
+  .sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at))[0] || null;
+
 async function viewLeague(id, tab) {
+  const asked = location.hash; // a page left while its data was on the way draws nothing
   const data = await api(`/leagues/${id}/standings`).catch(() => null);
+  if (location.hash !== asked) return;
   if (!data) { main.innerHTML = `<div class="card">${t('league_not_found')}</div>`; return; }
   const { league, races, individual, teams, meta } = data;
   currentLeague = data; // drives the team-members / racer detail modals
-  const provisional = races.some((r) => r.status !== 'finished');
+  const opened = leagueView.id !== id;
+  if (opened) Object.assign(leagueView, { id, dist: null, group: '', q: '', info: false });
+  if (!['teams', 'individual', 'races'].includes(tab)) tab = 'teams';
+  const next = nextLeagueRace(races);
+  const done = races.filter((r) => r.status === 'finished').length;
+  const run = isRunLeague(league.preset, meta.sport);
+  const canManage = state.user && (state.user.role === 'admin' || league.created_by === state.user.id);
+  const kind = league.preset ? t('league_preset_' + league.preset) : meta.sport ? sportLabel(meta.sport) : t('nav_leagues');
+  const day = next && new Date(next.start_at);
+  const box = (n, label) => `<div><b><bdi>${n}</bdi></b>${label}</div>`;
+  const pdf = (table, label) => `<button data-pdf="${table}" title="${t(table === 'team' ? 'team_pdf' : 'individual_pdf')}">⬇ ${label}</button>`;
 
-  const tabs = [['teams', 'league_tab_teams'], ['individual', 'league_tab_individual'], ['races', 'league_tab_races']];
   main.innerHTML = `
-    <div class="pubresults">
-      <h1 style="text-align:center;margin-bottom:2px">${esc(league.name)}</h1>
-      <p style="text-align:center;margin:0 0 12px;color:var(--muted)">
-        ${league.season ? esc(league.season) + ' — ' : ''}${t('league_rounds_count', { n: races.length })}
-        ${provisional ? ` · ${t('league_provisional')}` : ''}
-        ${league.is_test ? ` · <span class="pill tag">🧪 ${t('league_test_pill')}</span>` : ''}</p>
-      ${state.user && (state.user.role === 'admin' || league.created_by === state.user.id)
-        ? `<div style="text-align:center;margin:0 0 12px"><a class="btn secondary" href="#/myleagues">⚙️ ${t('league_manage')}</a></div>` : ''}
-      ${meta ? leagueInfoPanel(league, meta) : ''}
-      <div class="pubtabs">
-        ${tabs.map(([k, key]) => `<a class="pubtab ${tab === k ? 'active' : ''}" href="#/league/${id}/${k}">${t(key)}</a>`).join('')}
+    <div class="rp">
+      <header class="rp-hero is-league ${run ? 'is-run' : 'is-ride'}">
+        <div class="rp-title">
+          <a class="rp-back" href="#/leagues"><span aria-hidden="true">${LANG === 'he' ? '→' : '←'}</span> ${t('leagues_title')}</a>
+          <div class="rp-kind"><span>🏆 ${esc(kind)}</span>${meta.location ? `<span>📍 ${esc(meta.location)}</span>` : ''}${league.is_test ? `<span>🧪 ${t('league_test_pill')}</span>` : ''}</div>
+          <h1>${esc(league.name)}</h1>
+          <p>${[esc(league.season || ''), !races.length ? '' : done === races.length ? t('lg_final') : done ? t('lg_after', { n: done, m: races.length }) : t('lg_not_yet')].filter(Boolean).join(' · ')}</p>
+        </div>
+        <div class="rp-facts">
+          ${races.length ? `<div class="lg-season">${seasonBar(races.map((r) => (r.status === 'finished' ? 'x' : r === next ? 'n' : '')))}
+            <div class="lg-rounds">${races.map((r) => `<span${r === next ? ' class="n"' : ''}>R${r.round}</span>`).join('')}</div></div>` : ''}
+          <div class="rp-stats">${box(meta.racer_count, t('racers'))}${teams.length ? box(teams.length, t('lg_teams')) : ''}${next ? box(`${day.getDate()}.${day.getMonth() + 1}`, t('lg_next')) : box(races.length, t('league_tab_races'))}</div>
+        </div>
+      </header>
+      <div class="rp-grid">
+        <div class="rp-top">
+          <nav class="rp-seg" aria-label="${esc(league.name)}">${[['teams', 'league_tab_teams'], ['individual', 'league_tab_individual'], ['races', 'league_tab_races']]
+    .map(([k, key]) => `<a href="#/league/${id}/${k}"${tab === k ? ' class="on" aria-current="page"' : ''}>${t(key)}</a>`).join('')}</nav>
+          <div class="rp-act">
+            <button class="rp-info-btn" id="lg-info-btn" aria-expanded="${leagueView.info}" aria-controls="lg-info">ⓘ ${t('league_info')} <i aria-hidden="true">▾</i></button>
+            <span class="lg-pdfs">${tab === 'races' ? pdf('individual', t('individual_pdf')) + pdf('team', t('team_pdf')) : pdf(tab === 'teams' ? 'team' : 'individual', 'PDF')}</span>
+          </div>
+        </div>
+        <aside class="rp-info${leagueView.info ? ' open' : ''}" id="lg-info">${leagueInfoList(league, meta)}</aside>
+        <div class="rp-body">
+          ${canManage ? `<div class="rp-org"><h2>🔒 ${t('rp_org_tools')}</h2><div><a href="#/myleagues">⚙️ ${t('league_manage')}</a></div></div>` : ''}
+          ${tab === 'races' ? '' : `<p class="muted rp-note lg-hint">${t('league_view_hint')}</p>`}
+          <div id="lgbody"></div>
+        </div>
       </div>
-      <div style="text-align:center;margin:8px 0">
-        <button class="btn small secondary" id="lg-pdf-ind">⬇ ${t('individual_pdf')}</button>
-        <button class="btn small secondary" id="lg-pdf-team">⬇ ${t('team_pdf')}</button>
-      </div>
-      ${tab === 'races' ? '' : `<p class="muted" style="text-align:center;margin:0 0 8px;font-size:12.5px">${t('league_view_hint')}</p>`}
-      <div id="lgbody"></div>
     </div>`;
-  document.getElementById('lg-pdf-ind').onclick = () =>
-    downloadAuthed(`/leagues/${id}/standings?format=pdf&table=individual`, `league-${id}-individual.pdf`);
-  document.getElementById('lg-pdf-team').onclick = () =>
-    downloadAuthed(`/leagues/${id}/standings?format=pdf&table=team`, `league-${id}-team.pdf`);
+  if (opened) window.scrollTo(0, 0);
+  document.getElementById('lg-info-btn').onclick = (e) => {
+    leagueView.info = !leagueView.info;
+    e.currentTarget.setAttribute('aria-expanded', String(leagueView.info));
+    document.getElementById('lg-info').classList.toggle('open', leagueView.info);
+  };
+  main.querySelectorAll('[data-pdf]').forEach((b) => {
+    b.onclick = () => downloadAuthed(`/leagues/${id}/standings?format=pdf&table=${b.dataset.pdf}`, `league-${id}-${b.dataset.pdf}.pdf`);
+  });
 
   const body = document.getElementById('lgbody');
   if (tab === 'teams') body.innerHTML = leagueTeamsTable(teams, races);
   else if (tab === 'races') {
-    body.innerHTML = leagueRacesTable(races);
+    body.innerHTML = leagueRacesList(races, teams);
     body.querySelectorAll('.lg-tp').forEach((b) => {
       b.onclick = () => downloadAuthed(`/contests/${b.dataset.id}/race-results?format=pdf&doc=teampoints`, `team-points-${b.dataset.id}.pdf`);
     });
+  } else {
+    const groups = withUnscored(individual, data.roster);
+    body.innerHTML = '<div id="lg-filters"></div><div id="lg-list"></div>';
+    const filters = document.getElementById('lg-filters'), list = document.getElementById('lg-list');
+    const drawList = () => { list.innerHTML = leagueIndividualList(groups, races); };
+    const draw = () => { filters.innerHTML = leagueFilters(groups); drawList(); };
+    draw();
+    body.addEventListener('click', (e) => {
+      const dist = e.target.closest('[data-ldist]'), group = e.target.closest('[data-lgroup]');
+      if (dist) Object.assign(leagueView, { dist: dist.dataset.ldist, group: '', q: '' });
+      else if (group) Object.assign(leagueView, { group: group.dataset.lgroup, q: '' });
+      else return;
+      draw();
+      // "All 23" sits at a group's end; what it opens starts above it.
+      if (group && group.classList.contains('lg-more')) document.querySelector('.rp-top').scrollIntoView();
+    });
+    // Only the list is redrawn, so the search keeps its cursor.
+    body.addEventListener('input', (e) => { leagueView.q = e.target.value; drawList(); });
   }
-  else body.innerHTML = leagueIndividualTables(withUnscored(individual, data.roster), races);
   wireLeagueLinks(body); // clickable racer / team names -> detail modals
 }
 
-// Per-race columns shared by the individual and team standings tables. Cells
-// whose score is dropped (not among the best-N counted) render muted.
-function leagueRoundHeads(races) {
-  return races.map((r) => `<th title="${esc(r.title)}"><a href="#/results/${r.contest_id}" style="color:inherit">R${r.round}</a></th>`).join('');
-}
-function leaguePointCells(row, races) {
-  return races.map((r) => {
-    const pts = row.per_race[r.contest_id];
-    if (pts === undefined) return '<td class="muted">–</td>';
-    const counted = row.counted_ids.includes(r.contest_id);
-    return `<td style="font-variant-numeric:tabular-nums${counted ? '' : ';opacity:.45;text-decoration:line-through'}">${pts}</td>`;
-  }).join('');
+// Everything known about a league, beside its tables: open on a wide screen,
+// behind a button on a phone.
+function leagueInfoList(league, meta) {
+  const bestN = league.settings && league.settings.individual_best_n;
+  const rows = [
+    ...(meta.sport ? [[t('sport'), esc(sportLabel(meta.sport))]] : []),
+    ...(meta.location ? [[t('location'), `${esc(meta.location)} <a href="https://www.google.com/maps/search/${encodeURIComponent(meta.location)}" target="_blank" rel="noopener">${t('view_on_map')}</a>`]] : []),
+    [t('series_type'), bestN ? t('series_type_points_n', { n: bestN, m: meta.race_count }) : t('series_type_points')],
+    [t('series_races'), meta.race_count],
+    [t('completed_races'), meta.finished_race_count],
+    [t('racers'), meta.racer_count],
+    ...(meta.updated_at ? [[t('updated_label'), fmtDate(meta.updated_at)]] : []),
+    [t('organized_by'), esc(meta.organizer || 'VeloGrip')],
+  ];
+  return `<h2>${t('league_info')}</h2><dl>${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 }
 
 // Riders on a league start list with no points yet: added at the bottom of
@@ -3926,34 +3856,62 @@ function withUnscored(individual, roster) {
   return groups;
 }
 
-function leagueIndividualTables(individual, races) {
-  if (!individual.length) return `<p class="muted">${t('league_no_scores')}</p>`;
-  // ONE shared table with a separator row per category, rather than a table
-  // each: a table only sizes its columns to its own rows, so a short category
-  // (a single bib "700") laid out nothing like the group above it. Sharing the
-  // table makes every column line up down the whole page.
-  const cols = 4 + races.length + 1;
-  const body = individual.map((g) => {
-    const title = [g.distance, g.gender && t(g.gender === 'Female' ? 'female' : 'male'), g.category]
-      .filter(Boolean).join(' — ') || t('overall');
-    return `<tr class="dist-sep"><td colspan="${cols}">${esc(title)}</td></tr>
-      ${g.rows.map((row, i) => (row.unscored
-        ? `<tr style="opacity:.5">
-        <td>–</td><td>${esc(row.bib)}</td>
-        <td>${racerLink(row.bib, row.name || row.bib)}</td><td>${teamLink(row.team)}</td>
-        ${leaguePointCells(row, races)}
-        <td style="font-variant-numeric:tabular-nums">0</td></tr>`
-        : `<tr class="${i < 3 ? 'top' + (i + 1) : ''}">
-        <td><strong>${i + 1}</strong></td><td><strong>${esc(row.bib)}</strong></td>
-        <td>${racerLink(row.bib, row.name || row.bib)}</td><td>${teamLink(row.team)}</td>
-        ${leaguePointCells(row, races)}
-        <td><strong style="font-variant-numeric:tabular-nums">${row.total}</strong></td></tr>`)).join('')}`;
+// A group's name without its distance: "נשים עד 44" already says who it is for,
+// "עד 44" needs the gender beside it.
+function leagueGroupName(g) {
+  const gender = g.gender ? t(isFemaleW(g.gender) ? 'female' : 'male') : '';
+  if (!g.category) return gender || t('overall');
+  const says = String(g.category).split(/\s+/).some((w) => isFemaleW(w) || isMaleW(w) || /^(נערות|נערים|ילדות|ילדים)$/.test(w));
+  return gender && !says ? `${gender} ${g.category}` : g.category;
+}
+
+const LEAGUE_GROUP_TOP = 5; // riders shown of each group before one is picked
+
+function leagueFilters(groups) {
+  if (!groups.length) return '';
+  const dists = [...new Set(groups.map((g) => g.distance || ''))];
+  if (!dists.includes(leagueView.dist)) Object.assign(leagueView, { dist: dists[0], group: '' });
+  const inDist = (d) => groups.filter((g) => (g.distance || '') === d);
+  const count = (d) => inDist(d).reduce((n, g) => n + g.rows.length, 0);
+  const on = (yes) => (yes ? ' class="on" aria-pressed="true"' : '');
+  return `${dists.length < 2 ? '' : `<div class="rp-dists">${dists.map((d) => `<button data-ldist="${esc(d)}"${on(d === leagueView.dist)}>${esc(d || t('overall'))}<small>${count(d)} ${t('racers')}</small></button>`).join('')}</div>`}
+    <div class="rp-search"><input type="search" id="lg-q" value="${esc(leagueView.q)}" placeholder="🔍 ${t('racer_search_ph')}" aria-label="${t('racer_search_ph')}" autocomplete="off"></div>
+    <div class="rp-chips"><button data-lgroup=""${on(!leagueView.group)}>${t('rp_everyone')}</button>${inDist(leagueView.dist)
+    .map((g) => `<button data-lgroup="${esc(rosterKeyOf(g))}"${on(leagueView.group === rosterKeyOf(g))}><bdi>${esc(leagueGroupName(g))}</bdi></button>`).join('')}</div>`;
+}
+
+// The riders' standings, a section per group: the first few of each, or all of
+// the one picked. A search looks through every distance and group, and never
+// changes a place.
+function leagueIndividualList(groups, races) {
+  if (!groups.length) return `<p class="muted">${t('league_no_scores')}</p>`;
+  const q = leagueView.q.trim().toLowerCase().replace(/^#/, '');
+  // Only rounds that have been run: a round still to come is not a score yet.
+  const run = races.filter((r) => !r.hidden && r.status === 'finished');
+  const row = (r, place) => {
+    const counted = new Set(r.counted_ids || []);
+    return `<li class="rr ${r.unscored ? 'out' : place <= 3 ? `p${place}` : ''}">
+      <span class="rr-rk">${r.unscored ? '–' : place}</span>
+      <div class="rr-who"><b>${racerLink(r.bib, r.name || r.bib)}</b>${r.bib ? ` <span class="rr-bib"><bdi>#${esc(r.bib)}</bdi></span>` : ''}<small>${teamLink(r.team)}</small></div>
+      <div class="lgi-mv">${r.unscored ? '' : leagueMove(r, place)}</div>
+      <div class="lgi-r">${run.map((x) => {
+    const pts = (r.per_race || {})[x.contest_id];
+    return `<span class="${pts == null ? 'none' : counted.has(x.contest_id) ? '' : 'drop'}" title="${esc(x.title)}"><small>R${x.round}</small> <bdi>${pts ?? '–'}</bdi></span>`;
+  }).join('')}</div>
+      <b class="lgi-t">${r.unscored ? 0 : r.total}</b></li>`;
+  };
+  const shown = q ? groups : groups.filter((g) => (g.distance || '') === leagueView.dist && (!leagueView.group || rosterKeyOf(g) === leagueView.group));
+  const html = shown.map((g) => {
+    const hits = g.rows.map((r, i) => [r, i + 1]).filter(([r]) => racerMatches({ bib: r.bib, participant: r.name }, q));
+    if (!hits.length) return '';
+    // One more behind the button is no reason for a button.
+    const cut = !q && !leagueView.group && hits.length > LEAGUE_GROUP_TOP + 1 ? LEAGUE_GROUP_TOP : hits.length;
+    return `<h3 class="rp-sec"><span>${q && g.distance ? `${esc(g.distance)} · ` : ''}<bdi>${esc(leagueGroupName(g))}</bdi></span> <small>${g.rows.length}</small></h3>
+      <ol class="rr-list">${hits.slice(0, cut).map(([r, place]) => row(r, place)).join('')}</ol>
+      ${cut < hits.length ? `<button class="lg-more" data-lgroup="${esc(rosterKeyOf(g))}">${t('rp_all_n', { n: hits.length })} ${arrow()}</button>` : ''}`;
   }).join('');
-  return `<div style="overflow-x:auto"><table class="board winners mt"><thead>
-      <tr><th>${t('place')}</th><th>${t('bib')}</th><th>${t('participant')}</th><th>${t('team')}</th>
-        ${leagueRoundHeads(races)}<th>${t('league_total')}</th></tr></thead>
-      <tbody>${body}</tbody></table></div>
-    <p class="muted" style="font-size:12.5px">${t('league_dropped_note')}</p>`;
+  return `<div class="lgi">${html || `<p class="muted rp-note">${t('rp_no_match')}</p>`}
+    ${/class="drop"/.test(html) ? `<p class="muted rp-note">${t('league_dropped_note')}</p>` : ''}</div>`;
 }
 
 // The team standings as a leaderboard: a medal disc for the top three (👑
@@ -4000,31 +3958,40 @@ function leagueRaceStatus(r) {
   const end = r.end_at ? new Date(r.end_at).getTime() : start;
   if (now >= start && now <= end) return { cls: 'live', label: t('league_race_active') };
   if (now < start) return { cls: 'tag', label: t('league_race_scheduled') };
-  return { cls: 'awaiting', label: t('league_race_awaiting'), short: t('league_race_awaiting_short') };
+  return { cls: 'awaiting', label: t('league_race_awaiting') };
 }
 
-function leagueRacesTable(races) {
+// "Today", "tomorrow", "in 21 days": from the calendar, not from the hour.
+function daysAhead(iso, now = new Date()) {
+  const midnight = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const n = Math.round((midnight(new Date(iso)) - midnight(now)) / 864e5);
+  return n <= 0 ? t('lg_today') : n === 1 ? t('lg_tomorrow') : t('lg_in_days', { n });
+}
+
+// The league's rounds down a line: what was run and which team took it, what
+// comes next and when.
+function leagueRacesList(races, teams) {
   if (!races.length) return `<p class="muted">${t('league_no_races_attached')}</p>`;
-  return `<div style="overflow-x:auto"><table class="board mt"><thead>
-    <tr><th>${t('league_round_col')}</th><th>${t('race_word')}</th><th>${t('date_word')}</th><th>${t('status_word')}</th>
-      <th><span class="wide-only">${t('team_points_col')}</span><span class="narrow-only">${t('team_points_col_short')}</span></th></tr></thead>
-    <tbody>${races.map((r) => {
-      const s = leagueRaceStatus(r);
-      // A finished round's team points: who made up each team's score. A small
-      // one-line button — the column head says what it is — so on a phone it
-      // does not stretch every row of the table.
-      const pdf = r.status === 'finished' && !r.hidden
-        ? `<button class="lg-tp-btn lg-tp" data-id="${r.contest_id}" title="${t('team_points_pdf_hint')}" aria-label="${t('team_points_pdf')}">⬇ PDF</button>`
-        : '';
-      const d = new Date(r.start_at);
-      const shortDate = Number.isNaN(d.getTime()) ? '' : `${d.getDate()}.${d.getMonth() + 1}.${String(d.getFullYear()).slice(2)}`;
-      return `<tr>
-      <td><strong>R${r.round}</strong></td>
-      <td>${r.hidden ? `<span class="muted">${esc(r.title)}</span>` : `<a href="#/results/${r.contest_id}">${esc(r.title)}</a>`}${r.private && !r.hidden ? ` <span class="pill private-pill">${t('private_badge')}</span>` : ''}${r.hidden ? '' : externalPill(r)}</td>
-      <td><span class="wide-only">${fmtRaceDate(r.start_at)}</span><span class="narrow-only" style="white-space:nowrap">${shortDate}</span></td>
-      <td>${r.hidden ? `<span class="pill private-pill">${t('private_review')}</span>` : `<span class="pill ${s.cls}">${s.short ? `<span class="wide-only">${s.label}</span><span class="narrow-only">${s.short}</span>` : s.label}</span>`}</td>
-      <td>${pdf}</td></tr>`;
-    }).join('')}</tbody></table></div>`;
+  const next = nextLeagueRace(races);
+  return `<ol class="lgr">${races.map((r) => {
+    const s = leagueRaceStatus(r);
+    const done = r.status === 'finished', open = done && !r.hidden;
+    const d = new Date(r.start_at);
+    const pts = (x) => (x.per_race || {})[r.contest_id];
+    const best = open ? Math.max(0, ...teams.map((x) => pts(x) || 0)) : 0;
+    const won = best ? teams.filter((x) => pts(x) === best) : []; // level on points: both
+    const notes = [done ? '' : esc(fmtRaceDate(r.start_at)), r.private && !r.hidden ? t('private_badge') : '',
+      r.external_results && !r.hidden ? `<span title="${t('external_note')}">📄 ${t('external_results')}</span>` : ''].filter(Boolean);
+    return `<li class="${done ? 'done' : r === next ? 'next' : ''}"><span class="lgr-n">R${r.round}</span>
+      <div class="lgr-c">
+        ${Number.isNaN(d.getTime()) ? '<span></span>' : `<span class="hr-date"><b>${d.getDate()}</b><span>${esc(d.toLocaleDateString(LANG === 'he' ? 'he-IL' : 'en-US', { month: 'short' }))}</span></span>`}
+        <div class="lgr-t">${r.hidden ? `<b>${esc(r.title)}</b>` : `<a href="#/results/${r.contest_id}">${esc(r.title)}</a>`}
+          ${notes.length ? `<small>${notes.join(' · ')}</small>` : ''}
+          ${won.length ? `<small class="lgr-won">🥇 ${won.map((x) => `<bdi>${teamLink(x.team)}</bdi>`).join(', ')} · <b>${best}</b> ${t('league_points')}</small>` : ''}</div>
+        <div class="lgr-e"><span class="lgr-s ${r.hidden ? '' : s.cls}">${r.hidden ? t('private_review') : r === next && s.cls === 'tag' ? daysAhead(r.start_at) : s.label}</span>
+          ${open ? `<button class="lg-tp-btn lg-tp" data-id="${r.contest_id}" title="${t('team_points_pdf_hint')}" aria-label="${t('team_points_pdf')}">⬇ ${t('team_points_col')}</button>` : ''}</div>
+      </div></li>`;
+  }).join('')}</ol>`;
 }
 
 // ---------- league detail modals ----------
