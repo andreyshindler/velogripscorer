@@ -28,9 +28,10 @@ vm.runInContext(`
   ${between('function bibNumW', '\n')}
   ${between('const byRank', '// A league rider who is DNS here only')}
   ${between('function racerMatches', 'function wireRacerSearch')}
-  globalThis.page = { resView, resultsList, raceWinners, lapTimesTable, resultGroups, gapText, stillRiding };
+  ${between('function liveLeaders', '// Light the ●')}
+  globalThis.page = { liveLeaders, resView, resultsList, raceWinners, lapTimesTable, resultGroups, gapText, stillRiding };
 `, ctx);
-const { resView, resultsList, raceWinners, lapTimesTable, resultGroups, stillRiding } = ctx.page;
+const { liveLeaders, resView, resultsList, raceWinners, lapTimesTable, resultGroups, stillRiding } = ctx.page;
 
 const rider = (bib, gender, category, lap_ms, extra = {}) => ({
   bib, participant: `Rider ${bib}`, gender, category, team: '', status: 'finished', laps: lap_ms.length, lap_ms,
@@ -76,6 +77,16 @@ test('during a lap race only the full distance is a finish', () => {
   const out = list(rows, {}, live);
   assert.deepEqual(out.rows.map((r) => [r.place, r.bib]), [['1', '10'], ['2', '12'], ['–', '13']]);
   assert.match(out.html, /rp_on_course <small>1</);
+});
+
+test('live leaders: most laps first, the gap taken at the end of the same lap', () => {
+  const live = { ...done, status: 'active' };
+  const rows = [rider('13', 'M', 'A', [640000, 1290000], { rank: 2 }), rider('10', 'M', 'A', [600000, 1200000, 1800000], { rank: 1 }), rider('15', 'M', 'A', [700000], { rank: 3 })];
+  const html = liveLeaders(live, rows, 2);
+  assert.deepEqual([...html.matchAll(/#(\d+)/g)].map((m) => m[1]), ['10', '13']);
+  assert.match(html, /\+1:30\.0[\s\S]*lv_lap_of:3\/3/);
+  assert.equal((html.match(/class="x"/g) || []).length, 5);
+  assert.match(liveLeaders(live, [], 5), /lv_none/);
 });
 
 test('three of every group on the winners tab, and a group listed once', () => {

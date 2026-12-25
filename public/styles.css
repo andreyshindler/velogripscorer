@@ -1144,6 +1144,66 @@ html[dir="ltr"] .rr.p1 { background: linear-gradient(to right, rgba(245, 197, 66
   .rr-edit span { display: inline; }
 }
 
+/* The live page: the same rows, with the race done so far as a bar. */
+.live-race + .live-race { margin-top: 26px; }
+.live-body { margin-top: 14px; }
+.lv .rr { grid-template-columns: 36px minmax(0, 1.4fr) minmax(0, 1fr) 100px 130px; }
+.lv-bar { display: flex; gap: 4px; }
+.lv-bar i { height: 6px; flex: 1; border-radius: 4px; background: var(--border-strong); }
+.lv-bar .x { background: #22c55e; }
+.live-all { text-align: center; font-weight: 600; margin: 12px 0; }
+.live-none { text-align: center; margin-bottom: 16px; }
+
+/* Finished races, by month. */
+.fin-h { display: flex; align-items: baseline; justify-content: space-between; margin: 4px 4px 12px; font-size: 1.6rem; }
+.live-none .fin-h { justify-content: center; }
+.fin-h small { font-size: .85rem; font-weight: 500; color: var(--muted); }
+.fin-m { margin: 20px 4px 9px; font-size: 1.05rem; }
+.fin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 11px; align-items: start; }
+.fc { position: relative; display: block; overflow: hidden; padding: 12px 14px; padding-inline-start: 18px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); color: inherit; transition: transform .15s, box-shadow .15s; }
+.fc:hover { text-decoration: none; transform: translateY(-2px); box-shadow: 0 8px 22px rgba(0, 0, 0, .16); }
+.fc::before { content: ''; position: absolute; inset-block: 0; inset-inline-start: 0; width: 5px; background: #1fae59; }
+.fc.is-run::before { background: #3b7cf0; }
+.fc-top { display: flex; gap: 12px; align-items: center; }
+.fc-t { min-width: 0; overflow-wrap: anywhere; }
+.fc-t strong { display: block; font-size: 1.02rem; line-height: 1.3; }
+.fc-t small { display: block; color: var(--muted); font-size: .8rem; }
+.fc-t .league-link { color: var(--primary); font-weight: 600; cursor: pointer; }
+.fc .external-pill { margin-top: 4px; font-size: .72rem; }
+.fc-when { display: block; margin-top: 8px; font-size: .8rem; color: var(--muted); }
+.fc-when b { color: var(--text); }
+.fc-pod { display: block; min-height: 2px; }
+.fc-pod .cw-r { border-top: 1px solid var(--border); padding: 6px 0; }
+.fc-pod .cw-r:first-child { margin-top: 9px; }
+.fc-pod .cw-r:last-child { padding-bottom: 0; }
+.fc-d { color: var(--primary); }
+
+.rp .racer-search input { max-width: none; border-radius: 12px; }
+.rp .racer-search-count:empty { display: none; }
+
+/* A race's own page: start list, details, and the organizer's tabs. */
+.rp-hero h1 .ghost { font-size: .55em; padding: 3px 7px; background: rgba(0, 0, 0, .24); color: #fff; vertical-align: middle; }
+.rp-hero p a { color: #fff; font-weight: 600; text-decoration: underline; }
+.rp-hero #title-input { max-width: 340px; }
+.rp-stats div span { display: block; }
+.rp-tabs { margin: 14px 0; }
+.rp-seg button { flex: 1 1 auto; border: 0; background: none; padding: 8px 6px; border-radius: 10px; font-size: .84rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.sl .rr { grid-template-columns: 52px minmax(0, 1.5fr) minmax(0, 1fr) auto; }
+.sl-bib { text-align: center; padding: 6px 2px; border-radius: 9px; background: var(--surface-2); color: var(--primary); font-weight: 800; font-size: .92rem; }
+.sl-cat { color: var(--muted); font-size: .84rem; overflow-wrap: anywhere; }
+.race-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; align-items: start; }
+.race-details .rp-info { grid-column: auto; grid-row: auto; margin: 0; }
+.race-details .card { margin: 0; }
+@media (max-width: 900px) { .rp-tabs { display: flex; flex-wrap: wrap; } .rp-tabs .rp-seg { flex: 1 1 260px; } }
+@media (max-width: 760px) {
+  .lv .rr { grid-template-columns: 34px minmax(0, 1fr) auto; grid-template-areas: "rk who time" "rk bar gap"; gap: 3px 11px; }
+  .lv-bar { grid-area: bar; align-self: center; }
+  .lv .rr-gap { align-self: center; }
+  .sl .rr { grid-template-columns: 50px minmax(0, 1fr) minmax(0, auto) auto; grid-template-areas: none; }
+  .sl .rr > * { grid-area: auto; }
+  .sl-cat { text-align: end; max-width: 120px; }
+}
+
 /* ---------- a phone's own navigation: tabs at the bottom, and a menu ---------- */
 .tabbar, #menu-btn, .phone-only { display: none; }
 @media (max-width: 760px) {

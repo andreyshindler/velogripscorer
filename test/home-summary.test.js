@@ -56,6 +56,7 @@ test('season numbers: the active leagues\' races, done or not; not test leagues 
   assert.equal(p.distance, '10K');
   assert.deepEqual(p.top.map((x) => x.participant), ['Dana', 'Avi', 'Moshe']);
   assert.equal(p.finishers, 3);
+  assert.deepEqual(p.winners.map((w) => [w.distance, w.participant]), [['10K', 'Dana']], 'the first of each distance');
 });
 
 test('season numbers split by sport', async () => {

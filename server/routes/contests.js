@@ -326,12 +326,16 @@ router.get('/contests/:id/podium', (req, res) => {
     byDist.get(d).push(r);
   }
   const main = [...byDist.entries()].sort((a, b) => b[1].length - a[1].length)[0];
-  const top = main ? main[1].slice().sort((a, b) => (b.laps || 0) - (a.laps || 0) || a.elapsed_ms - b.elapsed_ms)
-    .slice(0, isTimeOnlySport(c.sport) ? 3 : 5) : [];
+  const timeOnly = isTimeOnlySport(c.sport);
+  const ranked = (rows) => rows.slice().sort((a, b) => (timeOnly ? 0 : (b.laps || 0) - (a.laps || 0)) || a.elapsed_ms - b.elapsed_ms);
+  const top = main ? ranked(main[1]).slice(0, timeOnly ? 3 : 5) : [];
   res.json({
     distance: main ? main[0] : '', distances: [...byDist.keys()].filter(Boolean).sort(),
     finishers: fin.length, entrants: entered.length,
     top: top.map((r) => ({ bib: r.bib, participant: r.participant, team: r.team || '', elapsed: r.elapsed })),
+    // The first of every distance, for a card of a race over several.
+    winners: [...byDist.entries()].sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([distance, rows]) => { const [r] = ranked(rows); return { distance, bib: r.bib, participant: r.participant, elapsed: r.elapsed }; }),
   });
 });
 

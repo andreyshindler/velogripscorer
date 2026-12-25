@@ -596,7 +596,6 @@ async function loadHomeSummary() {
   const n = d.next;
   if (!box || !n) return;
   const at = toInstant(n.start_at);
-  const dateOnly = at.getHours() === 0 && at.getMinutes() === 0;
   const meta = [fmtRaceDate(n.start_at), n.location, (n.distances || []).join(' / ')].filter(Boolean).map((x) => `<bdi>${esc(x)}</bdi>`).join(' · ');
   box.innerHTML = `<a class="next-race" href="#/contest/${n.id}/startlist">
       <span class="nr-label"><i></i> ${t('home_next_race')}</span>
@@ -604,8 +603,14 @@ async function loadHomeSummary() {
       <span class="muted">${meta}${n.entrants ? ` · <bdi>${competitorsLabel(n.sport, n.entrants)}</bdi>` : ''}</span>
       <div class="nr-cd" id="nr-cd"></div>
     </a>`;
+  startCountdown('nr-cd', at);
+}
+
+// Days, hours and minutes to a start; only days when it has no hour yet.
+function startCountdown(id, at) {
+  const dateOnly = at.getHours() === 0 && at.getMinutes() === 0;
   const tick = () => {
-    const cd = document.getElementById('nr-cd');
+    const cd = document.getElementById(id);
     if (!cd) { clearInterval(nextRaceTimer); nextRaceTimer = null; return; }
     const ms = at.getTime() - Date.now();
     const day = 864e5;
@@ -676,43 +681,65 @@ async function loadRecentFinished() {
 
 // ---------- finished races (public results directory) ----------
 
+let finishedFilter = ''; // '' | run | ride | a league's name
 async function viewFinishedRaces() {
-  main.innerHTML = `
-    <div class="brand-row">
-      <img class="hero-logo" src="${BASE}/velogrip-logo.png" alt="VeloGrip" width="739" height="553">
-      <h1 class="page-title-center">${t('nav_finished')}</h1>
-    </div>
-    <div id="finished-list"></div>`;
   const { contests } = await api('/contests?status=finished');
-  const races = (contests || []).filter((c) => c.kind === 'race');
-  const box = document.getElementById('finished-list');
-  if (!races.length) { box.innerHTML = `<p class="muted">${t('no_finished_races')}</p>`; return; }
-
-  // Group by league: a section per league (sorted by name), then a
-  // "Not in a league" section, each header naming the league.
-  const byLeague = new Map();
-  const noLeague = [];
-  for (const c of races) {
-    const league = String(c.league_names || '').trim();
-    if (!league) { noLeague.push(c); continue; }
-    if (!byLeague.has(league)) byLeague.set(league, []);
-    byLeague.get(league).push(c);
+  const races = (contests || []).filter((c) => c.kind === 'race').sort(byRaceDayDesc);
+  if (!races.length) {
+    main.innerHTML = `<h1 class="fin-h">${t('results_word')}</h1><p class="muted">${t('no_finished_races')}</p>`;
+    return;
   }
-  const section = (label, cards) => `<h2 class="league-section">${esc(label)}</h2>
-    <div class="grid">${cards.slice().sort(byRaceDayDesc).map(finishedCard).join('')}</div>`;
-  box.innerHTML =
-    [...byLeague.keys()].sort().map((name) => section(name, byLeague.get(name))).join('')
-    + (noLeague.length ? section(t('league_group_free'), noLeague) : '');
-
-  // The 🏆 league pill sits inside the card's link, so intercept its click and
-  // route to the league page instead of the race results.
-  const openLeague = (el) => { location.hash = `#/league/${el.dataset.league}`; };
-  box.querySelectorAll('.league-link').forEach((el) => {
-    el.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); openLeague(el); });
-    el.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); openLeague(el); }
+  const kind = (c) => (isTimeOnlySport(c.sport) ? 'run' : 'ride');
+  const leagueOf = (c) => String(c.league_names || '').trim();
+  const kinds = new Set(races.map(kind));
+  const leagues = [...new Set(races.map(leagueOf).filter(Boolean))].sort();
+  const options = [['', t('fin_all')], ...(kinds.size > 1 ? [['run', `🏃 ${t('home_run')}`], ['ride', `🚵 ${t('home_ride')}`]] : []), ...leagues.map((l) => [`l:${l}`, `🏆 ${l}`])];
+  if (!options.some(([k]) => k === finishedFilter)) finishedFilter = '';
+  const podiums = new Map(); // a card's winners, asked for once however often it is shown
+  const draw = () => {
+    const shown = races.filter((c) => !finishedFilter || kind(c) === finishedFilter || `l:${leagueOf(c)}` === finishedFilter);
+    // By the month the race was really run, newest first.
+    const months = new Map();
+    for (const c of shown) {
+      const d = new Date(raceDay(c));
+      const m = d.toLocaleDateString(LANG === 'he' ? 'he-IL' : 'en-US', { month: 'long', year: 'numeric' });
+      if (!months.has(m)) months.set(m, []);
+      months.get(m).push(c);
+    }
+    main.innerHTML = `<div class="rp fin">
+      <h1 class="fin-h">${t('results_word')} <small>${t('fin_count', { n: shown.length })}</small></h1>
+      ${options.length > 2 ? `<div class="rp-chips">${options.map(([k, label]) => `<button data-f="${esc(k)}"${k === finishedFilter ? ' class="on" aria-pressed="true"' : ''}>${esc(label)}</button>`).join('')}</div>` : ''}
+      ${[...months].map(([m, list]) => `<h2 class="fin-m">${esc(m)}</h2><div class="fin-grid">${list.map(finishedCard).join('')}</div>`).join('')}</div>`;
+    main.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { finishedFilter = b.dataset.f; draw(); }));
+    // The 🏆 league sits inside the card's link, so its click is taken here.
+    main.querySelectorAll('.league-link').forEach((el) => {
+      const open = (e) => { e.preventDefault(); e.stopPropagation(); location.hash = `#/league/${el.dataset.league}`; };
+      el.addEventListener('click', open);
+      el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') open(e); });
     });
-  });
+    // Each card's winners as it nears the screen: a season is many races.
+    const load = async (el) => {
+      const id = el.dataset.pod;
+      if (!podiums.has(id)) podiums.set(id, api(`/contests/${id}/podium`).catch(() => null));
+      const p = await podiums.get(id);
+      if (p && el.isConnected) el.innerHTML = finishedWinners(p);
+    };
+    const pods = main.querySelectorAll('[data-pod]');
+    if (typeof IntersectionObserver !== 'function') { pods.forEach(load); return; }
+    const seen = new IntersectionObserver((entries) => entries.forEach((e) => {
+      if (e.isIntersecting) { seen.unobserve(e.target); load(e.target); }
+    }), { rootMargin: '500px' });
+    pods.forEach((el) => seen.observe(el));
+  };
+  draw();
+}
+
+// The first three, or, in a race over several distances, the winner of each.
+function finishedWinners(p) {
+  const row = (label, r) => `<span class="cw-r"><span>${label} ${esc(r.participant)}</span><bdi>${esc(r.elapsed)}</bdi></span>`;
+  return (p.winners || []).length > 1
+    ? p.winners.map((r) => row(`<b class="fc-d">${esc(r.distance)}</b> 🥇`, r)).join('')
+    : (p.top || []).slice(0, 3).map((r, i) => row(MEDALS[i + 1], r)).join('');
 }
 
 // "📄 תוצאות חיצוניות": a race whose results came from someone else's timing
@@ -753,37 +780,34 @@ const byRaceDayDesc = (a, b) => raceDay(b) - raceDay(a);
 
 function finishedCard(c) {
   const league = String(c.league_names || '').trim();
-  return `
-    <a class="card contest-card" href="#/results/${c.id}" style="color:inherit;text-decoration:none">
-      <div class="card-head">
-        <div class="card-pills">
+  const d = new Date(raceDay(c));
+  const run = isTimeOnlySport(c.sport);
+  return `<a class="fc ${run ? 'is-run' : 'is-ride'}" href="#/results/${c.id}">
+      <span class="fc-top">
+        <span class="hr-date"><b>${d.getDate()}</b><span>${esc(d.toLocaleDateString(LANG === 'he' ? 'he-IL' : 'en-US', { month: 'short' }))}</span></span>
+        <span class="fc-t"><strong>${esc(c.title)}</strong>
+          <small>${run ? '🏃' : '🚵'} ${esc(sportLabel(c.sport))}${c.location ? ` · 📍 ${esc(c.location)}` : ''}</small>
           ${league ? (c.league_id
-            ? `<span class="pill tag league-link" data-league="${c.league_id}" role="link" tabindex="0"
-                 title="${t('open_league')}" style="cursor:pointer;text-decoration:underline">🏆 ${esc(league)}</span>`
-            : `<span class="pill tag">🏆 ${esc(league)}</span>`) : ''}
-          <span class="pill">🏁 ${esc(sportLabel(c.sport))}</span>
-          <span class="pill finished">${t('status_finished')}</span>${externalPill(c)}
-        </div>
-        <span class="pill view-results">${t('view_results_link')} ❯</span>
-      </div>
-      <h3>${esc(c.title)}</h3>
-      <div class="meta">
-        ${c.location ? `<span>📍 ${esc(c.location)}</span>` : ''}
-        <span>🗓 ${raceDateOnCard(c)}</span>${raceTimesLine(c)}
-      </div>
+    ? `<small class="league-link" data-league="${c.league_id}" role="link" tabindex="0" title="${t('open_league')}">🏆 ${esc(league)}</small>`
+    : `<small>🏆 ${esc(league)}</small>`) : ''}${externalPill(c)}</span>
+      </span>
+      ${hasRealTimes(c) ? `<span class="fc-when">${raceTimesLine(c)}</span>` : ''}
+      <span class="fc-pod" data-pod="${c.id}"></span>
     </a>`;
 }
 
 // ---------- live results (active races, auto-refreshing) ----------
 
+const liveView = { dist: {}, key: '', shown: {} }; // the distance looked at in each race
 async function viewLiveRaces() {
-  main.innerHTML = `
-    <div class="brand-row">
-      <img class="hero-logo" src="${BASE}/velogrip-logo.png" alt="VeloGrip" width="739" height="553">
-      <h1 class="page-title-center">${t('nav_live')}</h1>
-    </div>
-    <p class="muted" style="text-align:center;margin:-10px 0 18px">${t('live_updates_note')}</p>
-    <div id="live-list"></div>`;
+  Object.assign(liveView, { key: null, shown: {} });
+  main.innerHTML = '<div class="rp" id="live-list"></div>';
+  document.getElementById('live-list').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-live-dist]');
+    if (!b) return;
+    liveView.dist[b.dataset.race] = b.dataset.liveDist;
+    loadLiveRaces();
+  });
   await loadLiveRaces();
   // Poll so a race that goes live (or finishes) shows up without a reload.
   livePollTimer = setInterval(loadLiveRaces, 15000);
@@ -928,36 +952,89 @@ async function loadLiveRaces() {
     const serverNow = now ? Date.parse(now) : NaN;
     if (!Number.isNaN(serverNow)) serverSkewMs = serverNow - Date.now();
     setLiveDot(races.length > 0);
-    box.innerHTML = races.length
-      ? `<div class="grid">${races
-          .slice()
-          .sort((a, b) => new Date(b.start_at) - new Date(a.start_at))
-          .map(liveCard)
-          .join('')}</div>`
-      : `<p class="muted" style="text-align:center">${t('no_live_races')}</p>`;
+    races.sort((a, b) => new Date(b.start_at) - new Date(a.start_at));
+    const data = await Promise.all(races.map((c) => api(`/contests/${c.id}/race-results`).catch(() => null)));
+    if (!box.isConnected) return;
+    // The page is laid out again only when a race or a gun joins or leaves;
+    // between those, just the numbers that moved are written.
+    const key = JSON.stringify(races.map((c) => [c.id, c.title, (c.waves || []).map((w) => w.started_at)]));
+    if (key !== liveView.key) {
+      liveView.key = key;
+      liveView.shown = {};
+      box.innerHTML = races.length ? races.map((c) => liveRace(c)).join('') : `
+        <div class="live-none"><h1 class="fin-h">${t('nav_live')}</h1><p class="muted">${t('no_live_races')}</p></div><div id="next-race"></div>`;
+      if (!races.length) loadHomeSummary();
+      liveStream(races);
+    }
+    races.forEach((c, i) => data[i] && liveNumbers({ ...c, started: true }, data[i].results, races.length > 1 ? 5 : 10));
   } catch { /* transient: keep the last render */ }
 }
 
-function liveCard(c) {
-  const league = String(c.league_names || '').trim();
+// Reads reach the page as they happen, for the first race; the poll covers the
+// rest. A pack crossing together is one refresh, not twenty.
+function liveStream(races) {
+  closeSse();
+  if (!races.length) return;
+  let waiting = null;
+  const soon = () => { waiting = waiting || setTimeout(() => { waiting = null; if (document.getElementById('live-list')) loadLiveRaces(); }, 700); };
+  state.sse = new EventSource(`${BASE}/api/contests/${races[0].id}/stream`);
+  for (const ev of ['tag_reads', 'wave_start', 'race_ended']) state.sse.addEventListener(ev, soon);
+}
+
+function liveRace(c) {
   const gun = liveGunMs(c);
-  const clock = gun === null ? '' : raceClockBox(gun, c.first_wave_start, c.waves);
-  return `
-    <a class="card contest-card" href="#/results/${c.id}" style="color:inherit;text-decoration:none">
-      <div class="card-head">
-        <div class="card-pills">
-          ${league ? `<span class="pill tag">🏆 ${esc(league)}</span>` : ''}
-          <span class="pill">🏁 ${esc(sportLabel(c.sport))}</span>
-          <span class="pill live"><span class="live-dot"></span>${t('hero_live')}</span>
-        </div>
-        <span class="pill view-results">${t('view_results_link')} ❯</span>
-      </div>
-      <h3>${esc(c.title)}</h3>${clock}
-      <div class="meta">
-        ${c.location ? `<span>📍 ${esc(c.location)}</span>` : ''}
-        <span>🗓 ${fmtRaceDate(c.start_at)}</span>
-      </div>
-    </a>`;
+  const league = String(c.league_names || '').trim();
+  return `<section class="live-race">
+      ${raceHero(c, {
+    live: true,
+    note: league ? `🏆 ${esc(league)}` : '',
+    facts: `${gun === null ? '' : raceClockBox(gun, c.first_wave_start, (c.waves || []).map((w) => ({ ...w, leader: null })))}<div class="rp-stats" id="lv-stats-${c.id}"></div>`,
+  })}
+      <div class="live-body"><div id="lv-dists-${c.id}"></div><div id="lv-list-${c.id}"></div></div>
+    </section>`;
+}
+
+function liveNumbers(c, results, limit) {
+  const put = (what, html) => {
+    const id = `lv-${what}-${c.id}`, el = document.getElementById(id);
+    if (el && liveView.shown[id] !== html) { el.innerHTML = html; liveView.shown[id] = html; }
+  };
+  raceRanksOnTime = isTimeOnlySport(c.sport);
+  put('stats', heroStats(c, results, true));
+  const byDist = groupByDistance(results.filter((r) => !r.league_no_show));
+  const dists = [...byDist.keys()].sort();
+  // The first distance with somebody through the line, until one is chosen.
+  let dist = liveView.dist[c.id];
+  if (!dists.includes(dist)) dist = dists.find((d) => byDist.get(d).some((r) => r.status === 'finished')) ?? dists[0] ?? '';
+  const done = (d) => byDist.get(d).filter((r) => r.status === 'finished' && !stillRiding(c, r)).length;
+  put('dists', dists.length < 2 ? '' : `<div class="rp-dists">${dists.map((d) => `<button data-race="${c.id}" data-live-dist="${esc(d)}"${d === dist ? ' class="on" aria-pressed="true"' : ''}>${esc(d || t('overall'))}
+      <small>${t('rp_finishers', { n: done(d) })}</small></button>`).join('')}</div>`);
+  put('list', `<h2 class="rp-sec">${t('lv_leaders')}${dist ? ` · ${esc(dist)}` : ''} <small>${t('lv_updates')}</small></h2>
+    ${liveLeaders(c, byDist.get(dist) || [], limit)}
+    <p class="live-all"><a href="#/results/${c.id}/full?dist=${encodeURIComponent(dist)}">${t('rp_full_link')} ${arrow()}</a></p>`);
+}
+
+// Who leads a race under way: the most laps first, then the earliest over the
+// line. The gap is to the leader at the end of the same lap, so it means the
+// same thing to a rider a lap behind; the bar is how much of the race is done.
+function liveLeaders(c, rows, limit) {
+  const list = rows.filter((r) => r.status === 'finished').sort(byRank);
+  if (!list.length) return `<p class="muted rp-note">${t('lv_none')}</p>`;
+  const lead = list[0], places = sharedPlaces(list);
+  const target = lapTargetOf(c, lead.distance);
+  return `<ol class="rr-list lv">${list.slice(0, limit).map((r, i) => {
+    const n = (r.lap_ms || []).length;
+    const gap = n && (lead.lap_ms || []).length >= n ? r.lap_ms[n - 1] - lead.lap_ms[n - 1] : r.elapsed_ms - lead.elapsed_ms;
+    const riding = stillRiding(c, r);
+    const state = riding ? t('lv_lap_of', { n: r.laps + 1, m: target })
+      : r.laps_down ? `<span class="warn">🏁 ${r.laps_down > 1 ? t('rp_fewer_n', { n: r.laps_down }) : t('rp_fewer_1')}</span>` : `🏁 ${t('status_finished_r')}`;
+    return `<li class="rr ${places[i] <= 3 ? `p${places[i]}` : ''}">
+        <span class="rr-rk">${places[i]}</span>
+        <div class="rr-who"><b>${esc(r.participant)}</b>${r.bib ? ` <span class="rr-bib"><bdi>#${esc(r.bib)}</bdi></span>` : ''}${r.team ? `<small>${esc(r.team)}</small>` : ''}</div>
+        <div class="lv-bar" aria-hidden="true">${target > 1 && target <= 12 ? Array.from({ length: target }, (_, k) => `<i${k < r.laps ? ' class="x"' : ''}></i>`).join('') : ''}</div>
+        <div class="rr-time"><b><bdi dir="ltr">${i === 0 || gap <= 0 ? esc(r.elapsed) : `+${fmtElapsedMs(gap)}`}</bdi></b></div>
+        <div class="rr-gap">${state}</div></li>`;
+  }).join('')}</ol>`;
 }
 
 // Light the ● on the nav tab whenever a race is live, from any page.
@@ -1458,30 +1535,28 @@ async function viewContest(id, tab) {
   if (c.is_organizer) tabs.push('manage');
   tabs.push('results');
   if (!tabs.includes(tab)) tab = 'details';
+  const over = c.status === 'finished' || c.timing_ended_at;
+  const at = toInstant(c.start_at);
+  const ahead = !c.started && !over && at.getTime() > Date.now();
   main.innerHTML = `
-    <div style="display:flex;justify-content:space-between;gap:12px;align-items:start;flex-wrap:wrap">
-      <div>
-        <h1 id="race-title" style="margin:0 0 4px;display:inline-flex;align-items:center;gap:8px">
-          <span>${esc(c.title)}</span>
-          ${c.is_organizer ? `<button id="title-edit" class="ghost" title="${t('edit')}" aria-label="${t('edit')}" style="font-size:0.6em;padding:2px 6px">✏️</button>` : ''}
-        </h1>
-        <div class="muted">
-          <span class="pill">🏁 ${esc(sportLabel(c.sport))}</span>
-          ${c.location ? `<span class="pill tag">📍 ${esc(c.location)}</span>` : ''}
-          <span class="pill ${c.status === 'finished' || c.timing_ended_at ? 'finished' : c.started ? 'live' : 'tag'}">
-            ${c.status === 'finished' ? t('status_finished') : c.timing_ended_at ? t('race_ended') : c.started ? '● ' + t('hero_live') : t('not_started_yet')}
-          </span>
-          ${t('by')} <a href="#/profile/${c.organizer.id}">${esc(c.organizer.name)}</a>
-        </div>
+    <div class="rp">
+    ${raceHero(c, {
+    live: !!c.started && !over,
+    back: c.is_organizer && isAdmin() ? ['startlists', 'nav_startlists'] : ['', 'nav_home'],
+    note: `${c.status === 'finished' ? t('status_finished') : c.timing_ended_at ? t('race_ended') : c.started ? '' : t('not_started_yet')}${over || !c.started ? ' · ' : ''}${t('by')} <a href="#/profile/${c.organizer.id}">${esc(c.organizer.name)}</a>`,
+    title: `<h1 id="race-title"><span>${esc(c.title)}</span>
+          ${c.is_organizer ? `<button id="title-edit" class="ghost" title="${t('edit')}" aria-label="${t('edit')}">✏️</button>` : ''}</h1>`,
+    facts: ahead ? '<div class="rp-stats" id="race-cd"></div>' : raceSpanBox(c),
+  })}
+    <div class="rp-top rp-tabs">
+      <div class="rp-seg" role="tablist">
+        ${tabs.map((name) => `<button role="tab" aria-selected="${name === tab}" data-tab="${name}"${name === tab ? ' class="on"' : ''}>${t('tab_' + name)}</button>`).join('')}
       </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        ${state.user ? `<button class="btn small secondary" id="follow-btn">${c.is_following ? t('unfollow') : t('follow')}</button>` : ''}
-      </div>
+      ${state.user ? `<button class="btn small secondary" id="follow-btn">${c.is_following ? t('unfollow') : t('follow')}</button>` : ''}
     </div>
-    <div class="tabs" role="tablist">
-      ${tabs.map((name) => `<button role="tab" aria-selected="${name === tab}" data-tab="${name}">${t('tab_' + name)}</button>`).join('')}
     </div>
     <div id="tab-content"></div>`;
+  if (ahead) startCountdown('race-cd', at);
 
   main.querySelectorAll('[data-tab]').forEach((btn) => {
     btn.onclick = () => { location.hash = `#/contest/${id}/${btn.dataset.tab}`; };
@@ -1533,7 +1608,7 @@ async function renderDetails(box, c) {
   const data = await api(`/contests/${c.id}/race-results`).catch(() => ({ results: [] }));
   if (generation !== renderGeneration) return;
   box.innerHTML = `
-    ${raceInfoPanel(c, data.results)}
+    <div class="rp race-details"><aside class="rp-info open">${raceInfoList(c, data.results)}</aside>
     <div class="card">
       <ul class="stat-list">
         <li><span>${t('starts')}</span><strong>${fmtRaceDate(c.start_at)}</strong></li>
@@ -1543,7 +1618,7 @@ async function renderDetails(box, c) {
       </ul>
       ${c.description ? `<p style="white-space:pre-wrap;margin-top:8px">${esc(c.description)}</p>` : ''}
       ${(c.tags || []).length ? `<div style="margin-top:6px">${(c.tags || []).map((tag) => `<span class="pill tag">#${esc(tag)}</span>`).join(' ')}</div>` : ''}
-    </div>`;
+    </div></div>`;
 }
 
 // ---------- public race views: live results & start list ----------
@@ -1876,28 +1951,17 @@ async function viewPublicResults(id, sub) {
   const hasLaps = data.results.some((r) => (r.laps || 0) > 1);
   const liveGun = firstGunOfResults(data.results);
   const run = isTimeOnlySport(c.sport);
-  const sp = c.race_span && !c.external_results ? c.race_span : null;
   const tabs = [['winners', 'rp_winners'], ['full', 'full_results']];
   if (hasLaps || tab === 'laps') tabs.push(['laps', 'lap_times']);
-  const hm = (iso) => clockOf(iso).slice(0, 5);
   main.innerHTML = `
     <div class="rp">
-      <header class="rp-hero ${run ? 'is-run' : 'is-ride'}"${c.photo_url ? ` style="--photo:url('${cssUrl(c.photo_url)}')"` : ''}>
-        <div class="rp-title">
-          <a class="rp-back" href="#/${live ? 'live' : 'finished'}"><span aria-hidden="true">${LANG === 'he' ? '→' : '←'}</span> ${t(live ? 'hero_live' : 'results_word')}</a>
-          <div class="rp-kind">${live ? `<span class="rp-live">${t('hero_live')}</span>` : ''}<span>${run ? '🏃' : '🚵'} ${esc(sportLabel(c.sport))}</span>${c.location ? `<span>📍 ${esc(c.location)}</span>` : ''}</div>
-          <h1>${esc(c.title)}</h1>
-          <p>${esc(sp ? raceDateOnCard({ ...c, first_gun_at: sp.first_gun_at }) : fmtRaceDate(c.start_at))} · ${c.status === 'finished' ? t('final_results_label') : c.started ? t('results_word') : t('not_started_yet')}</p>
-        </div>
-        <div class="rp-facts">
-          ${live && liveGun ? raceClockBox(liveGun.ms, liveGun.iso, wavesOfResults(data.results))
-    : !live && sp && sp.last_finish_at ? `<div class="rp-span">
-              <div><b><bdi>${hm(sp.first_gun_at)}</bdi></b>${t('real_start')}</div>
-              <div class="rp-line">${t('race_duration')} <bdi>${spanDuration(Date.parse(sp.last_finish_at) - Date.parse(sp.first_gun_at))}</bdi></div>
-              <div><b><bdi>${hm(sp.last_finish_at)}</bdi></b>${t('rp_end')}</div></div>` : ''}
-          <div class="rp-stats" id="rp-stats"></div>
-        </div>
-      </header>
+      ${raceHero(c, {
+    live,
+    back: live ? ['live', 'hero_live'] : ['finished', 'results_word'],
+    note: c.status === 'finished' ? t('final_results_label') : c.started ? t('results_word') : t('not_started_yet'),
+    facts: `${live && liveGun ? raceClockBox(liveGun.ms, liveGun.iso, wavesOfResults(data.results.map((r) => (stillRiding(c, r) ? { ...r, status: 'on_course' } : r)))) : live ? '' : raceSpanBox(c)}
+          <div class="rp-stats" id="rp-stats"></div>`,
+  })}
       ${c.visibility === 'private' ? `<div class="private-banner">${t('private_banner')}
         ${c.is_organizer ? `<div style="margin-top:8px"><button class="btn small" id="vis-public">🌐 ${t('vis_make_public')}</button>
           <span class="muted" style="font-size:0.8rem;margin-inline-start:6px">${t('private_banner_how')}</span></div>` : ''}</div>` : ''}
@@ -2014,6 +2078,33 @@ async function viewPublicResults(id, sub) {
   state.sse.addEventListener('tag_reads', refetch);
   state.sse.addEventListener('wave_start', () => viewPublicResults(id, tab)); // another clock to show
   state.sse.addEventListener('race_ended', () => viewPublicResults(id, tab));
+}
+
+// The coloured header of a race: green for cycling, blue for running, with the
+// race's own picture behind it when there is one.
+function raceHero(c, { live, back, note, facts, title }) {
+  const run = isTimeOnlySport(c.sport);
+  const sp = c.race_span && !c.external_results ? c.race_span : null;
+  return `<header class="rp-hero ${run ? 'is-run' : 'is-ride'}"${c.photo_url ? ` style="--photo:url('${cssUrl(c.photo_url)}')"` : ''}>
+      <div class="rp-title">
+        ${back ? `<a class="rp-back" href="#/${back[0]}"><span aria-hidden="true">${LANG === 'he' ? '→' : '←'}</span> ${t(back[1])}</a>` : ''}
+        <div class="rp-kind">${live ? `<span class="rp-live">${t('hero_live')}</span>` : ''}<span>${run ? '🏃' : '🚵'} ${esc(sportLabel(c.sport))}</span>${c.location ? `<span>📍 ${esc(c.location)}</span>` : ''}</div>
+        ${title || `<h1>${esc(c.title)}</h1>`}
+        <p>${esc(sp ? raceDateOnCard({ ...c, first_gun_at: sp.first_gun_at }) : fmtRaceDate(c.start_at))}${note ? ` · ${note}` : ''}</p>
+      </div>
+      <div class="rp-facts">${facts}</div>
+    </header>`;
+}
+
+// When a race timed here ran: its first gun, its last finisher, and between.
+function raceSpanBox(c) {
+  const sp = c.race_span;
+  if (!sp || c.external_results || !sp.last_finish_at) return '';
+  const hm = (iso) => clockOf(iso).slice(0, 5);
+  return `<div class="rp-span">
+      <div><b><bdi>${hm(sp.first_gun_at)}</bdi></b>${t('real_start')}</div>
+      <div class="rp-line">${t('race_duration')} <bdi>${spanDuration(Date.parse(sp.last_finish_at) - Date.parse(sp.first_gun_at))}</bdi></div>
+      <div><b><bdi>${hm(sp.last_finish_at)}</bdi></b>${t('rp_end')}</div></div>`;
 }
 
 // The boxes in the page's header: three facts at most.
@@ -2140,34 +2231,8 @@ function raceInfoList(c, results) {
     ${group(t('rp_times'), times)}${group(t('rp_the_race'), [...race, [t('organized_by'), organizerOf(c)]])}${group(t('rp_measure'), [...measure, visibility])}`;
 }
 
-// "Race info" box on the race's own page (mirrors the reference layout).
-function raceInfoPanel(c, results) {
-  const { race, times, measure, visibility } = raceInfoRows(c, results);
-  const rows = [...race, ...times, ...measure, visibility];
-  // Responsive columns (flex-basis with shrink) so the panel never forces the
-  // page wider than the viewport; they wrap to one column on narrow screens.
-  const photo = c.photo_url
-    ? `<div style="flex:1 1 240px;max-width:320px;min-height:180px;border-radius:var(--r-md);background:#000 center/cover no-repeat url('${c.photo_url}')"></div>` : '';
-  // align-items:stretch makes both columns share the taller height, and the info
-  // box grows to fit its text (no inner scrollbar).
-  return `<div style="display:flex;gap:14px;flex-wrap:wrap;justify-content:center;align-items:stretch;margin-bottom:16px">
-    ${photo}
-    <div class="card" style="flex:1 1 260px;max-width:340px;margin:0;padding:12px;box-sizing:border-box;display:flex;flex-direction:column">
-      <div style="background:var(--menu-section-bg,#eee);font-weight:700;padding:5px 10px;margin:-12px -12px 8px;border-radius:8px 8px 0 0;font-size:13px">${t('race_info')}</div>
-      <table style="width:100%;border-collapse:collapse;font-size:12.5px">
-        <tbody>${rows.map(([k, v]) => `<tr>
-          <td style="text-align:right;color:var(--muted);padding:2px 8px 2px 0;white-space:nowrap;vertical-align:top">${k}:</td>
-          <td style="font-weight:600">${v}</td></tr>`).join('')}</tbody>
-      </table>
-      <div style="border-top:1px solid var(--border);margin-top:auto;padding-top:6px;color:var(--muted);font-size:12.5px">
-        ${t('organized_by')}: <strong style="color:var(--text)">${organizerOf(c)}</strong>
-      </div>
-    </div>
-  </div>`;
-}
-
 // League summary card (sport, location, series type, race counts, racers,
-// last-updated, organizer) — the league-page equivalent of raceInfoPanel.
+// last-updated, organizer) — the league-page equivalent of raceInfoList.
 function leagueInfoPanel(league, meta) {
   const loc = meta.location
     ? `${esc(meta.location)} &nbsp;<a href="https://www.google.com/maps/search/${encodeURIComponent(meta.location)}" target="_blank" rel="noopener" style="color:var(--primary);font-weight:600">${t('view_on_map')}</a>`
@@ -2663,27 +2728,18 @@ function wireRacerSearch(input, racers, rowOf, countEl) {
 
 async function renderStartlist(box, c) {
   const { racers, waves } = await api(`/contests/${c.id}/startlist`);
-  box.innerHTML = `
-    <div class="card">
-      <h3 style="margin-top:0">${t('tab_startlist')} <span class="muted" style="font-weight:400">(${racers.length} ${t('racers_count')})</span></h3>
+  const several = (k) => new Set(racers.map((r) => r[k] || '')).size > 1;
+  const [dists, waved] = [several('distance'), several('wave')];
+  box.innerHTML = `<div class="rp">
+      <h2 class="rp-sec">${t('tab_startlist')} <small>${racers.length} ${t('racers_count')}</small></h2>
       ${racers.length > 1 ? racerSearchHtml('sl-search') : ''}
-      <div style="overflow-x:auto">
-        <table class="board"><thead><tr>
-          <th>${t('bib')}</th><th>${t('participant')}</th><th>${t('team')}</th><th>${t('category')}</th><th>${t('distance')}</th><th>${t('wave')}</th><th>${t('racer_status')}</th>
-        </tr></thead><tbody>
-          ${racers.map((r, i) => `
-            <tr id="sl-row-${i}">
-              <td><strong>${esc(r.bib || '')}</strong></td>
-              <td>${esc(r.participant)}</td>
-              <td>${esc(r.team || '')}</td>
-              <td>${esc(r.category || '')}</td>
-              <td>${esc(r.distance || '')}</td>
-              <td>${esc(r.wave || '')}</td>
-              <td>${r.racer_status ? `<span class="pill finished">${esc(r.racer_status)}</span>` : ''}</td>
-            </tr>`).join('') || `<tr><td colspan="7" class="muted">${t('no_startlist')}</td></tr>`}
-        </tbody></table>
-      </div>
-      ${waves.length ? `<p class="muted">${waves.map((w) => `${esc(w.name)}: ${w.started_at ? fmtDate(w.started_at) : t('not_started')}`).join(' · ')}</p>` : ''}
+      <ol class="rr-list sl">${racers.map((r, i) => `<li class="rr" id="sl-row-${i}">
+        <span class="sl-bib"><bdi>${esc(r.bib || '–')}</bdi></span>
+        <div class="rr-who"><b>${esc(r.participant)}</b>${r.team ? `<small>${esc(r.team)}</small>` : ''}</div>
+        <div class="sl-cat">${[r.category, dists && r.distance, waved && r.wave !== r.distance && r.wave].filter(Boolean).map((x) => `<bdi>${esc(x)}</bdi>`).join(' · ')}</div>
+        ${r.racer_status ? `<span class="rr-st st-${esc(r.racer_status)}">${esc(r.racer_status)}</span>` : ''}</li>`).join('')}</ol>
+      ${racers.length ? '' : `<p class="muted rp-note">${t('no_startlist')}</p>`}
+      ${waves.length ? `<p class="muted rp-note">${waves.map((w) => `${esc(w.name)}: ${w.started_at ? fmtDate(w.started_at) : t('not_started')}`).join(' · ')}</p>` : ''}
     </div>`;
   wireRacerSearch(box.querySelector('#sl-search'), racers, (i) => box.querySelector(`#sl-row-${i}`), box.querySelector('.racer-search-count'));
 }
