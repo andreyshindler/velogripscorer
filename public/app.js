@@ -2409,11 +2409,12 @@ function filteredResultsTable(results, id, dist, cat, gender) {
 const initialsOf = (name) => String(name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('') || '?';
 
 // The winners tab: per distance, the overall podium as a podium (1 in the
-// middle, 2 and 3 beside it; in cycling 4th and 5th under it), then a card per
+// middle, 2 and 3 beside it; in cycling 4th and 5th on the outside), then a card per
 // group — women, men, each category — with its winner, time and size, each
 // opening that group's results.
 function raceWinnersTables(id, results, raceDone, sport) {
-  const byDist = groupByDistance(results);
+  // League riders who were not entered here are no part of these counts.
+  const byDist = groupByDistance(results.filter((r) => !r.league_no_show));
   const dists = [...byDist.keys()].sort();
   const deep = overallPodium(sport);
   const seg = (d, view, catFilter, gender) => `#/results/${id}/${view}?dist=${encodeURIComponent(d)}`
@@ -2429,9 +2430,9 @@ function raceWinnersTables(id, results, raceDone, sport) {
         ${r.team ? `<div class="pod-team">${esc(r.team)}</div>` : ''}
         <div class="pod-time"><bdi>${esc(r.elapsed)}</bdi></div>
         <div class="pod-blk">${n}</div></div>` : '<div></div>');
-    const rest = deep > 3 ? fin.slice(3, deep) : [];
-    return `<div class="podium">${col(fin[1], 2)}${col(fin[0], 1)}${col(fin[2], 3)}</div>
-      ${rest.length ? `<div class="pod-rest">${rest.map((r, i) => `<span><b>${i + 4}</b> 🏅 ${esc(r.participant)} <em><bdi>${esc(r.elapsed)}</bdi></em></span>`).join('')}</div>` : ''}`;
+    // Five steps where five get a medal (cycling), once a fourth is in.
+    const order = deep > 3 && fin.length > 3 ? [4, 2, 1, 3, 5] : [2, 1, 3];
+    return `<div class="podium${order.length > 3 ? ' podium-5' : ''}">${order.map((n) => col(fin[n - 1], n)).join('')}</div>`;
   };
 
   const card = (d, label, scope, catFilter, gender, i) => {
