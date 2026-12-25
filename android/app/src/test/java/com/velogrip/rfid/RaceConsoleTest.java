@@ -170,7 +170,7 @@ public class RaceConsoleTest {
         a.findViewById(R.id.finishButton).performClick();
         ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS);
         android.app.AlertDialog d = (android.app.AlertDialog) org.robolectric.shadows.ShadowAlertDialog.getLatestDialog();
-        shoot(d.getWindow().getDecorView(), "finish");
+        shoot(d.getWindow().getDecorView(), a.getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? "finish-he" : "finish");
         List<String> asked = new java.util.ArrayList<>();
         for (FinishCheck.Open o : FinishCheck.open(RaceResults.compute(store, prefs, true))) asked.add(o.r.bib + " " + o.suggested);
         java.util.Collections.sort(asked);
@@ -185,8 +185,12 @@ public class RaceConsoleTest {
         assertTrue(prefs.raceFinalized());
     }
 
+    @Test
+    @Config(qualifiers = "iw-ldrtl-w600dp-h887dp-tvdpi")
+    public void finishAsksInHebrew() throws Exception { finishAsksAboutThoseWhoNeverCameBack(); }
+
     private void laps(String chip, long gun, int... secs) {
-        for (int s : secs) if (s > 0) store.addPassing(new com.velogrip.rfid.protocol.TagRead(chip, null, gun + s * 1000L, null));
+        for (int s : secs) if (s > 0) store.addPassing(new TagRead(chip, null, gun + s * 1000L, null));
     }
 
     /** Taps the choice reading `label` on the row of this bib. */

@@ -883,7 +883,7 @@
         <item quantity="one">%d rider without a finish</item>
         <item quantity="other">%d riders without a finish</item>
     </plurals>
-    <string name="finish_open_help">No finish was recorded for them. Did they quit — or finish, and the chip was not read?</string>
+    <string name="finish_open_help">No finish was recorded for them. Did they quit, or finish with the chip not read?</string>
     <string name="finish_open_laps">%1$d of %2$d laps · last seen %3$s</string>
     <string name="finish_open_start_only">No laps · seen at the start</string>
     <string name="finish_open_never">Never seen</string>

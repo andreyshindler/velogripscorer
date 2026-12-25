@@ -98,7 +98,7 @@ final class FinishCheck {
                     chosen.values().removeIf(String::isEmpty);
                     done.accept(chosen);
                 })
-                .setNegativeButton(R.string.cancel_popup, null)
+                .setNegativeButton(android.R.string.cancel, null)
                 .show();
     }
 
@@ -115,6 +115,7 @@ final class FinishCheck {
         t.setText(s);
         t.setTextSize(sp);
         t.setTextColor(a.getColor(color));
+        t.setTextDirection(View.TEXT_DIRECTION_LOCALE); // a Hebrew name stays over its line in the English app
         if (bold) t.setTypeface(null, Typeface.BOLD);
         return t;
     }
