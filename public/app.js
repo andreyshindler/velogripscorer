@@ -385,12 +385,17 @@ function setActiveNav(page) {
   });
 }
 
+// "/me/3/155" → page, argument, sub-page. What follows a "?" is no part of the
+// first two: "/me?new" is the "me" page (it used to open the home page). The
+// sub-page keeps its own, which a race's results read (full?dist=…).
+const routeParts = (hash) => (hash.match(/^\/([^/?]*)\/?([^/?]*)\/?([^/]*)/) || []).slice(1);
+
 async function route() {
   closeSse();
   stopLivePoll();
   if (typeof videoTeardown === 'function') videoTeardown(); // eslint-disable-line no-undef
   const hash = location.hash.slice(1) || '/';
-  const [, page, arg, sub] = hash.match(/^\/([^/]*)\/?([^/]*)\/?([^/]*)/) || [];
+  const [page, arg, sub] = routeParts(hash);
   setActiveNav(page);
   trackHit();
   // Await the view so a rejected data fetch renders a visible error card
