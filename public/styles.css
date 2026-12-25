@@ -146,6 +146,7 @@ label { display: block; font-weight: 600; margin: 12px 0 4px; font-size: var(--f
   padding: 16px 20px; color: var(--muted); font-size: var(--fs-sm); display: flex; gap: 16px;
   justify-content: center; border-top: 1px solid var(--border); background: var(--surface);
 }
+.footer #footer-login { color: inherit; }
 
 /* ---------- buttons ---------- */
 .btn {

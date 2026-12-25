@@ -239,6 +239,8 @@ function renderChrome() {
   document.getElementById('nav-admin').hidden = !(state.user && state.user.role === 'admin');
   document.getElementById('footer-api').hidden = !(state.user && state.user.role === 'admin');
   document.getElementById('bell').hidden = !state.user;
+  const footerLogin = document.getElementById('footer-login');
+  if (footerLogin) footerLogin.hidden = !!state.user; // a page saved before it existed has none
   if (state.user) {
     authArea.innerHTML = `
       <a href="#/profile/${state.user.id}" style="font-weight:600">${avatar(state.user.avatar_url, state.user.name)} ${esc(state.user.name)}</a>${adminBadge(state.user.role)}
@@ -246,7 +248,9 @@ function renderChrome() {
     document.getElementById('logout-btn').onclick = () => { setSession(null, null); location.hash = '#/'; };
     pollNotifications();
   } else {
-    authArea.innerHTML = `<a class="btn small" href="#/login">${t('login')}</a>`;
+    // Competitors have nothing to log in to: the way in for organizers and
+    // marshals is the small link in the footer.
+    authArea.innerHTML = '';
   }
 }
 
