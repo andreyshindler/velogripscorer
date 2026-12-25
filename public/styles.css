@@ -365,6 +365,9 @@ html[dir="rtl"] #toast { transform: translateX(50%); }
   .brand span:not(.brand-mark) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .brand .brand-mark { width: 26px; height: 26px; font-size: 12px; }
   .topbar-right { order: 2; gap: 6px; flex: 0 0 auto; }
+  /* The name and role pushed "Log out" off the screen; the picture stands for them. */
+  #auth-area .who { display: none; }
+  #auth-area { white-space: nowrap; }
   .topnav {
     order: 3; flex-basis: 100%; justify-content: center; flex-wrap: wrap;
     gap: 2px 4px; border-top: 1px solid var(--border); margin-top: 4px; padding-top: 8px;

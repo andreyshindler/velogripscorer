@@ -243,7 +243,7 @@ function renderChrome() {
   if (footerLogin) footerLogin.hidden = !!state.user; // a page saved before it existed has none
   if (state.user) {
     authArea.innerHTML = `
-      <a href="#/profile/${state.user.id}" style="font-weight:600">${avatar(state.user.avatar_url, state.user.name)} ${esc(state.user.name)}</a>${adminBadge(state.user.role)}
+      <a href="#/profile/${state.user.id}" style="font-weight:600" aria-label="${esc(state.user.name)}">${avatar(state.user.avatar_url, state.user.name)} <span class="who">${esc(state.user.name)}</span></a><span class="who">${adminBadge(state.user.role)}</span>
       <button class="ghost" id="logout-btn">${t('logout')}</button>`;
     document.getElementById('logout-btn').onclick = () => { setSession(null, null); location.hash = '#/'; };
     pollNotifications();
