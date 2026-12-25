@@ -1915,6 +1915,18 @@ async function viewPublicResults(id, tab) {
   }
 }
 
+// Who took part, once the race is over: "45 (of 61 entered)". Someone who set
+// off and did not finish took part; a DNS did not, nor did a DNF nobody called
+// and no reader saw — a finished race's word for an entrant with no crossing
+// (startedDnf in league-scoring.js draws the same line).
+function participantsCell(c, entered) {
+  if (c.status !== 'finished') return entered.length;
+  const took = entered.filter((r) => r.status === 'finished' || r.status === 'DSQ'
+    || (r.status === 'DNF' && (r.racer_status === 'DNF' || r.corrected || (r.laps || 0) > 0))).length;
+  if (!took || took === entered.length) return entered.length;
+  return `${took} <span class="muted" style="font-weight:400">${t('racers_of_entered', { n: entered.length })}</span>`;
+}
+
 // "Race info" box shown above the results tabs (mirrors the reference layout).
 function raceInfoPanel(c, results) {
   const waves = [...new Set(results.map((r) => r.wave).filter(Boolean))];
@@ -1939,7 +1951,7 @@ function raceInfoPanel(c, results) {
     [t('start_type'), startType],
     // Entrants on this race's start list: league riders from other rounds'
     // lists, shown here as DNS, were never entered in this race.
-    [t('racers'), results.filter((r) => !r.league_no_show).length],
+    [t('racers'), participantsCell(c, results.filter((r) => !r.league_no_show))],
     // When it really ran (server/race-span.js): each wave's gun, with the
     // distances that started on it when there are several, then the last
     // finisher and how long the race took from the first gun.
