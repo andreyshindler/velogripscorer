@@ -38,6 +38,18 @@ const f = (ms) => `${Math.floor(ms / 60000)}:${((ms % 60000) / 1000).toFixed(1).
   }
   const by = (list, k) => list.reduce((o, x) => { o[x[k] || '-'] = (o[x[k] || '-'] || 0) + 1; return o; }, {});
   show('start list', { racers: riders.size, chips: tags.length, status: by([...riders.values()], 'status'), source: by([...riders.values()], 'source') });
+  // One person under two bibs scores twice. By name, and by the same words in
+  // another order; the bibs are printed, not the name.
+  const who = new Map();
+  for (const t of tags) {
+    const k = String(t.participant).trim().toLowerCase().split(/\s+/).sort().join(' ');
+    if (!who.has(k)) who.set(k, new Map());
+    who.get(k).set(t.bib, { source: t.source, added: t.created_at, same_team: t.team, category: t.category });
+  }
+  show('same name under two bibs', [...who.values()].filter((m) => m.size > 1).map((m) => {
+    const v = [...m.values()];
+    return { bibs: [...m.keys()], same_team: new Set(v.map((x) => String(x.same_team).trim())).size === 1, same_category: new Set(v.map((x) => x.category)).size === 1, source: v.map((x) => x.source || '-') };
+  }));
   const leagues = all('SELECT league_id FROM league_races WHERE contest_id = ?', id).map((r) => r.league_id);
   show('leagues', leagues.map((l) => ({ league: l, races: all(`SELECT lr.contest_id id, c.status, (SELECT COUNT(DISTINCT bib) FROM tag_assignments a WHERE a.contest_id = lr.contest_id) racers
       FROM league_races lr JOIN contests c ON c.id = lr.contest_id WHERE lr.league_id = ?`, l) })));
@@ -110,6 +122,14 @@ const f = (ms) => `${Math.floor(ms / 60000)}:${((ms % 60000) / 1000).toFixed(1).
       console.log(`${r?.rank ?? '-'}\t#${m.bib}\t${r?.status === 'finished' ? `${r.laps} ${r.elapsed}` : r?.status}\t| ${m.laps.map((t) => f(t - m.gun)).join(' ')}\t| ${m.raw.map((x) => `${m.gun ? f(x.at - m.gun) : x.read_at}${x.manual ? 'm' : ''}/${chip(x.epc)}`).join(' ')}`);
     }
   }
+  show('last or slowest lap out of line (1.4x their others)', mine.filter((m) => m.laps.length > 1).map((m) => {
+    const l = m.laps.map((t, i) => t - (i ? m.laps[i - 1] : m.gun)); const last = l.pop();
+    return last > 1.4 * Math.max(...l) ? `${m.bib}: ${l.map(f).join(' ')} then ${f(last)}` : '';
+  }).filter(Boolean));
+  show('finished short, last seen before the leader was in', (() => {
+    const lead = Math.min(...mine.filter((m) => m.laps.length >= m.target).map((m) => m.laps[m.laps.length - 1]));
+    return mine.filter((m) => !m.status && m.laps.length && m.laps.length < m.target && m.laps[m.laps.length - 1] < lead).map((m) => `${m.bib}: ${m.laps.length} laps, ${f(m.laps[m.laps.length - 1] - m.gun)}`);
+  })());
   show('riders without a single read', mine.filter((m) => !m.raw.length).map((m) => `${m.bib}${m.status ? `(${m.status})` : ''}`).join(' '));
   const fin = web.filter((r) => r.status === 'finished');
   const bad = fin.filter((r, i) => i && (fin[i - 1].laps < r.laps || (fin[i - 1].laps === r.laps && fin[i - 1].elapsed_ms > r.elapsed_ms)));
