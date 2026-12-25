@@ -25,6 +25,7 @@ import org.robolectric.shadows.ShadowLooper;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -148,6 +149,62 @@ public class RaceConsoleTest {
         assertEquals(a.getString(R.string.show_names), text(open(), R.id.aNamesLabel));
     }
 
+    /** Race 30, 25.12: 42 (2 laps) and 44 (1) quit before the winner was in and
+     *  were published as finishers, unasked; 61 was only read at the start. */
+    @Test
+    public void finishAsksAboutThoseWhoNeverCameBack() throws Exception {
+        long gun = System.currentTimeMillis() - 85 * 60_000;
+        prefs.setLeaderEndsRace(true);
+        store.startWave("", gun, true);
+        for (int i = 0; i < 60; i++) { // all in: the winner is 10, the last ones a lap down
+            String chip = "chip" + (10 + i);
+            if (java.util.Arrays.asList(42, 44, 61, 62).contains(10 + i)) continue;
+            int lap = 12 * 60 + i * 9;
+            laps(chip, gun, 10, lap, i < 25 ? 2 * lap : 2200 + i * 5, i < 25 ? 3 * lap : 0);
+        }
+        laps("chip42", gun, 13, 16 * 60 + 29, 34 * 60 + 30);
+        laps("chip44", gun, 16, 17 * 60 + 30);
+        laps("chip61", gun, 18);
+        RaceTimingActivity a = open();
+        a.findViewById(R.id.finishButton).performClick();
+        ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS);
+        android.app.AlertDialog d = (android.app.AlertDialog) org.robolectric.shadows.ShadowAlertDialog.getLatestDialog();
+        shoot(d.getWindow().getDecorView(), "finish");
+        List<String> asked = new java.util.ArrayList<>();
+        for (FinishCheck.Open o : FinishCheck.open(RaceResults.compute(store, prefs, true))) asked.add(o.r.bib + " " + o.suggested);
+        java.util.Collections.sort(asked);
+        assertEquals(java.util.Arrays.asList("42 DNF", "44 DNF", "61 DNF", "62 DNS"), asked);
+        // 42 did finish after all; the rest as suggested.
+        tap(d.getWindow().getDecorView(), a.getString(R.string.finish_open_finished), 42);
+        d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS);
+        java.util.Map<String, String> status = new java.util.HashMap<>();
+        for (RaceStore.Racer r : store.startListEntries()) if (!r.status.isEmpty()) status.put(r.bib, r.status);
+        assertEquals(java.util.Map.of("44", "DNF", "61", "DNF", "62", "DNS"), status);
+        assertTrue(prefs.raceFinalized());
+    }
+
+    private void laps(String chip, long gun, int... secs) {
+        for (int s : secs) if (s > 0) store.recordPassing(chip, gun + s * 1000L);
+    }
+
+    /** Taps the choice reading `label` on the row of this bib. */
+    private static void tap(View v, String label, int bib) {
+        ViewGroup row = null;
+        java.util.ArrayDeque<View> q = new java.util.ArrayDeque<>();
+        q.add(v);
+        while (!q.isEmpty()) {
+            View x = q.poll();
+            if (x instanceof TextView && ((TextView) x).getText().toString().startsWith(bib + "  ")) row = (ViewGroup) x.getParent().getParent();
+            if (x instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) x).getChildCount(); i++) q.add(((ViewGroup) x).getChildAt(i));
+        }
+        for (int i = 0; i < row.getChildCount(); i++) {
+            View c = row.getChildAt(i);
+            if (c instanceof TextView && label.contentEquals(((TextView) c).getText())) { c.performClick(); return; }
+        }
+        throw new AssertionError("no " + label + " for " + bib);
+    }
+
     /** Every sound on one page, and its switches take effect at once. */
     @Test
     @Config(qualifiers = "w600dp-h887dp-night-tvdpi")
@@ -217,7 +274,10 @@ public class RaceConsoleTest {
     }
 
     private static void shoot(android.app.Activity a, String name) throws Exception {
-        View root = a.getWindow().getDecorView();
+        shoot(a.getWindow().getDecorView(), name);
+    }
+
+    private static void shoot(View root, String name) throws Exception {
         Bitmap b = Bitmap.createBitmap(root.getWidth(), root.getHeight(), Bitmap.Config.ARGB_8888);
         root.draw(new Canvas(b));
         File dir = new File("build/screens");

@@ -320,9 +320,6 @@
     <string name="restart_save">Save</string>
     <string name="restart_discard">Discard</string>
     <string name="cancel_popup">Cancel popup</string>
-    <string name="still_on_course">There are still racers on course.</string>
-    <string name="mark_dnf">Mark racers as DNF</string>
-    <string name="mark_dns">Mark racers as DNS</string>
     <string name="mark_laps_down">Mark racers as laps down</string>
     <string name="live_results_on">Live results ON — standings upload as the race runs.</string>
     <string name="live_results_off">Live results OFF.</string>
@@ -882,4 +879,13 @@
     <string name="laps_differ_body">The website ranks by its own count, so the winner and the times there can differ from this screen. Which one is right?</string>
     <string name="laps_use_tablet">The tablet\'s</string>
     <string name="laps_keep_web">The website\'s</string>
+    <plurals name="finish_open_title">
+        <item quantity="one">%d rider without a finish</item>
+        <item quantity="other">%d riders without a finish</item>
+    </plurals>
+    <string name="finish_open_help">No finish was recorded for them. Did they quit — or finish, and the chip was not read?</string>
+    <string name="finish_open_laps">%1$d of %2$d laps · last seen %3$s</string>
+    <string name="finish_open_start_only">No laps · seen at the start</string>
+    <string name="finish_open_never">Never seen</string>
+    <string name="finish_open_finished">Finished</string>
 </resources>

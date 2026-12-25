@@ -3169,8 +3169,9 @@ public class RaceTimingActivity extends BaseActivity {
     /** @param confirmed the operator already said yes (the all-in offer): with
      *  nobody left out there is nothing more to ask. */
     private void finishRace(boolean confirmed) {
-        // Preview with laps-down finalisation so partial-lap riders count as
-        // finished; the only ones left "out" are those with no crossings at all.
+        // Preview with laps-down finalisation, so whoever crossed after the winner
+        // counts as finished whatever their laps. Everyone else without a finish
+        // is asked about by name (FinishCheck).
         //
         // The roll call has to be applied HERE too. Without it this preview
         // disagreed with the screen the operator is looking at: the list had
@@ -3178,7 +3179,7 @@ public class RaceTimingActivity extends BaseActivity {
         // roll-call window and got them back as "on_course" — so "riders are
         // still out there" was asked about an empty course.
         List<RaceEngine.Result> results = RaceResults.compute(store, prefs, true);
-        final List<RaceEngine.Result> onCourse = new ArrayList<>();
+        final List<FinishCheck.Open> open = FinishCheck.open(results);
         // Who the roll call called a no-show. Up to now that verdict was
         // recomputed on every render and never written down, so it reached the
         // results screen but never the start list — and the upload sends only
@@ -3186,15 +3187,14 @@ public class RaceTimingActivity extends BaseActivity {
         // as DNS. Finishing the race is when it stops being a guess.
         final List<String> noShows = new ArrayList<>();
         for (RaceEngine.Result r : results) {
-            if ("on_course".equals(r.status) || "not_started".equals(r.status)) onCourse.add(r);
-            else if ("DNS".equals(r.status) && r.bib != null && !r.bib.isEmpty()) noShows.add(r.bib);
+            if ("DNS".equals(r.status) && r.bib != null && !r.bib.isEmpty()) noShows.add(r.bib);
         }
-        if (onCourse.isEmpty() && confirmed) {
+        if (open.isEmpty() && confirmed) {
             storeNoShows(noShows);
             finalizeAndGoToResults();
             return;
         }
-        if (onCourse.isEmpty()) {
+        if (open.isEmpty()) {
             new android.app.AlertDialog.Builder(this)
                     .setTitle(R.string.rc_finish)
                     .setMessage(R.string.finish_race_confirm)
@@ -3204,20 +3204,11 @@ public class RaceTimingActivity extends BaseActivity {
                     .show();
             return;
         }
-        // Riders who never crossed the line: mark them DNS or DNF before results.
-        new android.app.AlertDialog.Builder(this)
-                .setTitle(R.string.still_on_course)
-                .setItems(new String[]{getString(R.string.mark_dns), getString(R.string.mark_dnf)},
-                        (d, which) -> {
-                            String status = which == 0 ? "DNS" : "DNF";
-                            for (RaceEngine.Result r : onCourse) {
-                                if (!r.bib.isEmpty()) store.setRacerStatus(r.bib, status);
-                            }
-                            storeNoShows(noShows);
-                            finalizeAndGoToResults();
-                        })
-                .setNegativeButton(R.string.cancel_popup, null)
-                .show();
+        FinishCheck.ask(this, open, statuses -> {
+            for (java.util.Map.Entry<String, String> e : statuses.entrySet()) store.setRacerStatus(e.getKey(), e.getValue());
+            storeNoShows(noShows);
+            finalizeAndGoToResults();
+        });
     }
 
     /** Write the roll call's DNS into the start list, so it survives the race
