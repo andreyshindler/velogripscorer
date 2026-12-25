@@ -136,7 +136,7 @@ public class BridgeService extends Service {
         return at == null ? 0 : at;
     }
     /** The edit stamp the lap tally was last valid for; see handleReads. */
-    private long lastCrossingEdit = 0;
+    private long lastCrossingEdit = -1; // so the first batch after a restart looks too
     private final java.util.Set<String> beepedRacers = new java.util.HashSet<>(); // reader thread only
     private long registeredAt = 0;
     private android.media.ToneGenerator tone;
@@ -435,7 +435,30 @@ public class BridgeService extends Service {
         }
     }
 
-    private void handleReads(List<TagRead> reads) {
+    /**
+     * When each distance's leader finished, from the scored results — so a
+     * leader marked by hand ends the race like one the reader saw. It used to
+     * be picked up from chip crossings alone: a winner who had lost their chip
+     * ended nothing here, and until the next rider did the full distance a
+     * rider who was done went on being recorded and beeped at.
+     */
+    private void armLeaderRule() {
+        java.util.Map<String, Long> done = new java.util.HashMap<>();
+        if (prefs.leaderEndsRaceActive()) {
+            java.util.Map<String, Long> guns = new java.util.HashMap<>();
+            for (RaceStore.Wave w : store.waves()) if (w.startedAtMs != null) guns.put(w.name, w.startedAtMs);
+            for (RaceEngine.Result r : RaceResults.compute(store, prefs, false)) {
+                Long gun = guns.get(r.wave);
+                if (gun == null || !"finished".equals(r.status) || r.lapTarget <= 0 || r.laps < r.lapTarget) continue;
+                done.merge(distKey(r.distance), gun + r.elapsedMs, Math::min);
+            }
+        }
+        leaderDoneAt.clear();
+        leaderDoneAt.putAll(done);
+    }
+
+    /** Package-private for the tests. */
+    void handleReads(List<TagRead> reads) {
         // Reader test: report the first tag seen (any tag, on the start list or not)
         // and record nothing — the marshal is just verifying the reader reads.
         if (testMode.get() && !reads.isEmpty()) {
@@ -481,7 +504,7 @@ public class BridgeService extends Service {
         if (edited != lastCrossingEdit) {
             lastCrossingEdit = edited;
             crossingsByEpc.clear();
-            leaderDoneAt.clear();   // re-arms from the seeded tally if it still holds
+            armLeaderRule();
         }
         // The operator closed the course from Race control: the race is over and
         // no chip is timing any more. Read fresh each batch so closing (or
@@ -560,11 +583,6 @@ public class BridgeService extends Service {
                     record = false;    // every lap already timed: this racer is done
                     crossing = false;
                     retired = true;
-                    // This chip is at the full distance, so the leader has
-                    // finished — picked up here as well as on the crossing
-                    // itself, because an app restarted mid-race seeds the tally
-                    // from the store and never sees that crossing happen.
-                    if (prefs.leaderEndsRaceActive()) leaderDoneAt.putIfAbsent(distKey(epcDistance.get(read.epc)), cr.last);
                 } else if (leaderDoneFor(read.epc) > 0 && cr.count > 0 && cr.last >= leaderDoneFor(read.epc)) {
                     // The leader rule has ended the race and this chip has
                     // already given the crossing that closed the lap it was on.
@@ -614,9 +632,7 @@ public class BridgeService extends Service {
                         // that did it, so the rule arms on the leader's own
                         // finish rather than on their next stray read.
                         if (cr.count >= crossingCap(epcDistance.get(read.epc))) {
-                            if (prefs.leaderEndsRaceActive()) {
-                                leaderDoneAt.putIfAbsent(distKey(epcDistance.get(read.epc)), cr.last);
-                            }
+                            armLeaderRule();
                             // The full distance, just now: the first to do it in
                             // this distance is its winner, called out by name.
                             calledWinner = maybeCallWinner(read.epc);

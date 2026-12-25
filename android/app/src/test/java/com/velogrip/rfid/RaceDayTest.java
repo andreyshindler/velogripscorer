@@ -83,4 +83,81 @@ public class RaceDayTest {
         Shadows.shadowOf(cm).setNetworkCapabilities(cm.getActiveNetwork(), caps);
         assertTrue(ReaderNet.vpnOn(app));
     }
+
+    /**
+     * Race 30: the winner's chip fell off and he was marked by hand. Rider 89
+     * came in 13 s later, was done, and stood by the reader; his chip was
+     * recorded again at 49:57.9 because only a chip could end the race.
+     */
+    @Test
+    public void aWinnerMarkedByHandEndsTheRace() {
+        long gun = race();
+        BridgeService b = org.robolectric.Robolectric.buildService(BridgeService.class).create().get();
+        read(b, "c31", gun, 695);
+        for (String c : new String[]{"c80", "c89", "c60", "c45"}) read(b, c, gun, 1000);
+        read(b, "c80", gun, 1450);
+        read(b, "c45", gun, 2100);
+        mark("c31", gun, 1441);
+        mark("c31", gun, 2156);      // the winner, by hand
+        read(b, "c89", gun, 2169);   // done, a lap short
+        read(b, "c89", gun, 2210);   // beside the reader, before the next rider is in
+        read(b, "c80", gun, 2214);   // second, by chip
+        read(b, "c89", gun, 2998);
+        read(b, "c45", gun, 3842);   // was on their last lap: still counts
+        assertEquals("89 is done after two", 2, store.passingsForEpc("c89").size());
+        assertEquals(3, store.passingsForEpc("c80").size());
+        assertEquals(3, store.passingsForEpc("c45").size());
+
+        // The app closed and opened again: still over.
+        BridgeService again = org.robolectric.Robolectric.buildService(BridgeService.class).create().get();
+        read(again, "c89", gun, 3900);
+        assertEquals(2, store.passingsForEpc("c89").size());
+    }
+
+    @Test
+    public void aLeaderTakenOutEndsNothing() {
+        long gun = race();
+        BridgeService b = org.robolectric.Robolectric.buildService(BridgeService.class).create().get();
+        for (String c : new String[]{"c31", "c89"}) read(b, c, gun, 1000);
+        mark("c31", gun, 1500);
+        mark("c31", gun, 2000);
+        read(b, "c89", gun, 2100);
+        store.setRacerStatus("31", "DNF"); // marked by mistake
+        prefs.setCrossingsEdited();
+        read(b, "c89", gun, 3000);
+        assertEquals("89 rides on", 3, store.passingsForEpc("c89").size());
+    }
+
+    private Prefs prefs;
+    private com.velogrip.rfid.db.RaceStore store;
+
+    private long race() {
+        prefs = new Prefs(app);
+        store = new com.velogrip.rfid.db.RaceStore(app);
+        prefs.setSport("MTB – Cross-country (XCO)");
+        prefs.setRecordLaps(true);
+        prefs.setRaceLaps(3);
+        prefs.setLeaderEndsRace(true);
+        prefs.saveTimingSettings(130, 30, "Race");
+        prefs.setSpeakBib(false);
+        prefs.setAnnounceWinner(false);
+        prefs.setBeepOnRead(false);
+        for (String bib : new String[]{"31", "80", "89", "60", "45"}) {
+            store.upsertRacer(new com.velogrip.rfid.db.RaceStore.Racer("c" + bib, bib, "R" + bib, "", "", ""));
+        }
+        long gun = System.currentTimeMillis() - 90 * 60_000;
+        store.startWave("", gun, true);
+        return gun;
+    }
+
+    private void read(BridgeService b, String chip, long gun, int secs) {
+        b.handleReads(java.util.Collections.singletonList(new TagRead(chip, null, gun + secs * 1000L, null)));
+    }
+
+    /** As the console does it. */
+    private void mark(String chip, long gun, int secs) {
+        store.recordPassing(chip, gun + secs * 1000L);
+        prefs.setCrossingsEdited();
+        try { Thread.sleep(2); } catch (InterruptedException e) { throw new AssertionError(e); } // the stamp is a time
+    }
 }

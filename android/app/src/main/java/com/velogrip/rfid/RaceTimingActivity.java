@@ -2863,6 +2863,7 @@ public class RaceTimingActivity extends BaseActivity {
                     // finisher if the status is later lifted by mistake.
                     if (which < 3) clearRacerPassings(bib);
                     store.setRacerStatus(bib, st[which]);
+                    prefs.setCrossingsEdited(); // a leader taken out no longer ends the race
                     render();
                 })
                 .setNegativeButton(R.string.cancel_popup, null)
