@@ -3,15 +3,17 @@
 // Check one race's results against its raw chip reads. Read-only. Run inside
 // the app container (deploy-staging.yml, race_check):
 //
-//   docker exec -i <app> node - <race id> < tools/race-check.js
+//   docker exec -i <app> node - <race id or "latest"> < tools/race-check.js
 //
 // The laps are counted again here from the reads, by code of its own and not
 // by race-results.js, and compared with what the website shows. The log is
 // public, so it prints bibs, chips and times and never a name.
 
 const D = require('better-sqlite3');
-const id = Number(process.argv[2]);
 const db = new D(process.env.DB_PATH || (process.env.DATA_DIR || '/data') + '/velogripscorer.db', { readonly: true, fileMustExist: true });
+const id = process.argv[2] === 'latest'
+  ? db.prepare("SELECT id FROM contests WHERE kind = 'race' AND status = 'finished' AND finished_at IS NOT NULL ORDER BY finished_at DESC LIMIT 1").get().id
+  : Number(process.argv[2]);
 const all = (q, ...a) => db.prepare(q).all(...a);
 const show = (title, v) => console.log(`== ${title}\n${typeof v === 'string' ? v : JSON.stringify(v)}`);
 const chip = (e) => String(e).replace(/^0+/, '');

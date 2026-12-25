@@ -20,9 +20,14 @@ on:
   workflow_dispatch:
     inputs:
       race_check:
-        description: 'Only check this race id on staging against its raw reads (reads, deploys nothing)'
+        description: 'Only check this race id (or "latest") against its raw reads (reads, deploys nothing)'
         type: string
         default: ''
+      race_check_site:
+        description: 'Whose race that is'
+        type: choice
+        options: [staging, production]
+        default: staging
 
 concurrency:
   group: deploy-staging
@@ -39,12 +44,19 @@ jobs:
       - name: Check
         env:
           RACE: ${{ inputs.race_check }}
+          SITE: ${{ inputs.race_check_site }}
           STAGING_DEPLOY_DIR: ${{ vars.STAGING_DEPLOY_DIR }}
+          DEPLOY_DIR: ${{ vars.DEPLOY_DIR }}
         run: |
           set -euo pipefail
-          case "$RACE" in *[!0-9]*) echo "race_check is a race id" >&2; exit 1 ;; esac
-          cd "${STAGING_DEPLOY_DIR:-$HOME/projects/velogripscorer-staging}"
-          CID=$(docker compose -p velogrip-staging ps -q app | head -n1)
+          case "$RACE" in latest) ;; *[!0-9]*) echo "race_check is a race id" >&2; exit 1 ;; esac
+          if [ "$SITE" = production ]; then
+            cd "${DEPLOY_DIR:-$HOME/projects/velogripscorer}"
+            CID=$(docker compose ps -q app | head -n1)
+          else
+            cd "${STAGING_DEPLOY_DIR:-$HOME/projects/velogripscorer-staging}"
+            CID=$(docker compose -p velogrip-staging ps -q app | head -n1)
+          fi
           docker exec -i "$CID" node - "$RACE" < "$GITHUB_WORKSPACE/tools/race-check.js"
 
   deploy:
