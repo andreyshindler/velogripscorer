@@ -52,6 +52,8 @@ function esc(s) {
 }
 
 // Drill-in arrow that points in the reading direction (left in Hebrew RTL).
+// A picture for a CSS url('…'): nothing in it can close the quotes.
+const cssUrl = (u) => esc(String(u || '').replace(/['"()\\\s]/g, (ch) => `%${ch.charCodeAt(0).toString(16).padStart(2, '0')}`));
 function arrow() { return LANG === 'he' ? '◂' : '▸'; }
 
 // Editing race results is restricted to admin accounts.
@@ -239,6 +241,8 @@ function renderChrome() {
   document.getElementById('nav-admin').hidden = !(state.user && state.user.role === 'admin');
   document.getElementById('footer-api').hidden = !(state.user && state.user.role === 'admin');
   document.getElementById('bell').hidden = !state.user;
+  document.body.classList.toggle('signed-in', !!state.user);
+  closePhoneMenu();
   const footerLogin = document.getElementById('footer-login');
   if (footerLogin) footerLogin.hidden = !!state.user; // a page saved before it existed has none
   if (state.user) {
@@ -253,6 +257,33 @@ function renderChrome() {
     authArea.innerHTML = '';
   }
 }
+
+// On a phone the pages are tabs at the bottom, and whatever only someone signed
+// in needs is behind ☰: drawn when opened, from what the header shows them.
+function closePhoneMenu() {
+  const menu = document.getElementById('phone-menu');
+  if (menu) menu.hidden = true;
+  document.getElementById('menu-btn')?.setAttribute('aria-expanded', 'false');
+}
+function openPhoneMenu() {
+  const menu = document.getElementById('phone-menu');
+  const nav = [['nav-startlists', '📋'], ['nav-checkpoints', '📍'], ['nav-admin', '⚙️']]
+    .map(([id, icon]) => [document.getElementById(id), icon]).filter(([a]) => a && !a.hidden);
+  menu.innerHTML = `<a href="#/profile/${state.user.id}">${avatar(state.user.avatar_url, state.user.name)} ${t('my_profile')}</a><hr>
+    ${nav.map(([a, icon]) => `<a href="${a.getAttribute('href')}">${icon} ${esc(a.textContent)}</a>`).join('')}${nav.length ? '<hr>' : ''}
+    <a href="#/contact">✉️ ${t('nav_contact')}</a>
+    <button data-press="theme-toggle">🌓 ${t('menu_theme')}</button><button data-press="lang-toggle">🌐 ${LANG === 'he' ? 'English' : 'עברית'}</button><hr>
+    <button class="out" data-press="logout-btn">↪ ${t('logout')}</button>`;
+  menu.hidden = false;
+  document.getElementById('menu-btn').setAttribute('aria-expanded', 'true');
+}
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('#menu-btn');
+  if (btn) return document.getElementById('phone-menu').hidden ? openPhoneMenu() : closePhoneMenu();
+  const press = e.target.closest('#phone-menu [data-press]');
+  closePhoneMenu();
+  if (press) document.getElementById(press.dataset.press)?.click();
+});
 
 // Where a notification should take you when clicked, by type/payload.
 function notifHref(n) {
@@ -353,8 +384,11 @@ function stopLivePoll() {
 function setActiveNav(page) {
   const key = { '': 'home', live: 'live', finished: 'finished', leagues: 'leagues', league: 'leagues', myleagues: 'leagues', contact: 'contact', startlists: 'startlists', checkpoints: 'checkpoints', admin: 'admin' }[page || ''];
   const linkKey = { '#/': 'home', '#/live': 'live', '#/finished': 'finished', '#/leagues': 'leagues', '#/me': 'me', '#/contact': 'contact', '#/startlists': 'startlists', '#/checkpoints': 'checkpoints', '#/admin': 'admin' };
-  document.querySelectorAll('.topnav a').forEach((a) => {
-    const on = key && linkKey[a.getAttribute('href')] === key;
+  // A race opened from a list keeps that tab lit on a phone.
+  const tabKey = page === 'results' ? 'finished' : page === 'me' ? 'me' : key;
+  document.querySelectorAll('.topnav a, .tabbar a').forEach((a) => {
+    const k = a.closest('.tabbar') ? tabKey : key;
+    const on = k && linkKey[a.getAttribute('href')] === k;
     a.classList.toggle('active', !!on);
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
@@ -817,7 +851,7 @@ function waveChips(waves) {
         <div class="wave-chips">${named.map((w) => {
     const ms = w.started_at ? Date.parse(w.started_at) : NaN;
     // The wave name alone doesn't say whether it is the 10k or the 5k.
-    const dist = w.distance ? ` <span class="wave-chip-dist">${esc(w.distance)}</span>` : '';
+    const dist = w.distance && w.distance !== w.name ? ` <span class="wave-chip-dist">${esc(w.distance)}</span>` : '';
     if (Number.isNaN(ms)) {
       return `<span class="wave-chip pending"><b>${esc(w.name)}</b>${dist} ${t('not_started')}</span>`;
     }
@@ -928,8 +962,7 @@ function liveCard(c) {
 
 // Light the ● on the nav tab whenever a race is live, from any page.
 function setLiveDot(on) {
-  const dot = document.querySelector('#nav-live .live-dot');
-  if (dot) dot.hidden = !on;
+  document.querySelectorAll('#nav-live .live-dot, .tabbar .live-dot').forEach((dot) => { dot.hidden = !on; });
 }
 async function refreshLiveDot() {
   try {
@@ -1805,14 +1838,30 @@ async function openResultEditor(c, row, refetch) {
 
 // ---------- public results page (the shareable /race-results/<id> link) ----------
 
-async function viewPublicResults(id, tab) {
+// What is being looked at on a race's results page: which distance, which
+// group of it, and a search. Kept while moving between the page's tabs and
+// while a live race redraws itself; a link may set it (?dist=…&cat=…&gender=…).
+const resView = { id: null, dist: null, cat: '', gender: '', q: '', info: false };
+
+async function viewPublicResults(id, sub) {
   closeSse();
-  tab = (tab || 'winners').split('?')[0]; // the tab segment may carry a ?filter query
+  let [tab, qs] = String(sub || 'winners').split('?');
+  if (qs === undefined && location.hash.includes('?')) qs = location.hash.slice(location.hash.indexOf('?') + 1);
+  const opened = resView.id !== id;
+  if (opened) Object.assign(resView, { id, dist: null, cat: '', gender: '', q: '', info: false });
+  const link = new URLSearchParams(qs || '');
+  if (link.has('dist')) {
+    Object.assign(resView, { dist: link.get('dist') || '', cat: link.get('cat') || '', gender: link.get('gender') || '', q: '' });
+    if (tab === 'live' || tab === 'winners') tab = 'full'; // links from before the list had groups
+  }
+  if (!['winners', 'full', 'laps', 'arrivals'].includes(tab)) tab = 'winners'; // "top3" and "live" among them
+  const asked = location.hash; // a page left while its data was on the way draws nothing
   let hiddenPrivate = false;
   const c = await api(`/contests/${id}`).catch((err) => {
     hiddenPrivate = /private/i.test(String((err && err.message) || ''));
     return null;
   });
+  if (location.hash !== asked) return;
   if (!c) {
     // A private race (results being checked) says so, rather than "no results
     // yet" on a race that plainly ran.
@@ -1820,42 +1869,65 @@ async function viewPublicResults(id, tab) {
     return;
   }
   const data = await api(`/contests/${id}/race-results`);
+  if (location.hash !== asked) return;
+  if (tab === 'arrivals' && !c.is_organizer) tab = 'winners';
 
+  const live = !!(c.started && c.status !== 'finished' && !c.timing_ended_at);
   const hasLaps = data.results.some((r) => (r.laps || 0) > 1);
   const liveGun = firstGunOfResults(data.results);
-  const tabs = [['winners', 'race_winners'], ['top3', 'top3_finishers'], ['full', 'full_results']];
-  if (hasLaps) tabs.push(['laps', 'lap_times']);
-  // Arrival times (time of day at the line): the race's organizers only.
-  if (c.is_organizer) tabs.push(['arrivals', 'arrival_times']);
+  const run = isTimeOnlySport(c.sport);
+  const sp = c.race_span && !c.external_results ? c.race_span : null;
+  const tabs = [['winners', 'rp_winners'], ['full', 'full_results']];
+  if (hasLaps || tab === 'laps') tabs.push(['laps', 'lap_times']);
+  const hm = (iso) => clockOf(iso).slice(0, 5);
   main.innerHTML = `
-    <div class="pubresults">
+    <div class="rp">
+      <header class="rp-hero ${run ? 'is-run' : 'is-ride'}"${c.photo_url ? ` style="--photo:url('${cssUrl(c.photo_url)}')"` : ''}>
+        <div class="rp-title">
+          <a class="rp-back" href="#/${live ? 'live' : 'finished'}"><span aria-hidden="true">${LANG === 'he' ? '→' : '←'}</span> ${t(live ? 'hero_live' : 'results_word')}</a>
+          <div class="rp-kind">${live ? `<span class="rp-live">${t('hero_live')}</span>` : ''}<span>${run ? '🏃' : '🚵'} ${esc(sportLabel(c.sport))}</span>${c.location ? `<span>📍 ${esc(c.location)}</span>` : ''}</div>
+          <h1>${esc(c.title)}</h1>
+          <p>${esc(sp ? raceDateOnCard({ ...c, first_gun_at: sp.first_gun_at }) : fmtRaceDate(c.start_at))} · ${c.status === 'finished' ? t('final_results_label') : c.started ? t('results_word') : t('not_started_yet')}</p>
+        </div>
+        <div class="rp-facts">
+          ${live && liveGun ? raceClockBox(liveGun.ms, liveGun.iso, wavesOfResults(data.results))
+    : !live && sp && sp.last_finish_at ? `<div class="rp-span">
+              <div><b><bdi>${hm(sp.first_gun_at)}</bdi></b>${t('real_start')}</div>
+              <div class="rp-line">${t('race_duration')} <bdi>${spanDuration(Date.parse(sp.last_finish_at) - Date.parse(sp.first_gun_at))}</bdi></div>
+              <div><b><bdi>${hm(sp.last_finish_at)}</bdi></b>${t('rp_end')}</div></div>` : ''}
+          <div class="rp-stats" id="rp-stats"></div>
+        </div>
+      </header>
       ${c.visibility === 'private' ? `<div class="private-banner">${t('private_banner')}
         ${c.is_organizer ? `<div style="margin-top:8px"><button class="btn small" id="vis-public">🌐 ${t('vis_make_public')}</button>
           <span class="muted" style="font-size:0.8rem;margin-inline-start:6px">${t('private_banner_how')}</span></div>` : ''}</div>` : ''}
-      <h1 style="text-align:center;margin-bottom:2px">${esc(c.title)}</h1>
-      <p style="text-align:center;margin:0 0 ${c.started && c.status !== 'finished' && !c.timing_ended_at ? '8px' : '12px'};color:var(--muted)">${c.race_span && !c.external_results
-        ? `${esc(raceDateOnCard({ ...c, first_gun_at: c.race_span.first_gun_at }))} · <bdi dir="ltr">${clockOf(c.race_span.first_gun_at).slice(0, 5)}${c.race_span.last_finish_at ? '–' + clockOf(c.race_span.last_finish_at).slice(0, 5) : ''}</bdi>`
-        : esc(fmtRaceDate(c.start_at))} — ${c.status === 'finished' ? t('final_results_label') : t('results_word')}</p>
-      ${c.started && c.status !== 'finished' && !c.timing_ended_at
-        ? `<p style="text-align:center;margin:0 0 10px"><span class="pill live"><span class="live-dot"></span>${t('hero_live')}</span></p>
-           ${liveGun ? `<div style="display:flex;justify-content:center;margin:0 0 14px">${raceClockBox(liveGun.ms, liveGun.iso, wavesOfResults(data.results))}</div>` : ''}`
-        : ''}
       ${c.external_results ? `<div class="external-note">${externalPill(c)}<div>${t('external_note')}</div></div>` : ''}
-      ${raceInfoPanel(c, data.results)}
-      <div class="pubtabs">
-        ${tabs.map(([k, key]) => `<a class="pubtab ${tab === k ? 'active' : ''}" href="#/results/${id}/${k}">${t(key)}</a>`).join('')}
+      <div class="rp-grid">
+        <div class="rp-top">
+          <nav class="rp-seg" aria-label="${t('results_word')}">${tabs.map(([k, key]) => `<a href="#/results/${id}/${k}"${tab === k ? ' class="on" aria-current="page"' : ''}>${t(key)}</a>`).join('')}</nav>
+          <div class="rp-act">
+            <button class="rp-info-btn" id="rp-info-btn" aria-expanded="${resView.info}" aria-controls="rp-info">ⓘ ${t('race_info')} <i aria-hidden="true">▾</i></button>
+            ${data.results.some((r) => r.status === 'finished') ? `<button id="dl-pdf" title="${t('results_pdf')}">⬇ PDF</button>` : ''}
+          </div>
+        </div>
+        <aside class="rp-info${resView.info ? ' open' : ''}" id="rp-info">${raceInfoList(c, data.results)}</aside>
+        <div class="rp-body">
+          ${c.is_organizer ? `<div class="rp-org"><h2>🔒 ${t('rp_org_tools')}</h2><div>
+            <button id="dl-csv" title="${t('organizer_only')}">⬇ ${t('export_csv')}</button>
+            <button id="dl-taps" title="${t('organizer_only')}">⬇ ${t('export_taps')}</button>
+            <a href="#/results/${id}/arrivals"${tab === 'arrivals' ? ' class="on" aria-current="page"' : ''}>${t('arrival_times')}</a>
+            ${c.visibility !== 'private' ? `<button id="vis-private" title="${t('vis_private_hint')}">🔒 ${t('vis_make_private')}</button>` : ''}</div></div>` : ''}
+          <div id="pubbody"><div id="rp-dists"></div><div id="rp-filters"></div><div id="rp-list"></div></div>
+        </div>
       </div>
-      <div style="text-align:center;margin:8px 0">
-        ${data.results.some((r) => r.status === 'finished') ? `<button class="btn small" id="dl-pdf">⬇ ${t('results_pdf')}</button>` : ''}
-        ${c.is_organizer ? `
-        <button class="btn small secondary" id="dl-csv" title="${t('organizer_only')}">🔒 ${t('export_csv')}</button>
-        <button class="btn small secondary" id="dl-taps" title="${t('organizer_only')}">🔒 ${t('export_taps')}</button>
-        ${c.visibility !== 'private' ? `<button class="btn small secondary" id="vis-private" title="${t('vis_private_hint')}">🔒 ${t('vis_make_private')}</button>` : ''}` : ''}
-      </div>
-      <div id="pubbody"></div>
     </div>`;
 
-  if (liveGun && c.started && c.status !== 'finished') startRaceClocks();
+  if (live && liveGun) startRaceClocks();
+  document.getElementById('rp-info-btn').onclick = (e) => {
+    resView.info = !resView.info;
+    e.currentTarget.setAttribute('aria-expanded', String(resView.info));
+    document.getElementById('rp-info').classList.toggle('open', resView.info);
+  };
 
   wireVisibility(c, () => viewPublicResults(id, tab));
   const pdfBtn = document.getElementById('dl-pdf');
@@ -1868,71 +1940,137 @@ async function viewPublicResults(id, tab) {
 
   let currentResults = data.results;
   let checkpoints = data.checkpoints || [];
+  // Only what changed is written: a live race sends an update for every read,
+  // and the podium must not grow again, nor the search lose its cursor, each time.
+  const shown = {};
+  const put = (elId, html) => {
+    const el = document.getElementById(elId);
+    if (!el || shown[elId] === html) return false;
+    el.innerHTML = html; shown[elId] = html;
+    return true;
+  };
   const render = (results) => {
+    if (!document.getElementById('rp-list')) return;
     currentResults = results;
-    raceRanksOnTime = isTimeOnlySport(c.sport); // running -> gaps are always times
-    const body = document.getElementById('pubbody');
-    if (!body) return;
-    const qi = location.hash.indexOf('?');
-    const qs = qi >= 0 ? new URLSearchParams(location.hash.slice(qi + 1)) : null;
-    if (tab === 'live' && qs && qs.has('dist')) {
-      body.innerHTML = liveRaceView(results, id, qs.get('dist') || '', qs.get('cat') || '', qs.get('gender') || '', c.status === 'finished', checkpoints);
-    } else if (qs && qs.has('dist')) {
-      body.innerHTML = filteredResultsTable(results, id, qs.get('dist') || '', qs.get('cat') || '', qs.get('gender') || '');
-    } else if (tab === 'full') body.innerHTML = fullResultsTable(results, isAdmin(), checkpoints, c.sport);
-    else if (tab === 'laps') body.innerHTML = lapTimesTables(results);
-    else if (tab === 'arrivals' && c.is_organizer) {
-      body.innerHTML = arrivalTimesTable(results);
-      body.querySelectorAll('[data-arr]').forEach((b) => (b.onclick = () => {
-        const [k, v] = b.dataset.arr.split(':');
-        arrivalView[k] = k === 'laps' ? v === '1' : v;
-        render(currentResults);
-      }));
+    raceRanksOnTime = run; // running -> gaps are always times
+    put('rp-stats', heroStats(c, results, live));
+    if (tab === 'arrivals') { put('rp-list', arrivalTimesTable(results)); return; }
+    // League riders who were not entered here are no part of a distance.
+    const byDist = groupByDistance(results.filter((r) => !r.league_no_show));
+    const dists = [...byDist.keys()].sort();
+    if (!dists.includes(resView.dist)) Object.assign(resView, { dist: dists[0] ?? '', cat: '', gender: '' });
+    const rows = byDist.get(resView.dist) || [];
+    put('rp-dists', dists.length < 2 ? '' : `<div class="rp-dists">${dists.map((d) => `<button data-dist="${esc(d)}"${d === resView.dist ? ' class="on" aria-pressed="true"' : ''}>${esc(d || t('overall'))}
+        <small>${t('rp_finishers', { n: byDist.get(d).filter((r) => r.status === 'finished' && !stillRiding(c, r)).length })}</small></button>`).join('')}</div>`);
+    if (tab === 'full') {
+      if (put('rp-filters', rows.length ? resultsFilters(rows) : '') && rows.length) document.getElementById('rp-q').value = resView.q;
+      put('rp-list', resultsList(rows, results.filter((r) => r.league_no_show && ((r.distance || '') === resView.dist || !byDist.has(r.distance || ''))), { live, checkpoints, editable: isAdmin(), contest: c }));
+    } else {
+      put('rp-list', tab === 'laps' ? lapTimesTable(rows) : raceWinners(id, rows, resView.dist, c.status === 'finished', c.sport));
     }
-    else if (tab === 'top3') body.innerHTML = topFinishersTables(results, c.sport);
-    else body.innerHTML = raceWinnersTables(id, results, c.status === 'finished', c.sport);
   };
   render(data.results);
+  // A race opens at its top; a group's link from the winners, at its list.
+  if (opened) window.scrollTo(0, 0);
+  else if (link.has('dist')) document.querySelector('.rp-top').scrollIntoView();
 
-  state.sse = new EventSource(`${BASE}/api/contests/${id}/stream`);
   const refetch = async () => {
     const fresh = await api(`/contests/${id}/race-results`);
     if (fresh.checkpoints) checkpoints = fresh.checkpoints;
     render(fresh.results);
     return fresh.results;
   };
-  state.sse.addEventListener('tag_reads', refetch);
-  state.sse.addEventListener('wave_start', refetch);
-  state.sse.addEventListener('race_ended', refetch);
-
-  // Admin: the Full results tab exposes ✎ Edit per racer (same editor as the
-  // Results tab). The #pubbody element persists across renders, so delegate once.
-  if (isAdmin()) {
-    document.getElementById('pubbody').addEventListener('click', (e) => {
-      const del = e.target.closest('.rr-lgdel');
-      if (del) { deleteLeagueRider(c, del.dataset.bib, refetch); return; }
-      const btn = e.target.closest('.rr-edit');
-      if (!btn) return;
-      const row = currentResults.find((r) => (r.bib || ('epc:' + r.epc)) === btn.dataset.key);
+  // The body persists while its contents are redrawn, so one listener serves it.
+  // Admins get ✎ per racer in the full results (the Results tab's own editor).
+  const body = document.getElementById('pubbody');
+  body.addEventListener('click', (e) => {
+    const pick = (sel) => e.target.closest(sel);
+    const dist = pick('[data-dist]'), group = pick('[data-group]'), arr = pick('[data-arr]');
+    if (dist) {
+      Object.assign(resView, { dist: dist.dataset.dist, cat: '', gender: '' });
+      render(currentResults);
+    } else if (group) {
+      const [k, v] = group.dataset.group.split(/:(.*)/s);
+      Object.assign(resView, { cat: '', gender: '' }, k ? { [k]: v } : {});
+      render(currentResults);
+    } else if (arr) {
+      const [k, v] = arr.dataset.arr.split(':');
+      arrivalView[k] = k === 'laps' ? v === '1' : v;
+      render(currentResults);
+    } else if (isAdmin() && pick('.rr-lgdel')) {
+      deleteLeagueRider(c, pick('.rr-lgdel').dataset.bib, refetch);
+    } else if (isAdmin() && pick('.rr-edit')) {
+      const row = currentResults.find((r) => (r.bib || ('epc:' + r.epc)) === pick('.rr-edit').dataset.key);
       if (row) openResultEditor(c, row, refetch);
-    });
+    }
+  });
+  body.addEventListener('input', (e) => {
+    if (e.target.id !== 'rp-q') return;
+    resView.q = e.target.value;
+    render(currentResults);
+  });
+
+  state.sse = new EventSource(`${BASE}/api/contests/${id}/stream`);
+  state.sse.addEventListener('tag_reads', refetch);
+  state.sse.addEventListener('wave_start', () => viewPublicResults(id, tab)); // another clock to show
+  state.sse.addEventListener('race_ended', () => viewPublicResults(id, tab));
+}
+
+// The boxes in the page's header: three facts at most.
+function heroStats(c, results, live) {
+  const entered = results.filter((r) => !r.league_no_show);
+  if (!entered.length) return '';
+  const fin = entered.filter((r) => r.status === 'finished').sort(byRank);
+  const dists = new Set(entered.map((r) => r.distance || '')).size;
+  const waves = new Set(entered.map((r) => r.wave).filter(Boolean)).size;
+  const laps = dists === 1 ? Math.max(0, ...entered.map((r) => r.lap_target || r.dnf_of || r.laps || 0)) : 0;
+  let boxes;
+  if (c.status === 'finished') {
+    const took = tookPart(entered);
+    boxes = [[took || entered.length, took && took < entered.length ? t('rp_took_of', { n: entered.length }) : t('rp_took')]];
+    if (dists > 1) boxes.push([dists, t('rp_dists')]);
+    else if (laps > 1) boxes.push([laps, t('laps')]);
+    if (dists === 1 && fin.length) boxes.push([fin[0].elapsed, t('rp_win_time')]);
+    else if (waves > 1) boxes.push([waves, t('waves_start')]);
+  } else if (live) {
+    const riding = entered.filter((r) => r.status === 'on_course' || stillRiding(c, r)).length;
+    boxes = [[fin.filter((r) => !stillRiding(c, r)).length, t('rp_done')], [riding, t('rp_on_course')], [entered.length, t('rp_entered')]];
+  } else {
+    boxes = [[entered.length, t('rp_entered')]];
+    if (dists > 1) boxes.push([dists, t('rp_dists')]);
   }
+  return boxes.map(([n, label]) => `<div><b><bdi>${esc(String(n))}</bdi></b>${label}</div>`).join('');
+}
+
+// A race under way ranks a rider from their first lap. Until the full distance
+// is done — or the leader's finish closed their last lap — they are riding.
+function lapTargetOf(c, dist) {
+  if (!c.record_laps || isTimeOnlySport(c.sport)) return 0;
+  let per = {};
+  try { per = JSON.parse(c.lap_targets || '{}') || {}; } catch { /* none set */ }
+  return Number(per[dist || '']) || Number(c.race_laps) || 0;
+}
+function stillRiding(c, r) {
+  return !!c.started && c.status !== 'finished' && !c.timing_ended_at
+    && r.status === 'finished' && !r.laps_down && (r.laps || 0) < lapTargetOf(c, r.distance);
 }
 
 // Who took part, once the race is over: "45 (of 61 entered)". Someone who set
 // off and did not finish took part; a DNS did not, nor did a DNF nobody called
 // and no reader saw — a finished race's word for an entrant with no crossing
 // (startedDnf in league-scoring.js draws the same line).
+const tookPart = (entered) => entered.filter((r) => r.status === 'finished' || r.status === 'DSQ'
+  || (r.status === 'DNF' && (r.racer_status === 'DNF' || r.corrected || (r.laps || 0) > 0))).length;
 function participantsCell(c, entered) {
   if (c.status !== 'finished') return entered.length;
-  const took = entered.filter((r) => r.status === 'finished' || r.status === 'DSQ'
-    || (r.status === 'DNF' && (r.racer_status === 'DNF' || r.corrected || (r.laps || 0) > 0))).length;
+  const took = tookPart(entered);
   if (!took || took === entered.length) return entered.length;
   return `${took} <span class="muted" style="font-weight:400">${t('racers_of_entered', { n: entered.length })}</span>`;
 }
 
-// "Race info" box shown above the results tabs (mirrors the reference layout).
-function raceInfoPanel(c, results) {
+// Everything known about a race, in three groups: when it ran, the race itself,
+// and how it was timed.
+function raceInfoRows(c, results) {
   const waves = [...new Set(results.map((r) => r.wave).filter(Boolean))];
   const startType = waves.length > 1 ? t('waves_start') : t('mass_start');
   const loc = c.location
@@ -1949,17 +2087,18 @@ function raceInfoPanel(c, results) {
   // A chip crossing is what justifies "timed on a tablet, by a chip reader".
   // Checkpoint taps arrive through the same app and the same reader row, so a
   // race scored entirely on taps says only where its reads came from.
-  const rows = [
+  const race = [
     [t('sport'), esc(sportLabel(c.sport))],
     [t('location'), loc],
     [t('start_type'), startType],
     // Entrants on this race's start list: league riders from other rounds'
     // lists, shown here as DNS, were never entered in this race.
     [t('racers'), participantsCell(c, results.filter((r) => !r.league_no_show))],
+  ];
     // When it really ran (server/race-span.js): each wave's gun, with the
     // distances that started on it when there are several, then the last
     // finisher and how long the race took from the first gun.
-    ...(c.race_span && !c.external_results ? (() => {
+  const times = c.race_span && !c.external_results ? (() => {
       const sp = c.race_span;
       const label = (g) => (g.distances.length ? g.distances.join(', ') : g.wave || '');
       const guns = sp.guns.map((g) => `<bdi>${clockOf(g.at)}</bdi>${sp.guns.length > 1 && label(g) ? ` <span class="muted" style="font-weight:400">(${esc(label(g))})</span>` : ''}`).join('<br>');
@@ -1969,11 +2108,12 @@ function raceInfoPanel(c, results) {
         rows.push([t('race_duration'), `<bdi>${spanDuration(Date.parse(sp.last_finish_at) - Date.parse(sp.first_gun_at))}</bdi>`]);
       }
       return rows;
-    })() : []),
+    })() : [];
     // The protocol comes from the app, which is the only side that knows it. An
     // older build reports none and we fall back to plain "RFID" rather than
     // naming a protocol we are guessing at. A demo run reads no chip at all, so
     // it says so instead of posing as timing hardware.
+  const measure = [
     ...(timing.chip_read ? [
       [t('timed_on'), t('timed_on_value')],
       [t('chip_timing'), timing.protocol === 'demo' ? t('protocol_demo')
@@ -1986,8 +2126,24 @@ function raceInfoPanel(c, results) {
     ...(sources.length
       ? [[t('updated_from'), sources.map((s) => sourceLabel[s] || s).join(', ')]]
       : []),
-    [t('race_visibility'), c.visibility === 'public' ? t('visibility_public') : t('visibility_private')],
   ];
+  const visibility = [t('race_visibility'), c.visibility === 'public' ? t('visibility_public') : t('visibility_private')];
+  return { race, times, measure, visibility };
+}
+const organizerOf = (c) => esc(c.organizer_name || (c.organizer && c.organizer.name) || '');
+
+// The same, beside the results: open on a wide screen, behind a button on a phone.
+function raceInfoList(c, results) {
+  const { race, times, measure, visibility } = raceInfoRows(c, results);
+  const group = (title, rows) => (rows.length ? `<h3>${title}</h3><dl>${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>` : '');
+  return `<h2>${t('race_info')}</h2>${c.photo_url ? `<img src="${esc(c.photo_url)}" alt="">` : ''}
+    ${group(t('rp_times'), times)}${group(t('rp_the_race'), [...race, [t('organized_by'), organizerOf(c)]])}${group(t('rp_measure'), [...measure, visibility])}`;
+}
+
+// "Race info" box on the race's own page (mirrors the reference layout).
+function raceInfoPanel(c, results) {
+  const { race, times, measure, visibility } = raceInfoRows(c, results);
+  const rows = [...race, ...times, ...measure, visibility];
   // Responsive columns (flex-basis with shrink) so the panel never forces the
   // page wider than the viewport; they wrap to one column on narrow screens.
   const photo = c.photo_url
@@ -2004,7 +2160,7 @@ function raceInfoPanel(c, results) {
           <td style="font-weight:600">${v}</td></tr>`).join('')}</tbody>
       </table>
       <div style="border-top:1px solid var(--border);margin-top:auto;padding-top:6px;color:var(--muted);font-size:12.5px">
-        ${t('organized_by')}: <strong style="color:var(--text)">${esc(c.organizer_name || (c.organizer && c.organizer.name) || '')}</strong>
+        ${t('organized_by')}: <strong style="color:var(--text)">${organizerOf(c)}</strong>
       </div>
     </div>
   </div>`;
@@ -2039,47 +2195,6 @@ function leagueInfoPanel(league, meta) {
       </table>
     </div>
   </div>`;
-}
-
-// One table per multi-lap distance: each finisher with a column per lap split.
-function lapTimesTables(results) {
-  const byDist = groupByDistance(results);
-  const dists = [...byDist.keys()].sort();
-  let html = '';
-  for (const d of dists) {
-    const rows = byDist.get(d)
-      .filter((r) => r.status === 'finished' && (r.lap_ms ? r.lap_ms.length : 0) > 0)
-      .sort((a, b) => (a.rank || 1e9) - (b.rank || 1e9));
-    // Whoever set off and quit: their laps, and DNF on the one they did not finish.
-    const quit = byDist.get(d).filter((r) => r.dnf_of)
-      .sort((a, b) => (b.laps || 0) - (a.laps || 0) || (Number(a.bib) || 0) - (Number(b.bib) || 0));
-    const maxLaps = [...rows, ...quit].reduce((m, r) => Math.max(m, (r.lap_ms || []).length), 0);
-    if (maxLaps < 2) continue; // lap-times view is only meaningful for multi-lap races
-    // Per-lap DURATION: lap i = crossing i minus crossing i-1 (lap 1 from the gun).
-    // A lap the organizer's corrected sheet marked as an estimate reads "≈".
-    const lapDur = (r, i) => (i < r.lap_ms.length
-      ? ((r.lap_estimated || []).includes(i + 1) ? '≈ ' : '') + fmtElapsedMs(r.lap_ms[i] - (i > 0 ? r.lap_ms[i - 1] : 0)) : null);
-    const anyEst = rows.some((r) => (r.lap_estimated || []).length);
-    // The place within this distance: the server's rank counts every distance
-    // together, so the 10K's winner read 79th behind the whole 5K field.
-    const places = sharedPlaces(rows);
-    const lapCols = Array.from({ length: maxLaps }, (_, i) => `<th>${t('lap')} ${i + 1}</th>`).join('');
-    html += `<div style="overflow-x:auto"><table class="board mt"><thead>
-      <tr><th colspan="${3 + maxLaps + 1}">${esc(d || t('overall'))}</th></tr>
-      <tr><th>${t('place')}</th><th>${t('bib')}</th><th>${t('participant')}</th>${lapCols}<th>${t('elapsed_col')}</th></tr></thead>
-      <tbody>${rows.map((r, i) => `<tr>
-        <td><strong>${places[i]}</strong></td><td><strong>${esc(r.bib || '')}</strong></td><td>${esc(r.participant)}</td>
-        ${Array.from({ length: maxLaps }, (_, i) => `<td style="font-variant-numeric:tabular-nums">${lapDur(r, i) || '–'}</td>`).join('')}
-        <td style="font-variant-numeric:tabular-nums"><strong>${r.elapsed}</strong></td></tr>`).join('')}${quit.map((r) => {
-    const done = (r.lap_ms || []).length;
-    return `<tr>
-        <td class="muted">–</td><td><strong>${esc(r.bib || '')}</strong></td><td>${esc(r.participant)}</td>
-        ${Array.from({ length: maxLaps }, (_, i) => `<td${i < done ? '' : ' class="muted"'} style="font-variant-numeric:tabular-nums">${i < done ? fmtElapsedMs(r.lap_ms[i] - (i > 0 ? r.lap_ms[i - 1] : 0)) : i === done ? 'DNF' : '–'}</td>`).join('')}
-        <td class="muted">DNF</td></tr>`;
-  }).join('')}</tbody></table></div>
-      ${anyEst ? `<p class="muted" style="font-size:0.8rem;margin:4px 0 0">${t('lap_estimated_note')}</p>` : ''}`;
-  }
-  return html || `<p class="muted">${t('no_lap_races')}</p>`;
 }
 
 // ---------- private / public, from the website ----------
@@ -2159,19 +2274,12 @@ function groupByDistance(results) {
   return byDist;
 }
 
-function leaderOf(rows) {
-  const finished = rows.filter((r) => r.status === 'finished')
-    .sort((a, b) => (a.rank || 1e9) - (b.rank || 1e9));
-  return finished[0] || null;
-}
-
 // The same gender vocabulary as server/race-results.js (MALE_WORDS /
 // FEMALE_WORDS), duplicated because this file is served raw to the browser and
 // cannot require it. Add a spelling in both places or the page and the scoring
 // will disagree about who is in which group.
 function isFemaleW(g) { g = String(g || '').trim().toLowerCase(); return ['f', 'female', 'woman', 'women', 'girl', 'נ', 'נקבה', 'אישה', 'אשה', 'נשים', 'בת', 'בנות'].includes(g); }
 function isMaleW(g) { g = String(g || '').trim().toLowerCase(); return ['m', 'male', 'man', 'men', 'boy', 'ז', 'זכר', 'גבר', 'גברים', 'בן', 'בנים'].includes(g); }
-function genderShort(g) { return isMaleW(g) ? 'M' : isFemaleW(g) ? 'F' : ''; }
 
 // mm:ss.t / h:mm:ss.t from milliseconds (matches the server's formatElapsed)
 function fmtElapsedMs(ms) {
@@ -2201,10 +2309,6 @@ function isXcoSport(sport) {
 // server about whether laps decide a place.
 let raceRanksOnTime = false;
 
-// Gap to the leading row of a results table. A racer who is laps down reads
-// "-N laps"; one who is FASTER than that row — possible when the leader leads
-// on laps rather than time — gets no gap at all. fmtElapsedMs clamps negatives
-// to zero, so without this a quicker racer showed a fabricated "+0:00.0".
 /**
  * Two rows are the same result when the ranking cannot separate them: the same
  * elapsed time, and the same laps unless the sport ranks on time alone, where
@@ -2238,85 +2342,9 @@ function sharedPlaces(rows) {
 // A rider the leader rule finished short of the full distance (the leader's
 // finish closed the lap they were on): "2/3", so it reads at a glance that
 // they rode fewer laps. From laps_down / lap_target in server/race-results.js.
-function lapsDownChip(r) {
-  return r.laps_down ? ` <span class="pill laps-down" title="${t('laps_down_hint', { n: r.laps_down })}">${r.laps}/${r.lap_target}</span>` : '';
-}
 function lapsCell(r) {
   if (r.dnf_of) return `${r.laps}/${r.dnf_of}`; // the laps a DNF did complete
   return r.laps_down ? `${r.laps}/${r.lap_target} <span class="pill laps-down">−${r.laps_down}</span>` : `${r.laps || ''}`;
-}
-
-function gapToLeader(r, leader, isFirst) {
-  if (isFirst) return '–';
-  if (!leader) return '';
-  // Level with the leader: the same dash their row carries, so two riders
-  // sharing first place read alike instead of one dash and one blank.
-  if (sameResult(r, leader)) return '–';
-  // Only a lap race places by laps; in a running race the gap is always a time.
-  if (!raceRanksOnTime
-      && Number.isFinite(r.laps) && Number.isFinite(leader.laps) && r.laps < leader.laps) {
-    const down = leader.laps - r.laps;
-    return `-${down} ${down > 1 ? t('laps') : t('lap')}`;
-  }
-  if (r.elapsed_ms < leader.elapsed_ms) return '';
-  return '+' + fmtElapsedMs(r.elapsed_ms - leader.elapsed_ms);
-}
-
-// Live race / progress view: scope summary (finished / on course / not
-// started) plus the live finish order. Refreshes with the results via SSE.
-function liveRaceView(results, id, dist, cat, gender, raceDone, checkpoints) {
-  const cps = checkpoints || [];
-  const cpHeads = cps.map((cp) => `<th title="${esc(cp.location || '')}">${esc(cp.name)}</th>`).join('');
-  const cpCells = (r) => cps.map((cp) => {
-    const s = r.splits && r.splits[cp.id];
-    return `<td class="muted" style="font-variant-numeric:tabular-nums">${s ? esc(s.elapsed) : ''}</td>`;
-  }).join('');
-  let scope = results.filter((r) => (r.distance || '') === dist);
-  if (gender === 'Male') scope = scope.filter((r) => isMaleW(r.gender));
-  else if (gender === 'Female') scope = scope.filter((r) => isFemaleW(r.gender));
-  if (cat) scope = scope.filter((r) => r.category === cat);
-  const finished = scope.filter((r) => r.status === 'finished').sort((a, b) => (a.rank || 1e9) - (b.rank || 1e9));
-  const onCourse = scope.filter((r) => r.status === 'on_course');
-  const notStarted = scope.filter((r) => r.status === 'not_started');
-  const dns = scope.filter((r) => r.status === 'DNS' && !r.league_no_show); // entered here and did not start
-  const dnf = scope.filter((r) => r.status === 'DNF');
-  const dsq = scope.filter((r) => r.status === 'DSQ');
-  const leader = finished[0] || null;
-  const genderCrumb = gender === 'Male' ? t('male') + ' ' : gender === 'Female' ? t('female') + ' ' : '';
-  const crumb = `${esc(dist || t('overall'))} ${genderCrumb}- ${cat ? esc(cat) : t('overall')}`;
-  const nameCell = (r) => `${esc(r.participant)}${r.team ? `<div class="muted" style="font-size:.78rem">${esc(r.team)}</div>` : ''}`;
-  const stat = (n, label, cls) => `<div class="stat-tile ${cls}">
-    <div class="stat-num">${n}</div>
-    <div class="muted stat-label">${label}</div></div>`;
-  const livePlaces = sharedPlaces(finished); // within this distance (and filter), not the whole race
-  const finishedHtml = finished.map((r, i) => {
-    const diff = gapToLeader(r, leader, i === 0);
-    return `<tr><td><strong>${livePlaces[i]}</strong></td><td>${esc(r.bib || '')}</td><td>${nameCell(r)}</td>
-      <td style="font-variant-numeric:tabular-nums"><strong>${r.elapsed}</strong>${lapsDownChip(r)}</td>
-      <td class="muted" style="font-variant-numeric:tabular-nums">${diff}</td>${cpCells(r)}</tr>`;
-  }).join('') || `<tr><td colspan="${5 + cps.length}" class="muted">${t('no_results_yet')}</td></tr>`;
-  const pillList = (label, rows) => rows.length
-    ? `<h3 style="margin:16px 0 6px">${label} <span class="muted">(${rows.length})</span></h3>
-       <div style="display:flex;flex-wrap:wrap;gap:6px">${rows
-      .slice().sort((a, b) => bibNumW(a.bib) - bibNumW(b.bib))
-      .map((r) => `<span class="pill">${esc(r.bib || '')} · ${esc(r.participant)}</span>`).join('')}</div>` : '';
-  const onCourseHtml = pillList(t('status_on_course'), onCourse) + pillList('DNS', dns);
-  return `
-    <p style="margin:12px 0 8px"><a href="#/results/${id}/winners" style="color:var(--brand,#2f8a57);font-weight:700">${t('race_winners')}</a>
-      <span class="muted"> » ${crumb} — ${raceDone ? t('results_word') : t('live_race')}</span></p>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
-      ${stat(scope.length, t('racers'), 'total')}
-      ${stat(finished.length, t('status_finished_r'), 'finished')}
-      ${stat(onCourse.length, t('status_on_course'), 'oncourse')}
-      ${stat(dnf.length, 'DNF', 'dnf')}
-      ${stat(dns.length, 'DNS', 'dns')}
-      ${notStarted.length ? stat(notStarted.length, t('status_not_started'), 'notstarted') : ''}
-      ${dsq.length ? stat(dsq.length, 'DSQ', 'dns') : ''}
-    </div>
-    <div style="overflow-x:auto"><table class="board"><thead><tr>
-      <th>${t('place')}</th><th>${t('bib')}</th><th>${t('participant')}</th><th>${t('finish_time')}</th><th>${t('difference')}</th>${cpHeads}
-    </tr></thead><tbody>${finishedHtml}</tbody></table></div>
-    ${onCourseHtml}`;
 }
 
 function bibNumW(bib) { const n = parseInt(String(bib || '').replace(/[^0-9]/g, ''), 10); return Number.isNaN(n) ? 1e9 : n; }
@@ -2393,143 +2421,166 @@ async function viewMyCheckpoints() {
   });
 }
 
-// The detailed table behind a Race-winners link: one distance + optional
-// gender + optional category, with each racer's team shown under their name.
-function filteredResultsTable(results, id, dist, cat, gender) {
-  let scope = results.filter((r) => (r.distance || '') === dist);
-  if (gender === 'Male') scope = scope.filter((r) => isMaleW(r.gender));
-  else if (gender === 'Female') scope = scope.filter((r) => isFemaleW(r.gender));
-  if (cat) scope = scope.filter((r) => r.category === cat);
-  const finished = scope.filter((r) => r.status === 'finished').sort((a, b) => (a.rank || 1e9) - (b.rank || 1e9));
-  const others = scope.filter((r) => r.status !== 'finished' && !r.league_no_show);
-  const leader = finished[0] || null;
-  const genderCrumb = gender === 'Male' ? t('male') + ' ' : gender === 'Female' ? t('female') + ' ' : '';
-  const crumb = `${esc(dist || t('overall'))} ${genderCrumb}- ${cat ? esc(cat) : t('overall')}`;
-  const nameCell = (r) => `${esc(r.participant)}${r.team ? `<div class="muted" style="font-size:.78rem">${esc(r.team)}</div>` : ''}`;
+const byRank = (a, b) => (a.rank || 1e9) - (b.rank || 1e9);
+const lapDurations = (r) => (r.lap_ms || []).map((ms, i) => ms - (i ? r.lap_ms[i - 1] : 0));
+// A lap the organizer's corrected sheet marked as an estimate reads "≈".
+const lapText = (r, i, ms) => `${(r.lap_estimated || []).includes(i + 1) ? '≈ ' : ''}${fmtElapsedMs(ms)}`;
+const lapEstNote = (rows) => (rows.some((r) => (r.lap_estimated || []).length) ? `<p class="muted rp-note">${t('lap_estimated_note')}</p>` : '');
+
+// The groups of a distance: women, men, then its categories. A category named
+// like a gender group ("נשים") is that group again, and is listed once.
+function resultGroups(rows) {
+  const groups = [];
+  if (rows.some((r) => isFemaleW(r.gender))) groups.push({ label: t('female'), gender: 'Female', cat: '', rows: rows.filter((r) => isFemaleW(r.gender)) });
+  if (rows.some((r) => isMaleW(r.gender))) groups.push({ label: t('male'), gender: 'Male', cat: '', rows: rows.filter((r) => isMaleW(r.gender)) });
+  const named = new Set(groups.map((g) => String(g.label).trim().toLowerCase()));
+  for (const cat of [...new Set(rows.map((r) => r.category).filter(Boolean))].sort(compareCategories)) {
+    if (!named.has(String(cat).trim().toLowerCase())) groups.push({ label: cat, gender: '', cat, rows: rows.filter((r) => r.category === cat) });
+  }
+  return groups;
+}
+
+function resultsFilters(rows) {
+  const { cat, gender } = resView;
+  const chip = (group, label, on) => `<button data-group="${esc(group)}"${on ? ' class="on" aria-pressed="true"' : ''}>${esc(label)}</button>`;
+  return `<div class="rp-search"><input type="search" id="rp-q" placeholder="🔍 ${t('racer_search_ph')}" aria-label="${t('racer_search_ph')}" autocomplete="off"></div>
+    <div class="rp-chips">${chip('', t('rp_everyone'), !cat && !gender)}${resultGroups(rows)
+    .map((g) => (g.gender ? chip(`gender:${g.gender}`, g.label, gender === g.gender) : chip(`cat:${g.cat}`, g.label, cat === g.cat))).join('')}</div>`;
+}
+
+// How far behind the first of the list: a time, or laps for a rider who rode
+// fewer. Blank for anyone level with the leader — a joint leader is one too.
+function gapText(r, lead) {
+  if (!lead || sameResult(r, lead)) return '🏆';
+  const down = raceRanksOnTime ? 0 : (lead.laps || 0) - (r.laps || 0);
+  if (down > 0) {
+    const fewer = down > 1 ? t('rp_fewer_n', { n: down }) : t('rp_fewer_1');
+    return `<span class="warn">${r.laps_down ? `<bdi>${r.laps}/${r.lap_target}</bdi> · ` : ''}${fewer}</span>`;
+  }
+  return r.elapsed_ms < lead.elapsed_ms ? '' : `<bdi dir="ltr">+${fmtElapsedMs(r.elapsed_ms - lead.elapsed_ms)}</bdi>`;
+}
+
+// One distance's results, a row per racer: the finishers in order, whoever is
+// still out, and those who did not finish. Narrowed by the group and the search
+// in resView; places are within the group, and a search never changes them.
+function resultsList(all, absent, { live, checkpoints, editable, contest }) {
+  const { cat, gender } = resView;
+  const q = resView.q.trim().toLowerCase().replace(/^#/, '');
+  const inGroup = (r) => (!cat || r.category === cat) && (!gender || (gender === 'Male' ? isMaleW : isFemaleW)(r.gender));
+  const rows = all.filter(inGroup);
+  const riding = rows.filter((r) => stillRiding(contest, r));
+  const finished = rows.filter((r) => r.status === 'finished' && !riding.includes(r)).sort(byRank);
+  const lead = finished[0] || null;
   const places = sharedPlaces(finished);
-  const finishedHtml = finished.map((r, i) => {
-    const place = places[i];
-    const diff = gapToLeader(r, leader, i === 0);
-    return `<tr>
-      <td><strong>${place}</strong></td><td>${esc(r.bib || '')}</td><td>${nameCell(r)}</td>
-      <td>${esc(r.category || '')}</td><td>${genderShort(r.gender)}</td>
-      <td style="font-variant-numeric:tabular-nums"><strong>${r.elapsed}</strong>${lapsDownChip(r)}</td>
-      <td class="muted" style="font-variant-numeric:tabular-nums">${diff}</td></tr>`;
-  }).join('');
-  const othersHtml = others.map((r) => `<tr>
-      <td class="muted">–</td><td>${esc(r.bib || '')}</td><td>${nameCell(r)}</td>
-      <td>${esc(r.category || '')}</td><td>${genderShort(r.gender)}</td>
-      <td class="muted">${RACE_STATUS_LABEL()[r.status] || r.status}</td><td></td></tr>`).join('');
-  return `
-    <p style="margin:12px 0 6px"><a href="#/results/${id}/winners" style="color:var(--brand,#2f8a57);font-weight:700">${t('race_winners')}</a>
-      <span class="muted"> » ${crumb}</span></p>
-    <div style="overflow-x:auto"><table class="board mt"><thead><tr>
-      <th>${t('place')}</th><th>${t('bib')}</th>
-      <th>${t('participant')}</th>
-      <th>${t('category')}</th><th>${t('gender_col')}</th><th>${t('finish_time')}</th><th>${t('difference')}</th>
-    </tr></thead><tbody>${finishedHtml}${othersHtml}</tbody></table></div>
-    ${leagueAbsentHtml(scope.filter((r) => r.league_no_show), false)}`;
+  const medals = overallPodium(contest.sport);
+  const multi = all.some((r) => (r.lap_ms || []).length > 1);
+  const fastest = multi ? Math.min(...[...finished, ...riding].flatMap(lapDurations)) : 0;
+  const laps = (r) => {
+    const dur = multi || r.dnf_of ? lapDurations(r) : [];
+    const chips = dur.map((ms, i) => `<span${ms === fastest ? ` class="best" title="${t('rp_fastest')}"` : ''}>${ms === fastest ? '⚡ ' : ''}<bdi>${lapText(r, i, ms)}</bdi></span>`);
+    if (r.dnf_of && dur.length < r.dnf_of) chips.push('<span class="warn">DNF</span>');
+    // The checkpoints passed on the way, by name.
+    for (const cp of checkpoints) {
+      const s = r.splits && r.splits[cp.id];
+      if (s) chips.push(`<span title="${esc(cp.location || '')}">📍 ${esc(cp.name)} <bdi>${esc(s.elapsed)}</bdi></span>`);
+    }
+    return chips.join('');
+  };
+  const row = (r, place, cls, time, gap) => `<li class="rr ${cls}">
+      <span class="rr-rk">${place}</span>
+      <div class="rr-who"><b>${esc(r.participant)}</b>${r.bib ? ` <span class="rr-bib"><bdi>#${esc(r.bib)}</bdi></span>` : ''}
+        <small>${esc(r.team || '')}<span class="rr-in">${r.team && r.category ? ' · ' : ''}${esc(r.category || '')}${r.category && r.category_rank && !cat && !gender ? ` (${t('rp_cat_place', { n: r.category_rank })})` : ''}</span></small></div>
+      <div class="rr-cat">${esc(r.category || '')}${r.category_rank && !cat && !gender ? `<small>${t('rp_cat_place', { n: r.category_rank })}</small>` : ''}</div>
+      <div class="rr-laps">${laps(r)}</div>
+      <div class="rr-time">${time}</div><div class="rr-gap">${gap}</div>
+      ${editable ? `<button class="rr-edit" data-key="${esc(r.bib || 'epc:' + r.epc)}" title="${t('edit_result')}" aria-label="${t('edit_result')} ${esc(r.participant)}">✎ <span>${t('edit_result')}</span></button>` : ''}</li>`;
+  const section = (title, list, html) => (list.length ? `<h3 class="rp-sec">${title} <small>${list.length}</small></h3><ol class="rr-list">${html}</ol>` : '');
+  const match = (r) => racerMatches(r, q);
+  const chip = (r) => (riding.includes(r) ? `<b><bdi>${esc(r.elapsed)}</bdi></b>`
+    : `<span class="rr-st st-${esc(r.status)}">${RACE_STATUS_LABEL()[r.status] || esc(r.status)}</span>`);
+  const lapsOf = (r) => (riding.includes(r) ? `<bdi>${r.laps}/${lapTargetOf(contest, r.distance)}</bdi> ${t('laps')}` : r.dnf_of ? `<bdi>${r.laps}/${r.dnf_of}</bdi> ${t('laps')}` : r.laps ? `${r.laps} ${t('laps')}` : '');
+
+  const finHtml = finished.map((r, i) => (match(r) ? row(r, places[i], places[i] <= medals ? `p${places[i]}` : '', `<b><bdi>${esc(r.elapsed)}</bdi></b>`, gapText(r, lead)) : '')).join('');
+  const others = (list) => list.map((r) => row(r, '–', 'out', chip(r), lapsOf(r))).join('');
+  const lastLap = (r) => (r.lap_ms || [])[(r.lap_ms || []).length - 1] || 0;
+  const bibOrder = (a, b) => bibNumW(a.bib) - bibNumW(b.bib);
+  const out = (s) => rows.filter((r) => r.status === s);
+  const onCourse = [...riding, ...out('on_course')].sort((a, b) => (b.laps || 0) - (a.laps || 0) || lastLap(a) - lastLap(b) || bibOrder(a, b));
+  const waiting = out('not_started').sort(bibOrder);
+  const gone = ['DNF', 'DSQ', 'DNS'].flatMap((s) => out(s).sort((a, b) => (b.laps || 0) - (a.laps || 0) || bibOrder(a, b)));
+  const tile = (n, label) => `<div><b>${n}</b>${label}</div>`;
+  const tiles = live || cat || gender ? `<div class="rp-tiles">${tile(rows.length, t('racers'))}${tile(finished.length, t('rp_done'))}${onCourse.length || live ? tile(onCourse.length, t('rp_on_course')) : ''}
+      ${waiting.length ? tile(waiting.length, t('status_not_started')) : ''}${['DNF', 'DNS', 'DSQ'].filter((s) => out(s).length).map((s) => tile(out(s).length, s)).join('')}</div>` : '';
+  const absentRows = absent.filter((r) => inGroup(r) && match(r));
+  const seen = rows.filter(match).length + absentRows.length;
+  return `<div class="${multi || checkpoints.length ? '' : 'no-laps'}${editable ? ' can-edit' : ''}">${tiles}
+    ${finHtml ? `<div class="rr rr-head" aria-hidden="true"><span>${t('place')}</span><span>${t('participant')}</span><span>${t('category')}</span><span>${multi ? t('laps') : ''}</span><span>${t('elapsed_col')}</span><span>${t('behind')}</span>${editable ? '<span></span>' : ''}</div>
+      <ol class="rr-list">${finHtml}</ol>` : ''}
+    ${section(t('rp_on_course'), onCourse.filter(match), others(onCourse.filter(match)))}
+    ${section(t('status_not_started'), waiting.filter(match), others(waiting.filter(match)))}
+    ${section(t('rp_not_finished'), gone.filter(match), others(gone.filter(match)))}
+    ${seen ? '' : `<p class="muted rp-note">${q ? t('rp_no_match') : t('no_results_yet')}</p>`}
+    ${lapEstNote(finished)}</div>
+    ${leagueAbsentHtml(absentRows, editable, !!q)}`;
+}
+
+// The lap times of one distance: a column per lap, the fastest of each marked.
+// Whoever quit comes after the finishers, with DNF on the lap they stopped on.
+function lapTimesTable(rows) {
+  const fin = rows.filter((r) => r.status === 'finished' && (r.lap_ms || []).length).sort(byRank);
+  const quit = rows.filter((r) => r.dnf_of).sort((a, b) => (b.laps || 0) - (a.laps || 0) || bibNumW(a.bib) - bibNumW(b.bib));
+  const list = [...fin, ...quit];
+  const n = Math.max(0, ...list.map((r) => (r.lap_ms || []).length));
+  if (n < 2) return `<p class="muted rp-note">${t('no_lap_races')}</p>`;
+  const cols = Array.from({ length: n }, (_, i) => i);
+  const best = cols.map((i) => Math.min(...fin.map((r) => lapDurations(r)[i] ?? Infinity)));
+  // The place within this distance: the server's rank counts every distance
+  // together, so the 10K's winner read 79th behind the whole 5K field.
+  const places = sharedPlaces(fin);
+  return `<p class="muted rp-note">⚡ ${t('rp_fast_col')}</p>
+    <div class="rp-laps"><table><thead><tr><th>${t('participant')}</th>${cols.map((i) => `<th>${t('lap')} ${i + 1}</th>`).join('')}</tr></thead>
+    <tbody>${list.map((r, k) => {
+    const dur = lapDurations(r);
+    return `<tr><th scope="row"><b>${esc(r.participant)}</b><small>${r.bib ? `<bdi>#${esc(r.bib)}</bdi> · ` : ''}${k < fin.length ? `${t('rp_cat_place', { n: places[k] })} · <bdi>${esc(r.elapsed)}</bdi>` : 'DNF'}</small></th>
+      ${cols.map((i) => (i < dur.length ? `<td${k < fin.length && dur[i] === best[i] ? ' class="best"' : ''}><bdi>${lapText(r, i, dur[i])}</bdi></td>`
+    : `<td class="${r.dnf_of && i === dur.length ? 'warn' : 'muted'}">${r.dnf_of && i === dur.length ? 'DNF' : '–'}</td>`)).join('')}</tr>`;
+  }).join('')}</tbody></table></div>${lapEstNote(fin)}`;
 }
 
 // Initials for a winner's medal disc: "קראל לוי" → "קל".
 const initialsOf = (name) => String(name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('') || '?';
 
-// The winners tab: per distance, the overall podium as a podium (1 in the
-// middle, 2 and 3 beside it; in cycling 4th and 5th on the outside), then a card per
-// group — women, men, each category — with its winner, time and size, each
-// opening that group's results.
-function raceWinnersTables(id, results, raceDone, sport) {
-  // League riders who were not entered here are no part of these counts.
-  const byDist = groupByDistance(results.filter((r) => !r.league_no_show));
-  const dists = [...byDist.keys()].sort();
-  const deep = overallPodium(sport);
-  const seg = (d, view, catFilter, gender) => `#/results/${id}/${view}?dist=${encodeURIComponent(d)}`
-    + `&cat=${encodeURIComponent(catFilter || '')}&gender=${encodeURIComponent(gender || '')}`;
-  const started = (scope) => raceDone || scope.some((r) => r.wave_started_at);
-
-  const podium = (rows) => {
-    const fin = rows.filter((r) => r.status === 'finished').sort((a, b) => (a.rank || 1e9) - (b.rank || 1e9));
-    if (!fin.length) return '';
-    const col = (r, n) => (r ? `<div class="pod-col pod-${n}">
-        <div class="pod-av">${esc(initialsOf(r.participant))}</div>
-        <div class="pod-name">${esc(r.participant)}</div>
-        ${r.team ? `<div class="pod-team">${esc(r.team)}</div>` : ''}
-        <div class="pod-time"><bdi>${esc(r.elapsed)}</bdi></div>
-        <div class="pod-blk">${n}</div></div>` : '<div></div>');
-    // Five steps where five get a medal (cycling), once a fourth is in.
-    const order = deep > 3 && fin.length > 3 ? [4, 2, 1, 3, 5] : [2, 1, 3];
-    return `<div class="podium${order.length > 3 ? ' podium-5' : ''}">${order.map((n) => col(fin[n - 1], n)).join('')}</div>`;
+// The winners of one distance: the overall podium (1 in the middle, 2 and 3
+// beside it; in cycling 4th and 5th on the outside), then the first three of
+// every group, each opening that group's full list.
+function raceWinners(id, rows, dist, raceDone, sport) {
+  if (!rows.length) return `<p class="muted rp-note">${t('no_results_yet')}</p>`;
+  const href = (g) => `#/results/${id}/full?dist=${encodeURIComponent(dist)}&cat=${encodeURIComponent(g ? g.cat : '')}&gender=${g ? g.gender : ''}`;
+  const fin = rows.filter((r) => r.status === 'finished').sort(byRank);
+  const col = (r, n) => (r ? `<div class="pod-col pod-${n}">
+      <div class="pod-av">${esc(initialsOf(r.participant))}</div>
+      <div class="pod-name">${esc(r.participant)}</div>
+      ${r.team ? `<div class="pod-team">${esc(r.team)}</div>` : ''}
+      <div class="pod-time"><bdi>${esc(r.elapsed)}</bdi></div>
+      <div class="pod-blk">${n}</div></div>` : '<div></div>');
+  // Five steps where five get a medal (cycling), once a fourth is in.
+  const order = overallPodium(sport) > 3 && fin.length > 3 ? [4, 2, 1, 3, 5] : [2, 1, 3];
+  const started = raceDone || rows.some((r) => r.wave_started_at);
+  const card = (g, i) => {
+    const top = g.rows.filter((r) => r.status === 'finished').sort(byRank);
+    const places = sharedPlaces(top);
+    return `<a class="cat-win" href="${href(g)}" style="animation-delay:${Math.min(i, 10) * 0.05}s">
+        <span class="cw-h"><b>${esc(g.label)}</b><em>${t('rp_all_n', { n: g.rows.length })} ${arrow()}</em></span>
+        ${top.slice(0, 3).map((r, k) => `<span class="cw-r"><span>${MEDALS[places[k]]} ${esc(r.participant)}</span><bdi>${esc(r.elapsed)}</bdi></span>`).join('')
+          || `<span class="cw-r muted">${started ? '–' : t('not_started_yet')}</span>`}</a>`;
   };
-
-  const card = (d, label, scope, catFilter, gender, i) => {
-    const leader = leaderOf(scope);
-    const href = seg(d, started(scope) ? 'live' : 'winners', catFilter, gender);
-    return `<a class="cat-win" href="${href}" style="animation-delay:${Math.min(i, 10) * 0.05}s">
-        <small>${esc(label)} · ${scope.length}</small>
-        <b>${leader ? `🥇 ${esc(leader.participant)}` : '–'}</b>
-        <em>${leader ? `<bdi>${esc(leader.elapsed)}</bdi>${leader.team ? ` · ${esc(leader.team)}` : ''}` : (started(scope) ? '' : t('not_started_yet'))}</em>
-      </a>`;
-  };
-
-  return dists.map((d) => {
-    const rows = byDist.get(d);
-    const cats = [...new Set(rows.map((r) => r.category).filter(Boolean))].sort(compareCategories);
-    const groups = [];
-    if (rows.some((r) => isFemaleW(r.gender))) groups.push([t('female'), rows.filter((r) => isFemaleW(r.gender)), '', 'Female']);
-    if (rows.some((r) => isMaleW(r.gender))) groups.push([t('male'), rows.filter((r) => isMaleW(r.gender)), '', 'Male']);
-    // A category named like a gender group ("נשים") is that group again: one card.
-    const shown = new Set(groups.map((g) => String(g[0]).trim().toLowerCase()));
-    for (const cat of cats) {
-      if (shown.has(String(cat).trim().toLowerCase())) continue;
-      groups.push([cat, rows.filter((r) => r.category === cat), cat, '']);
-    }
-    const overallHref = seg(d, started(rows) ? 'live' : 'winners', '', '');
-    return `<section class="win-dist">
-        <h3 class="win-h"><span>🏆 ${esc(d || t('overall'))} · ${t('overall')}</span>
-          <a class="live-link" href="${overallHref}">${rows.length} · ${raceDone ? t('results_word') : t('live_race')} ${arrow()}</a></h3>
-        ${podium(rows)}
-        ${groups.length ? `<div class="cat-wins">${groups.map((g, i) => card(d, g[0], g[1], g[2], g[3], i)).join('')}</div>` : ''}
-      </section>`;
-  }).join('') || `<p class="muted">${t('no_results_yet')}</p>`;
-}
-
-// The overall podium is five deep in cycling, three in running (overallPodium);
-// each category's is three.
-const CATEGORY_PODIUM = 3;
-// A women's category ("נשים", "Women 40+", or one only women ride in) is shown
-// straight after the overall table, ahead of the age groups.
-function isWomenCategory(cat, rows) {
-  const words = String(cat || '').toLowerCase().split(/[\s\-–—_/,.()]+/).filter(Boolean);
-  if (words.some((w) => isFemaleW(w))) return true;
-  const inCat = rows.filter((r) => r.category === cat);
-  return inCat.length > 0 && inCat.every((r) => isFemaleW(r.gender));
-}
-function topFinishersTables(results, sport) {
-  const OVERALL_PODIUM = overallPodium(sport);
-  const byDist = groupByDistance(results);
-  const dists = [...byDist.keys()].sort();
-  return dists.map((d) => {
-    const rows = byDist.get(d);
-    const named = [...new Set(rows.map((r) => r.category).filter(Boolean))].sort(compareCategories);
-    const women = named.filter((c) => isWomenCategory(c, rows));
-    const cats = ['', ...women, ...named.filter((c) => !women.includes(c))];
-    return cats.map((cat) => {
-      const scope = (cat ? rows.filter((r) => r.category === cat) : rows)
-        .filter((r) => r.status === 'finished')
-        .sort((a, b) => (a.rank || 1e9) - (b.rank || 1e9))
-        .slice(0, cat ? CATEGORY_PODIUM : OVERALL_PODIUM);
-      if (!scope.length) return '';
-      return `
-        <table class="board mt">
-          <thead><tr><th colspan="4">${esc(d || t('overall'))}${cat ? ' — ' + esc(cat) : ' — ' + t('overall')}</th></tr>
-          <tr><th>${t('place')}</th><th>${t('bib')}</th><th>${t('participant')}</th><th>${t('elapsed_col')}</th></tr></thead>
-          <tbody>${scope.map((r, i) => `<tr class="top${i + 1}">
-            <td>${placeCell(i + 1, OVERALL_PODIUM)}</td><td><strong>${esc(r.bib || '')}</strong></td>
-            <td>${nameWithTeam(r)}</td>
-            <td style="font-variant-numeric:tabular-nums"><strong>${r.elapsed}</strong></td></tr>`).join('')}</tbody>
-        </table>`;
-    }).join('');
-  }).join('') || `<p class="muted">${t('no_results_yet')}</p>`;
+  return `<section class="win-dist">
+      <h3 class="win-h"><span>🏆 ${dist ? `${esc(dist)} · ` : ''}${t('overall')}</span>
+        <a class="live-link" href="${href(null)}">${raceDone || !started ? t('rp_full_link') : t('live_race')} ${arrow()}</a></h3>
+      ${fin.length ? `<div class="podium${order.length > 3 ? ' podium-5' : ''}">${order.map((n) => col(fin[n - 1], n)).join('')}</div>`
+    : `<p class="muted rp-note">${t('no_results_yet')}</p>`}
+      <div class="cat-wins">${resultGroups(rows).map(card).join('')}</div>
+    </section>`;
 }
 
 // A league rider who is DNS here only because another round's start list has
@@ -2577,56 +2628,6 @@ async function deleteLeagueRider(c, bib, refetch) {
     toast(t('league_rider_deleted', { n: out.removed.length }));
     await refetch();
   } catch (err) { toast(String(err.message || err), true); }
-}
-
-// Full results split into a section per distance, each ranked on its own
-// (a 5k time can't be compared to a 10k, so they're separate competitions).
-function fullResultsTable(results, editable, checkpoints, sport) {
-  const OVERALL_PODIUM = overallPodium(sport);
-  const cps = checkpoints || [];
-  const eKey = (r) => r.bib || ('epc:' + r.epc);
-  const eCell = (r) => (editable ? `<td><button class="btn small secondary rr-edit" data-key="${esc(eKey(r))}">✎ ${t('edit_result')}</button></td>` : '');
-  // A split cell per checkpoint (elapsed-from-gun), blank until the racer passes.
-  const cpHeads = cps.map((cp) => `<th title="${esc(cp.location || '')}">${esc(cp.name)}</th>`).join('');
-  const cpCells = (r) => cps.map((cp) => {
-    const s = r.splits && r.splits[cp.id];
-    return `<td class="muted" style="font-variant-numeric:tabular-nums">${s ? esc(s.elapsed) : ''}</td>`;
-  }).join('');
-  const cols = (editable ? 9 : 8) + cps.length;
-  const byDist = groupByDistance(results.filter((r) => !r.league_no_show));
-  const dists = [...byDist.keys()].sort();
-  const sections = dists.map((d) => {
-    const all = byDist.get(d);
-    const finished = all.filter((r) => r.status === 'finished').sort((a, b) => (a.rank || 1e9) - (b.rank || 1e9));
-    const others = all.filter((r) => r.status !== 'finished');
-    if (!finished.length && !others.length) return '';
-    const lead = finished[0];
-    // Blank for the leader here (this table marks it with a medal instead).
-    // Blank for anyone level with the leader too, not just the first row:
-    // this table marks the lead with a medal, and a joint leader is one.
-    const behindOf = (r, i) => (i === 0 || !lead || sameResult(r, lead) ? '' : gapToLeader(r, lead, false));
-    // A dead heat shares the medal: two riders level for first are both gold,
-    // and the next one is third.
-    const places = sharedPlaces(finished);
-    const finRows = finished.map((r, i) => `<tr class="${places[i] <= OVERALL_PODIUM ? 'top' + places[i] : ''}">
-      <td>${placeCell(places[i], OVERALL_PODIUM)}</td><td><strong>${esc(r.bib || '')}</strong></td>
-      <td>${nameWithTeam(r)}</td>
-      <td>${esc(r.category || '')}</td><td>${r.category_rank ?? ''}</td><td>${lapsCell(r)}</td>
-      <td style="font-variant-numeric:tabular-nums"><strong>${r.elapsed}</strong></td>
-      <td class="muted" style="font-variant-numeric:tabular-nums">${behindOf(r, i)}</td>${cpCells(r)}${eCell(r)}</tr>`).join('');
-    const otherRows = others.map((r) => `<tr>
-      <td class="muted">–</td><td><strong>${esc(r.bib || '')}</strong></td>
-      <td>${nameWithTeam(r)}</td>
-      <td>${esc(r.category || '')}</td><td></td><td>${lapsCell(r)}</td>
-      <td class="muted">${RACE_STATUS_LABEL()[r.status] || r.status}</td><td></td>${cpCells(r)}${eCell(r)}</tr>`).join('');
-    return `<div style="overflow-x:auto"><table class="board mt"><thead>
-      <tr><th colspan="${cols}">${esc(d || t('overall'))}</th></tr>
-      <tr><th>${t('place')}</th><th>${t('bib')}</th><th>${t('participant')}</th><th>${t('category')}</th>
-      <th>${t('category_place')}</th><th>${t('laps')}</th><th>${t('elapsed_col')}</th><th>${t('behind')}</th>${cpHeads}${editable ? '<th></th>' : ''}</tr></thead>
-      <tbody>${finRows}${otherRows}</tbody></table></div>`;
-  }).join('');
-  return (sections || `<p class="muted">${t('no_results_yet')}</p>`)
-    + leagueAbsentHtml(results.filter((r) => r.league_no_show), editable);
 }
 
 // Search a start list by bib or name: a number matches bibs that start with
