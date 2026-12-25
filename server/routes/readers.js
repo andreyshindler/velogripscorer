@@ -929,8 +929,11 @@ router.delete('/contests/:id/tags/:epc', requireAuth, (req, res) => {
 // replace: wipe the existing start list first, so re-importing a corrected file
 // yields exactly that file. Without it the import upserts by (contest_id, epc)
 // and racers dropped from the new file linger from the old one.
-function importRacers(contest, racers, userId, { replace = false } = {}) {
-  const out = writeRacers(contest, racers, replace);
+// A merge keeps what the file has no column for: a sheet of bibs and times used
+// to blank the distance, category and team of everyone in it.
+// defaultWave: the wave of a racer who has none, on the list or in the file.
+function importRacers(contest, racers, userId, { replace = false, defaultWave = '' } = {}) {
+  const out = writeRacers(contest, racers, replace, defaultWave);
   auditLog(userId, 'tag.bulk_import', 'contest', contest.id,
     `${out.imported} racers${replace ? ` (replaced ${out.removed})` : ''}`);
   return out;
@@ -987,7 +990,7 @@ function previewImport(contest, racers) {
   };
 }
 
-function writeRacers(contest, racers, replace) {
+function writeRacers(contest, racers, replace, defaultWave = '') {
   const waveIdByName = new Map(
     db.prepare('SELECT id, name FROM waves WHERE contest_id = ?').all(contest.id).map((w) => [w.name, w.id])
   );
@@ -1002,6 +1005,8 @@ function writeRacers(contest, racers, replace) {
        age = excluded.age, email = excluded.email`
   );
   const newWave = db.prepare('INSERT INTO waves (contest_id, name) VALUES (?, ?)');
+  const byEpc = db.prepare('SELECT * FROM tag_assignments WHERE contest_id = ? AND epc = ?');
+  const byBib = db.prepare("SELECT * FROM tag_assignments WHERE contest_id = ? AND bib = ? AND bib != '' ORDER BY epc");
 
   let imported = 0;
   let removed = 0;
@@ -1015,33 +1020,42 @@ function writeRacers(contest, racers, replace) {
     }
     racers.forEach((row, i) => {
       const bib = String(row?.bib ?? '').trim();
-      const participant = String(row?.participant ?? row?.name ?? '').trim();
       let epc = String(row?.epc ?? '').trim().toUpperCase();
       const epc2 = String(row?.epc2 ?? '').trim().toUpperCase();
+      // Who this is on the list already: by chip, else by bib. A row with no
+      // chip is about the chips they have, not one more.
+      const sameBib = byBib.all(contest.id, bib);
+      const known = (epc && byEpc.get(contest.id, epc)) || sameBib[0] || null;
+      const absent = new Set(known && Array.isArray(row?.absent) ? row.absent : []);
+      const value = (field, given) => (absent.has(field) ? known[field] : given);
+      const participant = value('participant', String(row?.participant ?? row?.name ?? '').trim());
       if (!participant) { errors.push(`row ${i + 1}: name missing`); return; }
+      const epcs = !epc && sameBib.length ? sameBib.map((r) => r.epc) : null;
+      if (epcs) epc = epcs[0];
       if (!epc) {
         if (!/^\d{1,10}$/.test(bib)) { errors.push(`row ${i + 1}: needs an EPC or a numeric bib`); return; }
         epc = 'AA' + bib.padStart(4, '0');
       }
       if (!EPC_RE.test(epc)) { errors.push(`row ${i + 1}: invalid EPC "${epc}"`); return; }
-      let waveId = null;
-      const waveName = String(row?.wave ?? '').trim();
+      let waveId = absent.has('wave') ? known.wave_id : null;
+      const waveName = waveId ? '' : String(row?.wave ?? '').trim() || defaultWave;
       if (waveName) {
         if (!waveIdByName.has(waveName)) {
           waveIdByName.set(waveName, newWave.run(contest.id, waveName).lastInsertRowid);
         }
         waveId = waveIdByName.get(waveName);
       }
-      const category = String(row?.category ?? '').trim();
-      const distance = String(row?.distance ?? '').trim();
-      const team = String(row?.team ?? '').trim();
-      const gender = normalizeGender(row?.gender);
-      const age = String(row?.age ?? '').trim().slice(0, 10);
-      const email = String(row?.email ?? '').trim().slice(0, 200);
-      upsert.run(contest.id, epc, bib, participant, waveId, category, distance, team, gender, age, email);
+      const category = value('category', String(row?.category ?? '').trim());
+      const distance = value('distance', String(row?.distance ?? '').trim());
+      const team = value('team', String(row?.team ?? '').trim());
+      const gender = value('gender', normalizeGender(row?.gender));
+      const age = value('age', String(row?.age ?? '').trim().slice(0, 10));
+      const email = value('email', String(row?.email ?? '').trim().slice(0, 200));
+      const listBib = value('bib', bib);
+      for (const chip of epcs || [epc]) upsert.run(contest.id, chip, listBib, participant, waveId, category, distance, team, gender, age, email);
       imported++;
       if (epc2 && EPC_RE.test(epc2) && epc2 !== epc) {
-        upsert.run(contest.id, epc2, bib, participant, waveId, category, distance, team, gender, age, email);
+        upsert.run(contest.id, epc2, listBib, participant, waveId, category, distance, team, gender, age, email);
       }
     });
   });
@@ -1108,13 +1122,16 @@ function rowsToRacers(rows, allowPositional = true) {
     // positional fallback: bib, name, category, wave, epc
     cols = { bib: 0, participant: 1, category: 2, wave: 3, epc: 4 };
   }
+  // The columns the file does not have at all: it says nothing about them, so
+  // a merge leaves them as they are (an empty cell does say "none").
+  const absent = Object.keys(FILE_HEADERS).filter((f) => cols[f] === undefined);
   return rows.slice(headerAt + 1).map((cells) => {
     const get = (field) => (cols[field] !== undefined ? String(cells[cols[field]] ?? '').trim() : '');
     return {
       bib: get('bib'), participant: get('participant'), category: get('category'),
       wave: get('wave'), epc: get('epc'), epc2: get('epc2'),
       distance: get('distance'), team: get('team'), gender: get('gender'),
-      age: get('age'), email: get('email'),
+      age: get('age'), email: get('email'), absent,
     };
   }).filter((r) => r.participant || r.bib);
 }
@@ -1282,7 +1299,7 @@ router.post('/contests/:id/results-file', requireAuth, uploadMemory.single('file
   }
 
   // Runners onto the start list (merge). Without a wave they share one.
-  const imp = importRacers(contest, rows.map((r) => ({ ...r.racer, wave: r.racer.wave || 'Results' })), req.user.id);
+  const imp = importRacers(contest, rows.map((r) => r.racer), req.user.id, { defaultWave: 'Results' });
 
   let finishers = 0, statuses = 0;
   const errors = [...imp.errors];
