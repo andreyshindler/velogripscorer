@@ -162,7 +162,11 @@ function computeRaceResults(contest, { category, overrides = true } = {}) {
     // not still "on course": no started wave -> DNS, no finish read -> DNF.
     const raceFinished = contest.status === 'finished';
     // organizer-declared statuses override everything (Webscorer-style)
-    if (a.racer_status) return { ...base, status: a.racer_status, laps: 0 };
+    // ... but in a lap race a DNF keeps the laps they did complete, times and
+    // all: they quit on the one after. (RaceEngine on the tablet does the same.)
+    const lapDnf = a.racer_status === 'DNF' && keepsDnfLaps(contest, targetFor(a.distance || ''));
+    if (a.racer_status && !lapDnf) return { ...base, status: a.racer_status, laps: 0 };
+    if (lapDnf && (!wave || !wave.started_at)) return { ...base, status: 'DNF', laps: 0 };
     if (!wave || !wave.started_at) return { ...base, status: raceFinished ? 'DNS' : 'not_started', laps: 0 };
     const startMs = gunMs(wave);
     const lateStartMs = Number(a.late_start_at) > 0 ? Number(a.late_start_at) : 0;
@@ -186,7 +190,7 @@ function computeRaceResults(contest, { category, overrides = true } = {}) {
       // because they have no crossing yet to be measured against.
       .filter((r) => r.at >= startMs
         && (r.manual || r.at >= Math.max(startMs, lateStartMs) + suppressMs));
-    if (!valid.length) return { ...base, status: raceFinished ? 'DNF' : 'on_course', laps: 0 };
+    if (!valid.length) return { ...base, status: raceFinished || lapDnf ? 'DNF' : 'on_course', laps: 0 };
 
     const target = targetFor(a.distance || '');
     const crossings = [];
@@ -214,6 +218,7 @@ function computeRaceResults(contest, { category, overrides = true } = {}) {
       lap_ms: crossings.map((t) => t - startMs),
       // kept only when the leader rule is on, stripped before returning.
       ...(leaderRule ? { _crossings: crossings.slice(), _startMs: startMs, _target: target } : {}),
+      ...(lapDnf ? { _dnfOf: target } : {}),
     };
   });
 
@@ -229,7 +234,7 @@ function computeRaceResults(contest, { category, overrides = true } = {}) {
     const distKey = (r) => String(r.distance || '').trim();
     const cutoffs = new Map();
     for (const r of results) {
-      if (r.status === 'finished' && r._target && r._crossings.length >= r._target) {
+      if (r.status === 'finished' && !r._dnfOf && r._target && r._crossings.length >= r._target) {
         const at = r._crossings[r._target - 1];
         const k = distKey(r);
         if (!cutoffs.has(k) || at < cutoffs.get(k)) cutoffs.set(k, at);
@@ -264,6 +269,12 @@ function computeRaceResults(contest, { category, overrides = true } = {}) {
     for (const r of results) { delete r._crossings; delete r._startMs; delete r._target; }
   }
 
+  for (const r of results) {
+    if (!r._dnfOf) continue;
+    r.dnf_of = r._dnfOf; delete r._dnfOf;
+    toDnf(r);
+  }
+
   // Corrected results (a sheet uploaded on the website) replace what the chips
   // said for those racers — after every chip rule, before the ranking, so a
   // corrected racer is placed exactly like a timed one. Server-only: the
@@ -288,6 +299,7 @@ function computeRaceResults(contest, { category, overrides = true } = {}) {
   results.sort((x, y) => {
     const sx = statusOrder[x.status] ?? 9, sy = statusOrder[y.status] ?? 9;
     if (sx !== sy) return sx - sy;
+    if (x.status === 'DNF') return y.laps - x.laps; // whoever got further
     if (x.status !== 'finished') return 0;
     return (timeOnly ? 0 : y.laps - x.laps) || x.elapsed_ms - y.elapsed_ms;
   });
@@ -349,6 +361,17 @@ function computeRaceResults(contest, { category, overrides = true } = {}) {
   return results;
 }
 
+/** Only a race over laps, in a sport placed by laps, has laps to keep: on a
+ *  run every DNF is the same DNF, and so is their order in the league. */
+const keepsDnfLaps = (contest, target) => target > 1 && contest.record_laps !== 0 && !isTimeOnlySport(contest.sport);
+
+/** A row computed as a finish, turned into a DNF after those laps. `dnf_of` is
+ *  the distance they were to do. */
+function toDnf(r) {
+  r.status = 'DNF';
+  for (const k of ['elapsed', 'elapsed_ms', 'laps_down', 'lap_target']) delete r[k];
+}
+
 /**
  * Apply the race's corrected results (result_overrides) to computed rows.
  * A status (DNF/DNS/DSQ) replaces the row's; a time makes the racer finished
@@ -366,9 +389,14 @@ function applyResultOverrides(contest, results, targetFor) {
     if (!o || r.league_no_show) continue;
     r.corrected = true;
     r.chip_elapsed = r.status === 'finished' ? r.elapsed : (r.status || '');
+    if (o.status === 'DNF' && r.lap_ms && keepsDnfLaps(contest, targetFor(r.distance || ''))) {
+      r.dnf_of = targetFor(r.distance || '');
+      toDnf(r);
+      continue;
+    }
     if (o.status) {
       Object.assign(r, { status: o.status, laps: 0 });
-      for (const k of ['elapsed', 'elapsed_ms', 'lap_splits', 'lap_ms', 'first_crossing_at', 'last_crossing_at', 'laps_down', 'lap_target']) delete r[k];
+      for (const k of ['elapsed', 'elapsed_ms', 'lap_splits', 'lap_ms', 'first_crossing_at', 'last_crossing_at', 'laps_down', 'lap_target', 'dnf_of']) delete r[k];
       continue;
     }
     const ms = Number(o.elapsed_ms);
@@ -395,7 +423,7 @@ function applyResultOverrides(contest, results, targetFor) {
       r.first_crossing_at = new Date(startMs + lapMs[0]).toISOString();
       r.last_crossing_at = new Date(startMs + ms).toISOString();
     }
-    delete r.laps_down; delete r.lap_target;
+    delete r.laps_down; delete r.lap_target; delete r.dnf_of;
   }
 }
 

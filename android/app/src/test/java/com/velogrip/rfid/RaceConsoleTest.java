@@ -183,6 +183,36 @@ public class RaceConsoleTest {
         for (RaceStore.Racer r : store.startListEntries()) if (!r.status.isEmpty()) status.put(r.bib, r.status);
         assertEquals(java.util.Map.of("44", "DNF", "61", "DNF", "62", "DNS"), status);
         assertTrue(prefs.raceFinalized());
+        // A DNF keeps the laps they did, and moves nobody else.
+        java.util.Map<String, RaceEngine.Result> by = new java.util.HashMap<>();
+        for (RaceEngine.Result r : RaceResults.compute(store, prefs, true)) by.put(r.bib, r);
+        assertEquals("DNF 1/3", by.get("44").status + " " + by.get("44").laps + "/" + by.get("44").lapTarget);
+        assertEquals((17 * 60 + 30) * 1000L, by.get("44").lapElapsed[0]);
+        assertEquals("DNF 0", by.get("61").status + " " + by.get("61").laps);
+        assertEquals(0, by.get("44").rank);
+        assertEquals("finished 2", by.get("42").status + " " + by.get("42").laps);
+        // A DNF who had done every lap still does not end the race for the rest.
+        store.setRacerStatus("chip10", "DNF");
+        for (RaceEngine.Result r : RaceResults.compute(store, prefs, true)) {
+            if (r.bib.equals("10")) assertEquals("DNF 3", r.status + " " + r.laps);
+            if (r.bib.equals("11")) assertEquals("finished 3 #1", r.status + " " + r.laps + " #" + r.rank);
+        }
+        store.setRacerStatus("chip10", "");
+        // On a run a DNF is only a DNF.
+        prefs.setSport("Running");
+        for (RaceEngine.Result r : RaceResults.compute(store, prefs, true)) {
+            if (r.bib.equals("44")) assertEquals("DNF 0", r.status + " " + r.laps);
+        }
+        prefs.setSport("MTB – Cross-country (XCO)");
+        if (a.getResources().getConfiguration().getLayoutDirection() != View.LAYOUT_DIRECTION_RTL) return;
+        ViewResultsActivity v = Robolectric.buildActivity(ViewResultsActivity.class).setup().get();
+        ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS);
+        android.widget.ScrollView sv = null;
+        for (View p = v.findViewById(R.id.resultsList); p != null && sv == null; p = p.getParent() instanceof View ? (View) p.getParent() : null) {
+            if (p instanceof android.widget.ScrollView) sv = (android.widget.ScrollView) p;
+        }
+        if (sv != null) sv.scrollTo(0, sv.getChildAt(0).getHeight());
+        shoot(v, "results-dnf");
     }
 
     @Test

@@ -35,6 +35,6 @@ final class RaceResults {
                 prefs.suppressSecs(), prefs.lapGapSecs(), prefs.recordLaps(),
                 store.lapTargets(), prefs.raceLaps(), finalizeLapsDown,
                 System.currentTimeMillis(), prefs.rollCallSecs() * 1000L, prefs.rollCallClosedAt(),
-                prefs.leaderEndsRaceActive());
+                prefs.leaderEndsRaceActive(), !prefs.winnersByGender());
     }
 }

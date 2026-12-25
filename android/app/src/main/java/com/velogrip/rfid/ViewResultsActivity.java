@@ -172,6 +172,7 @@ public class ViewResultsActivity extends BaseActivity {
             String tag = r.status == null || r.status.isEmpty() || "on_course".equals(r.status)
                     || "not_started".equals(r.status) ? getString(R.string.status_dns) : r.status;
             if ("on_course".equals(r.status)) tag = "–";
+            if ("DNF".equals(r.status) && r.lapTarget > 1) tag = r.laps + "/" + r.lapTarget + "  DNF";
             list.addView(resultRow(0, false, r, tag, alt));
             alt = !alt;
         }

@@ -115,7 +115,10 @@ final class FinishCheck {
         t.setText(s);
         t.setTextSize(sp);
         t.setTextColor(a.getColor(color));
-        t.setTextDirection(View.TEXT_DIRECTION_LOCALE); // a Hebrew name stays over its line in the English app
+        // The app's side, not the text's: a Hebrew name stays over its line in English.
+        boolean rtl = a.getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+        t.setTextDirection(rtl ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_LTR);
+        t.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         if (bold) t.setTypeface(null, Typeface.BOLD);
         return t;
     }

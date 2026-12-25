@@ -2134,6 +2134,7 @@ public class RaceTimingActivity extends BaseActivity {
                 if (r.lapsDown > 0 && "finished".equals(r.status) && (row.lap == 0 || row.lap == r.laps)) {
                     label = label + " · " + getString(R.string.laps_short, r.lapsDown); // the leader closed their race
                 }
+                if ("DNF".equals(r.status) && row.lap == r.laps) label = label + " · DNF"; // quit on the lap after
                 if (showDist) label = withDistance(label.toString(), r.distance);
                 View rv;
                 final long pid = row.passingId;

@@ -265,13 +265,14 @@ async function raceResultsPdf(contest, results) {
   const OUT_ORDER = { DNF: 0, DSQ: 1, on_course: 2, not_started: 3, DNS: 4 };
   const outRow = (r) => ({
     place: '', bib: r.bib, name: r.participant, team: r.team, category: r.category, gender: r.gender,
-    time: STATUS_HE[r.status] || r.status, behind: '', laps: '',
+    time: STATUS_HE[r.status] || r.status, behind: '', laps: r.dnf_of ? `${r.laps}/${r.dnf_of}` : '',
   });
 
   const section = (title, rowsIn, outIn = []) => {
     if (!rowsIn.length && !outIn.length) return;
     const view = [...raceSectionRows(rowsIn, timeOnly),
       ...outIn.slice().sort((a, b) => (OUT_ORDER[a.status] ?? 9) - (OUT_ORDER[b.status] ?? 9)
+        || (b.laps || 0) - (a.laps || 0)
         || String(a.bib).localeCompare(String(b.bib), undefined, { numeric: true })).map(outRow)];
     ctx.y -= 4;
     drawTitle(ctx, title, 11, x0, totalW);

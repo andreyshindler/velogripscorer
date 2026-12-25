@@ -95,6 +95,10 @@ public final class RaceEngine {
      * leaderEndsRace (MTB/XCO): once the first racer completes the target laps,
      * the race is over — everyone still out finishes only their current lap and
      * later crossings are ignored. Needs a lap target; inert otherwise.
+     *
+     * dnfKeepsLaps: a rider declared DNF in a lap race keeps the laps they did
+     * complete — they quit on the one after. They still end no race and hold no
+     * place. False on a run (race-results.js keepsDnfLaps).
      */
     public static List<Result> compute(List<RaceStore.Racer> racers, List<RaceStore.Wave> waves,
                                        List<RaceStore.Passing> passings,
@@ -102,7 +106,7 @@ public final class RaceEngine {
                                        Map<String, Integer> lapTargets, int raceLaps,
                                        boolean finalizeLapsDown,
                                        long nowMs, long rollCallWindowMs, long rollCallClosedAt,
-                                       boolean leaderEndsRace) {
+                                       boolean leaderEndsRace, boolean dnfKeepsLaps) {
         Map<String, Long> gunByWave = new HashMap<>();
         for (RaceStore.Wave w : waves) {
             if (w.startedAtMs != null) gunByWave.put(w.name, w.startedAtMs);
@@ -158,7 +162,9 @@ public final class RaceEngine {
             RaceStore.Racer racer = group.get(0);
             // organizer-declared status (DNS/DNF/DSQ) overrides everything
             String declared = declaredStatus(group);
-            if (!declared.isEmpty()) {
+            if (!declared.isEmpty() && !(dnfKeepsLaps && "DNF".equals(declared) && recordLaps
+                    && gunByWave.get(racer.wave) != null
+                    && resolveTarget(recordLaps, lapTargets, raceLaps, racer.distance) > 1)) {
                 results.add(new Result(racer.bib, racer.name, racer.category, racer.wave,
                         racer.distance, racer.gender,declared, 0, 0));
                 continue;
@@ -204,7 +210,10 @@ public final class RaceEngine {
                 ids[i] = crossings.get(i).id;
             }
             Result res;
-            if (crossings.isEmpty()) {
+            if (!declared.isEmpty()) { // a DNF, with the laps they did
+                res = new Result(racer.bib, racer.name, racer.category, racer.wave,
+                        racer.distance, racer.gender, declared, crossings.size(), 0);
+            } else if (crossings.isEmpty()) {
                 // Start-line roll call: gunned but no crossings. If the roll call
                 // has closed and this racer was never read since the gun, they
                 // didn't start -> DNS; otherwise they're still out on course.

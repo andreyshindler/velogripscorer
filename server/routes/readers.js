@@ -1997,6 +1997,9 @@ function resultsCsv(results) {
   // they belong to, the status in the Time column; league riders who were never
   // on this start list are left out of the sheet.
   const out = results.filter((r) => r.status !== 'finished' && !r.league_no_show);
+  // A DNF's laps, then "DNF" on the one they quit.
+  const outLaps = (r, n) => Array.from({ length: n }, (_, j) => (r.status !== 'DNF' || !r.lap_ms ? ''
+    : j < r.lap_ms.length ? formatElapsed(r.lap_ms[j] - (j > 0 ? r.lap_ms[j - 1] : 0)) : j === r.lap_ms.length ? 'DNF' : ''));
   const section = (title, rowsIn, outIn = []) => {
     const rows = rowsIn.slice().sort(byTime);
     if (!rows.length && !outIn.length) return;
@@ -2012,7 +2015,7 @@ function resultsCsv(results) {
       const parts = String(r.participant || '').trim().split(/\s+/);
       lines.push(['', r.bib, r.participant, parts[0] || '', parts.slice(1).join(' '), r.team || '', r.distance || '',
         r.category || '', genderLabelG(r.gender), (r.epcs && r.epcs[0]) || r.epc || '', (r.epcs && r.epcs[1]) || '',
-        r.status, '', '', ...lapCols.map(() => ''), '', '', '', '', ''].map(cell).join(','));
+        r.status, '', '', ...outLaps(r, lapCols.length), '', '', '', '', ''].map(cell).join(','));
     });
     if (!rows.length) { outLines(); return; }
     const leaderMs = rows[0].elapsed_ms;

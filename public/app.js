@@ -1617,7 +1617,7 @@ async function renderRaceResults(box, c) {
           <td></td>
           <td>${esc(r.distance || '')}</td>
           <td>${esc(r.wave || '')}</td>
-          <td>${r.laps || ''}</td>
+          <td>${lapsCell(r)}</td>
           <td class="muted">${RACE_STATUS_LABEL()[r.status] || r.status}</td>
           <td></td>
           ${editCell(r)}
@@ -2046,7 +2046,10 @@ function lapTimesTables(results) {
     const rows = byDist.get(d)
       .filter((r) => r.status === 'finished' && (r.lap_ms ? r.lap_ms.length : 0) > 0)
       .sort((a, b) => (a.rank || 1e9) - (b.rank || 1e9));
-    const maxLaps = rows.reduce((m, r) => Math.max(m, r.lap_ms.length), 0);
+    // Whoever set off and quit: their laps, and DNF on the one they did not finish.
+    const quit = byDist.get(d).filter((r) => r.status === 'DNF' && (r.dnf_of || (r.lap_ms || []).length))
+      .sort((a, b) => (b.laps || 0) - (a.laps || 0) || (Number(a.bib) || 0) - (Number(b.bib) || 0));
+    const maxLaps = [...rows, ...quit].reduce((m, r) => Math.max(m, (r.lap_ms || []).length), 0);
     if (maxLaps < 2) continue; // lap-times view is only meaningful for multi-lap races
     // Per-lap DURATION: lap i = crossing i minus crossing i-1 (lap 1 from the gun).
     // A lap the organizer's corrected sheet marked as an estimate reads "≈".
@@ -2063,7 +2066,13 @@ function lapTimesTables(results) {
       <tbody>${rows.map((r, i) => `<tr>
         <td><strong>${places[i]}</strong></td><td><strong>${esc(r.bib || '')}</strong></td><td>${esc(r.participant)}</td>
         ${Array.from({ length: maxLaps }, (_, i) => `<td style="font-variant-numeric:tabular-nums">${lapDur(r, i) || '–'}</td>`).join('')}
-        <td style="font-variant-numeric:tabular-nums"><strong>${r.elapsed}</strong></td></tr>`).join('')}</tbody></table></div>
+        <td style="font-variant-numeric:tabular-nums"><strong>${r.elapsed}</strong></td></tr>`).join('')}${quit.map((r) => {
+    const done = (r.lap_ms || []).length;
+    return `<tr>
+        <td class="muted">–</td><td><strong>${esc(r.bib || '')}</strong></td><td>${esc(r.participant)}</td>
+        ${Array.from({ length: maxLaps }, (_, i) => `<td${i < done ? '' : ' class="muted"'} style="font-variant-numeric:tabular-nums">${i < done ? fmtElapsedMs(r.lap_ms[i] - (i > 0 ? r.lap_ms[i - 1] : 0)) : i === done ? 'DNF' : '–'}</td>`).join('')}
+        <td class="muted">DNF</td></tr>`;
+  }).join('')}</tbody></table></div>
       ${anyEst ? `<p class="muted" style="font-size:0.8rem;margin:4px 0 0">${t('lap_estimated_note')}</p>` : ''}`;
   }
   return html || `<p class="muted">${t('no_lap_races')}</p>`;
@@ -2229,6 +2238,7 @@ function lapsDownChip(r) {
   return r.laps_down ? ` <span class="pill laps-down" title="${t('laps_down_hint', { n: r.laps_down })}">${r.laps}/${r.lap_target}</span>` : '';
 }
 function lapsCell(r) {
+  if (r.dnf_of) return `${r.laps}/${r.dnf_of}`; // the laps a DNF did complete
   return r.laps_down ? `${r.laps}/${r.lap_target} <span class="pill laps-down">−${r.laps_down}</span>` : `${r.laps || ''}`;
 }
 
@@ -2603,7 +2613,7 @@ function fullResultsTable(results, editable, checkpoints, sport) {
     const otherRows = others.map((r) => `<tr>
       <td class="muted">–</td><td><strong>${esc(r.bib || '')}</strong></td>
       <td>${nameWithTeam(r)}</td>
-      <td>${esc(r.category || '')}</td><td></td><td>${r.laps || ''}</td>
+      <td>${esc(r.category || '')}</td><td></td><td>${lapsCell(r)}</td>
       <td class="muted">${RACE_STATUS_LABEL()[r.status] || r.status}</td><td></td>${cpCells(r)}${eCell(r)}</tr>`).join('');
     return `<div style="overflow-x:auto"><table class="board mt"><thead>
       <tr><th colspan="${cols}">${esc(d || t('overall'))}</th></tr>
