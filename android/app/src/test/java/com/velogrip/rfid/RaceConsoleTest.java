@@ -155,6 +155,7 @@ public class RaceConsoleTest {
     public void finishAsksAboutThoseWhoNeverCameBack() throws Exception {
         long gun = System.currentTimeMillis() - 85 * 60_000;
         prefs.setLeaderEndsRace(true);
+        prefs.saveTimingSettings(130, 30, "תחרות לדוגמה"); // the start mat is no lap
         store.startWave("", gun, true);
         for (int i = 0; i < 60; i++) { // all in: the winner is 10, the last ones a lap down
             String chip = "chip" + (10 + i);
@@ -185,7 +186,7 @@ public class RaceConsoleTest {
     }
 
     private void laps(String chip, long gun, int... secs) {
-        for (int s : secs) if (s > 0) store.recordPassing(chip, gun + s * 1000L);
+        for (int s : secs) if (s > 0) store.addPassing(new com.velogrip.rfid.protocol.TagRead(chip, null, gun + s * 1000L, null));
     }
 
     /** Taps the choice reading `label` on the row of this bib. */
