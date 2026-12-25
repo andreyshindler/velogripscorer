@@ -1,9 +1,10 @@
 'use strict';
 
-// Results notifications for "My number" (Web Push). A phone or browser that
-// follows one or more league numbers gets one notification per number when a
-// league race's results go up: the place, the time, the points, and where it
-// leaves them in the league — and a tap opens that race's report.
+// Results notifications for "My number" (Web Push). A phone or browser gets
+// them for one number, the runner's own (the others it keeps are competitors
+// being watched, and stay quiet). When a league race's results go up: the
+// place, the time, the points, and where it leaves them in the league — and a
+// tap opens that race's report.
 //
 // No account is needed: a subscription is the browser's push endpoint plus the
 // numbers it follows. Nothing is sent until the race is finished AND public
@@ -18,7 +19,9 @@ const { db } = require('./db');
 const { leagueShift } = require('./league-odds');
 
 const BASE = (process.env.BASE_PATH || '').replace(/\/+$/, '');
-const MAX_FOLLOWS = 10;
+// The first number a device sends is the runner's own. A page kept from before
+// this was so may still send them all: the rest are left out.
+const MAX_FOLLOWS = 1;
 // Results often get a quick fix right after the race is closed: wait a little.
 const GRACE_MINUTES = 2;
 
@@ -40,6 +43,10 @@ db.exec(`
 // Which notifications a device wants (JSON; a kind left out is on).
 try { db.exec(`ALTER TABLE push_subs ADD COLUMN kinds TEXT NOT NULL DEFAULT ''`); }
 catch (err) { if (!/duplicate column/.test(String(err.message))) throw err; }
+
+// The same for devices that subscribed with several numbers: their own is the
+// one written first.
+db.exec('DELETE FROM push_follows WHERE rowid NOT IN (SELECT MIN(rowid) FROM push_follows GROUP BY endpoint)');
 
 // The four kinds, each its own switch on the device:
 //  finish   — "you finished": within a minute of crossing the line, while the race is still on
@@ -372,7 +379,7 @@ router.post('/push/subscribe', (req, res) => {
   res.json({ ok: true, follows: follows.length });
   // A first notification right away, so they see it works.
   if (req.body.test && follows.length) {
-    const names = (Array.isArray(req.body.follows) ? req.body.follows : []).slice(0, 3)
+    const names = (Array.isArray(req.body.follows) ? req.body.follows : []).slice(0, MAX_FOLLOWS)
       .map((x) => `#${String(x.bib || '').trim()}${x.name ? ' ' + String(x.name).slice(0, 40) : ''}`).join(', ');
     send({ endpoint, p256dh: String(keys.p256dh), auth: String(keys.auth) },
       { title: w(lang, 'test_title'), body: w(lang, 'test_body', { who: names }), url: `${BASE}/#/me`, tag: 'vgs-test' });

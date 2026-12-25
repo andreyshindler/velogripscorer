@@ -62,8 +62,10 @@ test('subscribe with the numbers followed; follows can change', async () => {
   assert.equal(r.status, 200);
   assert.equal(r.body.follows, 1);
   const f = await request(app).post('/api/push/follows')
-    .send({ endpoint: EP, follows: [{ league_id: league.id, bib: '4' }, { league_id: league.id, bib: '9' }] });
-  assert.equal(f.body.follows, 2);
+    .send({ endpoint: EP, follows: [{ league_id: league.id, bib: '4' }, { league_id: league.id, bib: '3' }] });
+  // Only the first, their own: bib 3 is a competitor they watch.
+  assert.equal(f.body.follows, 1);
+  assert.deepEqual(db.prepare('SELECT bib FROM push_follows WHERE endpoint = ?').all(EP).map((x) => x.bib), ['4']);
   assert.equal((await request(app).post('/api/push/follows').send({ endpoint: 'https://fcm.googleapis.com/none', follows: [] })).status, 404);
   // A follower on another site (staging's copy of production's database).
   db.prepare(`INSERT INTO push_subs (endpoint, p256dh, auth, base) VALUES ('https://fcm.googleapis.com/other', 'k', 'a', '/elsewhere')`).run();
@@ -149,7 +151,7 @@ test('you finished: as soon as the number crosses, while the race is still on â€
   await request(app).post(`/api/contests/${r3.id}/tags/bulk`).set(auth(admin)).send({ racers });
   await request(app).post(`/api/leagues/${league.id}/races`).set(auth(admin)).send({ contest_id: r3.id });
   db.prepare('INSERT INTO waves (contest_id, name, started_at) VALUES (?, ?, ?)').run(r3.id, '', new Date(Date.now() - 3600e3).toISOString());
-  await request(app).post('/api/push/follows').send({ endpoint: EP2, follows: [{ league_id: league.id, bib: '5' }, { league_id: league.id, bib: '6' }] });
+  await request(app).post('/api/push/subscribe').send({ subscription: sub(EP2 + '-six'), follows: [{ league_id: league.id, bib: '6' }], lang: 'he' });
   sent.length = 0;
   assert.equal(await push.sweepFinishes(fakeSender), 0, 'nobody across yet');
   // Bib 6 wins round 3 (a corrected result stands in for the chips here).

@@ -14,18 +14,36 @@
 // Everything shown is already public in the results and the standings.
 
 const MYBIB_KEY = 'vg_mybibs';
+// The first number saved is the runner's own; every other one is somebody they
+// follow ({follow: true}). A list from before that was marked goes by its order.
 function myBibs() {
   try {
     const v = JSON.parse(localStorage.getItem(MYBIB_KEY) || '[]');
-    return Array.isArray(v) ? v.filter((x) => x && x.league_id && x.bib) : [];
+    if (!Array.isArray(v)) return [];
+    return v.filter((x) => x && x.league_id && x.bib).map((x, i) => ({ ...x, follow: x.follow ?? i > 0 }));
   } catch { return []; }
 }
+const sameBib = (a, b) => String(a.league_id) === String(b.league_id) && String(a.bib) === String(b.bib);
+const ownBib = (list = myBibs()) => list.find((x) => !x.follow) || null;
+// The list with a number saved in it: in place of `current` (a mistyped one,
+// kept as what it was), or as the runner's own when there is none yet, else as
+// one more to follow. Saving one's own number again never turns it into a rival.
+function withBib(list, entry, current = null) {
+  const own = ownBib(list);
+  const old = current && list.find((x) => sameBib(x, current));
+  if (own && sameBib(own, entry)) return list.filter((x) => x === own || x !== old);
+  const rest = list.filter((x) => !sameBib(x, entry) || x === old);
+  if (old) return rest.map((x) => (x === old ? { ...entry, follow: old.follow } : x));
+  return own ? [own, { ...entry, follow: true }, ...rest.filter((x) => x !== own)] : [{ ...entry, follow: false }, ...rest];
+}
+// "This one is me": the number that was theirs until now is followed instead.
+const asOwn = (list, entry) => [{ ...entry, follow: false }, ...list.filter((x) => !sameBib(x, entry)).map((x) => ({ ...x, follow: true }))];
 function saveMyBibs(list) {
   try { localStorage.setItem(MYBIB_KEY, JSON.stringify(list.slice(0, 8))); } catch { /* private window: nothing kept */ }
-  mePushSync(); // notifications follow the numbers saved here
+  mePushSync(); // notifications go by the runner's own number
 }
 
-// ---- results notifications (Web Push) for the numbers saved on this device ----
+// ---- results notifications (Web Push), for the runner's own number only ----
 const mePushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 async function mePushReg() {
   if (!mePushSupported()) return null;
@@ -41,7 +59,7 @@ function meKeyBytes(b64) {
   const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
   return Uint8Array.from(raw, (c) => c.charCodeAt(0));
 }
-const meFollows = () => myBibs().map((x) => ({ league_id: x.league_id, bib: x.bib, name: x.name || '' }));
+const meFollows = () => [ownBib()].filter(Boolean).map((x) => ({ league_id: x.league_id, bib: x.bib, name: x.name || '' }));
 // Which notifications this device wants: four switches, all on to start with.
 const ME_KINDS = ['finish', 'reminder', 'passed', 'report'];
 const ME_KINDS_KEY = 'vg_push_kinds';
@@ -82,7 +100,7 @@ async function mePushDisable() {
 // where this device stands (iPhone outside the home-screen app, blocked, on, off).
 async function meRenderPush(box) {
   if (!box) return;
-  const names = myBibs().map((x) => `#${esc(x.bib)}`).join(', ');
+  const names = meFollows().map((x) => `#${esc(x.bib)}`).join(', ');
   const card = (text, btn, note) => { box.innerHTML = `<div class="me-push-row"><p>${text}</p>${btn || ''}</div>${note ? `<small>${note}</small>` : ''}`; };
   if (!mePushSupported() || !(await mePushReg().catch(() => null))) {
     if (isIos() && !isStandalone()) {
@@ -120,7 +138,6 @@ async function meRenderPush(box) {
     meRenderPush(box);
   };
 }
-const sameBib = (a, b) => String(a.league_id) === String(b.league_id) && String(a.bib) === String(b.bib);
 
 // 1:02:03.4 / 21:51.5, like the results.
 function meTime(ms) {
@@ -160,10 +177,10 @@ async function viewMe() {
   const query = new URLSearchParams(location.hash.split('?')[1] || '');
   if (!leagueId || !bib) {
     const saved = myBibs();
-    if (saved.length && !query.has('new')) { location.replace(`#/me/${saved[0].league_id}/${encodeURIComponent(saved[0].bib)}`); return; }
-    return meSetup(null, query.has('new'));
+    if (saved.length && !query.has('new')) { const x = ownBib(saved) || saved[0]; location.replace(`#/me/${x.league_id}/${encodeURIComponent(x.bib)}`); return; }
+    return meSetup(null);
   }
-  if (query.has('change')) return meSetup({ league_id: leagueId, bib }, false);
+  if (query.has('change')) return meSetup({ league_id: leagueId, bib });
   let data;
   try { data = await api(`/leagues/${leagueId}/riders/${encodeURIComponent(bib)}`); } catch (err) {
     main.innerHTML = `<div class="card me-empty"><p>${esc(err.message)}</p><a class="btn" href="#/me?new">${t('me_try_other')}</a></div>`;
@@ -174,15 +191,19 @@ async function viewMe() {
 }
 
 // ---- the form: league, number, then "is this you?" ----
-async function meSetup(current, adding) {
+async function meSetup(current) {
+  // Somebody else's number, once the runner's own is saved: other words, and
+  // no notifications for it.
+  const was = current && myBibs().find((x) => sameBib(x, current));
+  const rival = was ? was.follow : !!ownBib();
   const { leagues } = await api('/leagues');
   const list = leagues.filter((l) => l.race_count > 0);
   const preferred = current ? String(current.league_id)
     : String((list.find((l) => l.finished_race_count > 0) || list[0] || {}).id || '');
   main.innerHTML = `
     <div class="card me-setup">
-      <h2>${t(current ? 'me_change_title' : 'me_setup_title')}</h2>
-      <p class="muted">${t(current ? 'me_change_hint' : 'me_setup_hint')}</p>
+      <h2>${t(current ? 'me_change_title' : rival ? 'me_add_title' : 'me_setup_title')}</h2>
+      <p class="muted">${t(rival ? 'me_add_hint' : current ? 'me_change_hint' : 'me_setup_hint')}</p>
       <form id="me-form">
         <label for="me-league">${t('nav_leagues')}</label>
         <select id="me-league">${list.map((l) => `<option value="${l.id}" ${String(l.id) === preferred ? 'selected' : ''}>${esc(l.name)}${l.season && !String(l.name).includes(l.season) ? ' ' + esc(l.season) : ''}</option>`).join('')}</select>
@@ -218,22 +239,14 @@ async function meSetup(current, adding) {
         <div><strong>${bdi(r.name)}</strong> <span class="muted">#${esc(r.bib)}</span><br>
           <span class="muted">${esc([r.team, meGroup(r)].filter(Boolean).join(' · '))}</span></div>
         <div class="me-who-btns">
-          <button class="btn" id="me-yes">${t('me_its_me')}</button>
-          <button class="btn secondary" id="me-no">${t('me_not_me')}</button>
+          <button class="btn" id="me-yes">${t(rival ? 'me_follow_yes' : 'me_its_me')}</button>
+          <button class="btn secondary" id="me-no">${t(rival ? 'me_follow_no' : 'me_not_me')}</button>
         </div>
       </div>`;
     document.getElementById('me-no').onclick = () => { who.innerHTML = ''; document.getElementById('me-bib').select(); };
     document.getElementById('me-yes').onclick = () => {
       const entry = { league_id: Number(lid), bib: r.bib, name: r.name };
-      // A changed number replaces the mistyped one; an added one goes after
-      // the runner's own; otherwise the new number becomes their own.
-      let saved = myBibs().filter((x) => !sameBib(x, entry));
-      if (current) {
-        const at = saved.findIndex((x) => sameBib(x, current));
-        if (at >= 0) saved.splice(at, 1, entry); else saved.unshift(entry);
-      } else if (adding && saved.length) saved.splice(1, 0, entry);
-      else saved.unshift(entry);
-      saveMyBibs(saved);
+      saveMyBibs(withBib(myBibs(), entry, current));
       location.hash = `#/me/${lid}/${encodeURIComponent(r.bib)}`;
     };
   };
@@ -245,6 +258,8 @@ function mePage(d) {
   const saved = myBibs();
   const here = { league_id: league.id, bib: rider.bib };
   const isSaved = saved.some((x) => sameBib(x, here));
+  const own = ownBib(saved);
+  const isOwn = !!own && sameBib(own, here);
   const finished = races.filter((r) => r.result && r.result.status === 'finished');
   const raced = races.filter((r) => r.result && ['finished', 'DNF'].includes(r.result.status)).length;
 
@@ -268,6 +283,7 @@ function mePage(d) {
   const pace = last && last.result.pace_ms_per_km ? t('me_pace', { pace: mePace(last.result.pace_ms_per_km) }) : '';
 
   const others = saved.filter((x) => !sameBib(x, here));
+  const mark = (x) => (own && sameBib(x, own) ? '👤 ' : '');
   // "My races" as a timeline: what is done (a result, or a race missed) above,
   // the next race highlighted with a countdown, the rest of the season faded below.
   const isOver = (r) => r.status === 'finished' && !r.hidden;
@@ -347,8 +363,8 @@ function mePage(d) {
   main.innerHTML = `
     <div class="me-page">
       ${others.length || isSaved ? `<div class="me-switch">${[here, ...others].map((x) => sameBib(x, here)
-        ? `<span class="pill me-on">#${esc(x.bib)} ${esc(x.name || rider.name)}</span>`
-        : `<a class="pill" href="#/me/${x.league_id}/${encodeURIComponent(x.bib)}">#${esc(x.bib)} ${esc(x.name || '')}</a>`).join('')}
+        ? `<span class="pill me-on">${mark(x)}#${esc(x.bib)} ${esc(x.name || rider.name)}</span>`
+        : `<a class="pill" href="#/me/${x.league_id}/${encodeURIComponent(x.bib)}">${mark(x)}#${esc(x.bib)} ${esc(x.name || '')}</a>`).join('')}
         <a class="pill me-add" href="#/me?new">＋ ${t('me_add')}</a></div>` : ''}
       <div class="card me-head">
         <div class="me-id">
@@ -359,7 +375,7 @@ function mePage(d) {
         </div>
         <div class="me-actions">
           ${isSaved ? `<a class="btn small secondary" href="#/me/${league.id}/${encodeURIComponent(rider.bib)}?change">✎ ${t('me_change')}</a>`
-            : `<button class="btn small" id="me-save">${t('me_save')}</button>`}
+            : `<button class="btn small" id="me-save">${t(own ? 'me_follow' : 'me_save')}</button>`}
           ${isSaved ? `<button class="btn small secondary" id="me-forget">${t('me_forget')}</button>` : ''}
         </div>
       </div>
@@ -371,7 +387,9 @@ function mePage(d) {
       ${gapLine ? `<p class="me-line">${gapLine}</p>` : ''}
       ${trend || pace ? `<p class="me-line">⏱️ ${[trend, pace].filter(Boolean).join(' · ')}</p>` : ''}
       ${team ? `<p class="me-line">🏢 ${t('me_team_line', { team: bdi(team.name), place: team.place || '–', of: team.of, total: team.total, mine: team.mine })}</p>` : ''}
-      ${isSaved ? '<div class="me-push" id="me-push"></div>' : ''}
+      ${isOwn ? '<div class="me-push" id="me-push"></div>' : isSaved ? `<div class="me-push"><div class="me-push-row">
+        <p>👀 ${own ? t('me_rival_note', { bib: esc(own.bib) }) : t('me_rival_note_none')}</p>
+        <button class="btn small secondary" id="me-own">${t('me_own')}</button></div></div>` : ''}
       ${meOddsCard(d.odds)}
       <div class="tl-head"><h3 class="me-h">${t('me_my_races')}</h3><small>${t('me_done_of', { n: overCount, total: races.length })}</small></div>
       <div class="tl-bar" aria-hidden="true">${bar}</div>
@@ -381,7 +399,13 @@ function mePage(d) {
   meRenderPush(document.getElementById('me-push'));
   const saveBtn = document.getElementById('me-save');
   if (saveBtn) saveBtn.onclick = () => {
-    saveMyBibs([{ league_id: league.id, bib: rider.bib, name: rider.name }, ...myBibs().filter((x) => !sameBib(x, here))]);
+    saveMyBibs(withBib(myBibs(), { ...here, name: rider.name }));
+    mePage(d);
+  };
+  const ownBtn = document.getElementById('me-own');
+  if (ownBtn) ownBtn.onclick = () => {
+    if (own && !confirm(t('me_own_confirm', { bib: rider.bib, name: rider.name, old: own.bib }))) return;
+    saveMyBibs(asOwn(myBibs(), { ...here, name: rider.name }));
     mePage(d);
   };
   const forget = document.getElementById('me-forget');
