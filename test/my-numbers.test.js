@@ -61,3 +61,28 @@ test('"this is my number" moves the bell, and the same bib in another league is 
   assert.deepEqual(bell(), ['351']);
   assert.deepEqual(save(withBib(myBibs(), n(351, 2))), ['*351', '351', '155']);
 });
+
+test('nobody else is spoken of as "you", and each second wording says as much as the first', () => {
+  const i18n = fs.readFileSync(path.join(__dirname, '../public/i18n.js'), 'utf8');
+  const cut = i18n.indexOf("nav_startlists: 'רשימות");
+  const langs = [i18n.slice(0, cut), i18n.slice(cut)].map((part) => Object.fromEntries(
+    [...part.matchAll(/\b(me_\w+): '((?:[^'\\]|\\.)*)'/g)].map((m) => [m[1], m[2]])));
+  const you = [/\b(you|your|my)\b/i, /(^|[\s־"(])(אתה|שלך|שלי|אותך|לפניך|אחריך|תסיים|תגיע|סיימת|עלית|ירדת|נשארת|שמרת|השתפרת|תרמת)(?=$|[\s.,:"])/];
+  const pages = src.slice(src.indexOf('function mePage'));
+  const used = [...new Set([...pages.matchAll(/'(me_\w+)'/g)].map((m) => m[1]))];
+  const own = /^me_(own|own_confirm|rival_note|rival_note_none|save|follow|add|forget|forget_confirm|change)$/; // about the list itself
+  // A wording Hebrew lacks would be shown in English.
+  const second = (dict) => Object.keys(dict).filter((k) => k.endsWith('_o'));
+  assert.deepEqual(second(langs[0]).filter((k) => !langs[1][k]), []);
+  langs.forEach((dict, i) => {
+    for (const k of used.filter((x) => dict[x] && !own.test(x))) {
+      const said = dict[`${k}_o`] ?? dict[k];
+      assert.doesNotMatch(said, you[i], k);
+    }
+    for (const k of Object.keys(dict).filter((x) => x.endsWith('_o'))) {
+      const holes = (s) => (s.match(/\{\w+\}/g) || []).sort().join();
+      assert.ok(dict[k.slice(0, -2)], k);
+      if (k !== 'me_back_o') assert.equal(holes(dict[k]), holes(dict[k.slice(0, -2)]), k);
+    }
+  });
+});
