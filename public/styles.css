@@ -1455,3 +1455,8 @@ body:not(.signed-in) #lang-toggle { margin-inline-end: -8px; }
   #schedule-form label > span:has(input) { grid-template-columns: 1fr; }
   .re-r { gap: 8px; } .re-r input { width: 84px; }
 }
+/* An iPhone zooms in on a field whose text is under 16px, and stays zoomed
+   after it: the page's side is cut off. So on a touch screen no field is. */
+@media (max-width: 760px), (pointer: coarse) {
+  input:not(#me-bib), select, textarea { font-size: 16px !important; } /* that one is larger */
+}

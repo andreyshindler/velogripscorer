@@ -142,3 +142,7 @@ test('every word the pages ask for exists in both languages', () => {
   const used = new Set(['app.js', 'video.js', 'mybib.js'].flatMap((f) => [...read(f).matchAll(/\bt\('([a-z][a-z0-9_]*)'/g)].map((m) => m[1])).filter((k) => !k.endsWith('_')));
   for (const l of ['en', 'he']) assert.deepEqual([...used].filter((k) => words.I18N[l][k] === undefined), [], l);
 });
+
+test('no field on a phone is small enough for an iPhone to zoom in on', () => {
+  assert.match(read('styles.css'), /@media \(max-width: 760px\), \(pointer: coarse\) \{\s*input:not\(#me-bib\), select, textarea \{ font-size: 16px !important; \}/);
+});
