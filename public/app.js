@@ -120,7 +120,7 @@ async function api(path, { method = 'GET', body, form } = {}) {
     if (location.hash !== '#/login') location.hash = '#/login';
     throw new Error(data.error || t('session_expired'));
   }
-  if (!res.ok) throw new Error(data.error || t('error_generic'));
+  if (!res.ok) throw Object.assign(new Error(data.error || t('error_generic')), { status: res.status });
   return data;
 }
 
@@ -285,6 +285,19 @@ function notifHref(n) {
   return null;
 }
 
+// What a notification says, in the language the site is read in. The server
+// keeps one English sentence per notification, so the ones already stored are
+// read from it too: the race's or entry's name is what stands in its quotes.
+function notifText(n) {
+  const msg = String(n.message || '');
+  const name = (msg.match(/"([\s\S]*)"/) || [])[1];
+  if (n.type === 'registration') return t('notif_registration', { who: msg.replace(/^[^:]*:\s*/, '') });
+  if (n.type === 'account_approved') return t(/administrator/i.test(msg) ? 'notif_admin' : 'notif_approved');
+  if (n.type === 'moderation') return t('notif_moderation');
+  const key = { checkpoint_access: 'notif_checkpoint', invite: 'notif_invite', contest_finished: 'notif_finished', comment: 'notif_comment' }[n.type];
+  return key && name ? t(key, { name }) : msg;
+}
+
 let notifTimer = null;
 async function pollNotifications() {
   clearTimeout(notifTimer);
@@ -299,7 +312,7 @@ async function pollNotifications() {
       ? `<button class="btn small secondary" id="mark-read" style="margin:4px">${t('mark_all_read')}</button>` +
         notifications.map((n) => {
           const href = notifHref(n);
-          const label = esc(n.message);
+          const label = esc(notifText(n));
           return `<div class="notif ${n.read ? '' : 'unread'}">
             ${href ? `<a href="${href}" class="notif-link">${label}</a>` : label}
             <time>${fmtDate(n.created_at)}</time>
@@ -390,12 +403,28 @@ function setActiveNav(page) {
 // sub-page keeps its own, which a race's results read (full?dist=…).
 const routeParts = (hash) => (hash.match(/^\/([^/?]*)\/?([^/?]*)\/?([^/]*)/) || []).slice(1);
 
+// A page with nothing to show says why, and leads somewhere that has something.
+function emptyPage({ icon = '🔍', title = '', text = '', href = '#/', label = t('nf_home') }) {
+  return `<div class="rp nf"><span aria-hidden="true">${icon}</span>${title ? `<h1>${title}</h1>` : ''}${text ? `<p>${text}</p>` : ''}<a class="btn" href="${href}">${label}</a></div>`;
+}
+const racePrivate = () => emptyPage({ icon: '🔒', text: t('private_page').replace('🔒 ', ''), href: '#/finished', label: t('nf_races') });
+const raceNotFound = () => emptyPage({ title: t('nf_race'), text: t('nf_race_why'), href: '#/finished', label: t('nf_races') });
+
+// A link to another page opens it at its top (not where the last page was
+// left). Going back is not a link, and keeps the place.
+let linkFollowed = false;
+let shownPage = '';
+document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('a[href^="#/"]')) linkFollowed = true; });
+
 async function route() {
   closeSse();
   stopLivePoll();
   if (typeof videoTeardown === 'function') videoTeardown(); // eslint-disable-line no-undef
   const hash = location.hash.slice(1) || '/';
   const [page, arg, sub] = routeParts(hash);
+  const toTop = linkFollowed && shownPage !== `${page}/${arg}`;
+  linkFollowed = false;
+  shownPage = `${page}/${arg}`;
   setActiveNav(page);
   trackHit();
   // Await the view so a rejected data fetch renders a visible error card
@@ -418,8 +447,13 @@ async function route() {
     else if (page === 'admin') await viewAdmin(arg || 'leagues');
     else await viewHome();
   } catch (err) {
-    main.innerHTML = `<div class="card">${esc(err.message)}</div>`;
+    if ((location.hash.slice(1) || '/') !== hash) return; // another page is on its way
+    const race = ['contest', 'results', 'video'].includes(page);
+    main.innerHTML = race && err.status === 404 ? raceNotFound()
+      : race && err.status === 403 ? racePrivate()
+      : emptyPage({ icon: '⚠️', title: t('error_generic'), text: esc(err.message) });
   }
+  if (toTop && (location.hash.slice(1) || '/') === hash) window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', route);
 
@@ -1065,13 +1099,25 @@ function viewContact() {
     </div>`;
 }
 
+// The server answers in English. What people meet while logging in or adding an
+// operator is said in the site's language; anything else, as it came.
+const SERVER_SAYS = {
+  'invalid credentials': 'say_login_wrong', 'account is banned': 'say_banned', 'valid email required': 'say_email',
+  'password must be at least 8 characters': 'say_password', 'username already taken': 'say_name_taken', 'email already registered': 'say_email_taken',
+  'username must be 3–30 letters, digits, or . _ -': 'say_name_bad', 'rate limit exceeded, slow down': 'say_slow',
+  'already added': 'say_added', 'no registered user with that email': 'say_no_user', 'the organizer already has access': 'say_is_organizer',
+};
+const serverSays = (msg) => (SERVER_SAYS[msg] ? t(SERVER_SAYS[msg]) : String(msg || t('error_generic')));
+
 // ---------- auth ----------
 
 function viewLogin() {
   main.innerHTML = `
-    <div class="card form-narrow">
-      <div class="tabs" role="tablist">
-        <button role="tab" aria-selected="true" id="tab-login">${t('login')}</button>
+    <div class="rp lgn">
+      <div class="lgn-h"><img src="${BASE}/velogrip-logo.png" alt="" width="739" height="553">
+        <h1 id="lgn-t">${t('lgn_login')}</h1><p>${t('lgn_help')}</p></div>
+      <div class="rp-seg" role="tablist">
+        <button role="tab" aria-selected="true" class="on" id="tab-login">${t('login')}</button>
         <button role="tab" aria-selected="false" id="tab-register">${t('register')}</button>
       </div>
       <form id="auth-form">
@@ -1079,14 +1125,14 @@ function viewLogin() {
           <label for="f-username">${t('username')}</label>
           <input id="f-username" autocomplete="username" maxlength="30" placeholder="${t('username_ph')}">
         </div>
-        <label for="f-email" id="email-label">${t('email')}</label>
+        <label for="f-email" id="email-label">${t('email_or_username')}</label>
         <input id="f-email" type="text" required autocomplete="username">
         <label for="f-password">${t('password')}</label>
         <div class="pw-wrap">
           <input id="f-password" type="password" required minlength="8" autocomplete="current-password">
           <button type="button" class="pw-toggle" data-target="f-password" tabindex="-1" aria-label="${t('show_password')}" aria-pressed="false">${eyeSvg(false)}</button>
         </div>
-        <button class="btn mt" type="submit" id="auth-submit">${t('login')}</button>
+        <button class="btn" type="submit" id="auth-submit">${t('login')}</button>
         <p id="auth-msg" class="auth-msg" role="status" hidden></p>
       </form>
     </div>`;
@@ -1103,8 +1149,12 @@ function viewLogin() {
     // In login you may type an email OR a username; registration takes an email.
     document.getElementById('email-label').textContent = m === 'login' ? t('email_or_username') : t('email');
     document.getElementById('auth-submit').textContent = t(m);
-    document.getElementById('tab-login').setAttribute('aria-selected', String(m === 'login'));
-    document.getElementById('tab-register').setAttribute('aria-selected', String(m === 'register'));
+    document.getElementById('lgn-t').textContent = t('lgn_' + m);
+    for (const k of ['login', 'register']) {
+      const tab = document.getElementById('tab-' + k);
+      tab.setAttribute('aria-selected', String(m === k));
+      tab.classList.toggle('on', m === k);
+    }
     showAuthMsg('', ''); // clear any message when switching tabs
   };
   document.getElementById('tab-login').onclick = () => setMode('login');
@@ -1136,7 +1186,7 @@ function viewLogin() {
     } catch (err) {
       // Show every auth message inline under the button, not as a bottom toast.
       const pending = /pending approval/i.test(err.message || '');
-      showAuthMsg(pending ? t('account_pending') : err.message, pending && !wasRegister ? 'notice' : 'error');
+      showAuthMsg(pending ? t('account_pending') : serverSays(err.message), pending && !wasRegister ? 'notice' : 'error');
     }
   };
 }
@@ -1701,6 +1751,27 @@ function parseClock(str) {
   return s == null ? null : Math.round(s * 1000);
 }
 
+// A racer's crossings as the results took them: which lap each one is, or that
+// it was not counted (a second read of the same pass), and who recorded it.
+function crossingRows(row, reads, waveStart) {
+  const laps = Array.isArray(row.lap_ms) ? row.lap_ms : [];
+  const used = new Set();
+  return reads.map((x) => {
+    const at = waveStart ? Date.parse(x.read_at) - waveStart : null;
+    // A corrected result has laps of its own: nothing to match them with.
+    const lap = at == null || row.corrected ? -1 : laps.findIndex((ms, i) => !used.has(i) && Math.abs(ms - at) < 100);
+    if (lap >= 0) used.add(lap);
+    const last = lap >= 0 && lap === laps.length - 1 && row.status === 'finished';
+    const by = x.reader_location === 'manual' || x.reader_name === 'Manual entry' ? t('read_by_hand')
+      : (x.reader_name === 'Timing app' ? t('read_by_tablet') : `<bdi>${esc(x.reader_name || '')}</bdi>`) + (x.manual ? ` · ${t('read_fixed')}` : '');
+    return {
+      id: x.id, at,
+      name: last ? `🏁 ${t('arrival_finish')}` : lap >= 0 ? `${t('lap')} ${lap + 1}` : t('crossing_word'),
+      note: [by, laps.length && !row.corrected && at != null && lap < 0 ? t('crossing_uncounted') : ''].filter(Boolean).join(' · '),
+    };
+  });
+}
+
 // Organizer result editor: results are recomputed from raw crossings + a status
 // override, so editing here means (a) setting DNS/DNF/DSQ/auto and (b) adding or
 // deleting the racer's crossings (each crossing = a finish or lap). `refetch`
@@ -1722,31 +1793,19 @@ async function openResultEditor(c, row, refetch) {
     : null;
   const canAdd = waveStart && row.bib; // a timed manual crossing needs a wave start + bib
 
-  const statusSel = `<select id="re-status" aria-label="${t('result_status')}" style="width:auto">
-    ${['', 'DNS', 'DNF', 'DSQ'].map((s) => `<option value="${s}" ${row.racer_status === s ? 'selected' : ''}>${s || t('status_ok')}</option>`).join('')}
-  </select>`;
-  const crossRows = mine.length
-    ? mine.map((x, i) => {
-        const el = waveStart ? msToClock(Date.parse(x.read_at) - waveStart) : '';
-        const timeCell = waveStart
-          ? `<input class="re-lap" data-readid="${x.id}" value="${esc(el)}" aria-label="${t('result_elapsed_col')} ${i + 1}" style="width:100px;font-variant-numeric:tabular-nums">`
-          : `<strong>—</strong>`;
-        const saveBtn = waveStart
-          ? `<button class="btn small re-lapsave" data-readid="${x.id}" title="${t('result_save_crossing')}">✓</button> ` : '';
-        return `<tr>
-          <td>${timeCell}</td>
-          <td class="muted" style="font-size:.85em">${esc(x.reader_name || '')}${x.reader_location === 'manual' ? ` · ${t('result_manual')}` : ''}</td>
-          <td style="white-space:nowrap">${saveBtn}<button class="btn small danger re-del" data-readid="${x.id}" title="${t('result_del_crossing')}">🗑</button></td>
-        </tr>`;
-      }).join('')
-    : `<tr><td colspan="3" class="muted">${t('result_no_crossings')}</td></tr>`;
+  const rows = crossingRows(row, mine, waveStart);
+  const crossRows = rows.map((x, i) => `<div class="re-r">
+        <span class="lgr-n">${i + 1}</span>
+        <div class="item-t"><b>${x.name}</b><small>${x.note}</small></div>
+        ${x.at == null ? '' : `<input class="re-lap" data-readid="${x.id}" value="${esc(msToClock(x.at))}" dir="ltr" inputmode="text" autocomplete="off" aria-label="${t('result_elapsed_col')} ${i + 1}">`}
+        <button class="ghost re-del" data-readid="${x.id}" title="${t('result_del_crossing')}" aria-label="${t('result_del_crossing')} ${i + 1}">🗑</button></div>`).join('')
+    || `<p class="muted">${t('result_no_crossings')}</p>`;
   const addRow = canAdd
-    ? `<div style="display:flex;gap:6px;align-items:center;margin-top:12px;flex-wrap:wrap">
-         <label for="re-elapsed">${t('result_add_crossing')}</label>
-         <input id="re-elapsed" placeholder="${t('result_elapsed_ph')}" style="width:110px">
-         <button class="btn small" id="re-add">${t('result_add_btn')}</button>
-       </div>`
-    : `<p class="muted" style="margin-top:12px">${t('result_need_wave')}</p>`;
+    ? `<div class="re-r add"><span class="lgr-n" aria-hidden="true">＋</span>
+         <div class="item-t"><b><label for="re-elapsed">${t('result_add_crossing')}</label></b><small>${t('result_from_start')}</small></div>
+         <input id="re-elapsed" placeholder="${t('result_elapsed_ph')}" autocomplete="off">
+         <button class="btn small" id="re-add">${t('result_add_btn')}</button></div>`
+    : `<p class="muted rp-note">${t('result_need_wave')}</p>`;
 
   // A corrected result (the uploaded sheet) overrides the chips and the status
   // set here, so say so, and offer to drop it for this racer alone. Any change
@@ -1758,28 +1817,36 @@ async function openResultEditor(c, row, refetch) {
          <button class="btn small" id="re-uncorrect">${t('result_corrected_drop')}</button>
        </div>`
     : '';
-  const body = `
+  const statuses = ['', 'DNS', 'DNF', 'DSQ'];
+  const body = `<div class="rp mw">
     ${corrNote}
-    <div style="display:flex;gap:8px;align-items:center;margin-bottom:14px">
-      <strong>${t('result_status')}:</strong> ${statusSel}
-    </div>
-    <h4 style="margin:0 0 6px">${t('result_crossings')} <span class="muted" style="font-weight:400">(${t('result_elapsed_col')})</span></h4>
-    <div style="overflow-x:auto"><table class="board"><tbody>${crossRows}</tbody></table></div>
-    ${addRow}`;
+    <div class="mw-h"><span class="me-bib">${esc(row.bib || '–')}</span><div class="item-t"><b>${esc(row.team || '')}</b>
+      <small>${[esc(row.distance || ''), esc(row.category || ''), row.elapsed && `${t('result_elapsed_col')} <bdi>${esc(row.elapsed)}</bdi>`].filter(Boolean).join(' · ')}</small></div></div>
+    <h3 class="rp-sec">${t('result_status')}</h3>
+    <div class="rp-seg" id="re-status" role="group" aria-label="${t('result_status')}">${statuses.map((s) => {
+    const on = (row.racer_status || '') === s;
+    return `<button type="button" data-st="${s}" aria-pressed="${on}"${on ? ' class="on"' : ''}>${s || t('status_ok')}</button>`;
+  }).join('')}</div>
+    <h3 class="rp-sec">${t('result_crossings')} <small>${rows.length || ''}</small></h3>
+    ${crossRows}${addRow}
+    ${rows.some((x) => x.at != null) ? `<p class="muted rp-note">${t('result_autosave')}</p>` : ''}</div>`;
   const root = openModal(`✎ ${esc(row.participant || row.bib || '')}`, body);
 
   const reopen = async () => {
     const results = await refetch();
+    // Closed meanwhile (a time saves as its field is left, and ✕ leaves it).
+    if (!root.isConnected) return;
     const updated = results.find((r) => (r.bib || ('epc:' + r.epc)) === key);
     if (updated) openResultEditor(c, updated, refetch); else closeModal();
   };
 
-  root.querySelector('#re-status').onchange = async (e) => {
+  root.querySelectorAll('[data-st]').forEach((b) => (b.onclick = async () => {
+    if (b.classList.contains('on')) return;
     try {
-      await api(`/contests/${c.id}/racer-status`, { method: 'PATCH', body: { bib: row.bib || '', epc: row.epc, status: e.target.value } });
+      await api(`/contests/${c.id}/racer-status`, { method: 'PATCH', body: { bib: row.bib || '', epc: row.epc, status: b.dataset.st } });
       toast(t('result_saved')); await reopen();
     } catch (err) { toast(String(err.message || err), true); }
-  };
+  }));
   root.querySelectorAll('.re-del').forEach((b) => (b.onclick = async () => {
     const shown = root.querySelector(`.re-lap[data-readid="${b.dataset.readid}"]`);
     if (!confirm(t('delete_crossing_confirm', { time: shown ? shown.value : '' }))) return;
@@ -1788,20 +1855,23 @@ async function openResultEditor(c, row, refetch) {
       toast(t('result_saved')); await reopen();
     } catch (err) { toast(String(err.message || err), true); }
   }));
-  const saveLap = async (readId, input) => {
+  // A time saves as its field is left. What cannot be read as a time is not
+  // saved, and the field shows the saved one again.
+  const saveLap = async (input) => {
     const ms = parseClock(input.value);
-    if (ms == null) return toast(t('result_bad_elapsed'), true);
+    if (ms == null) { input.value = input.defaultValue; return toast(t('result_bad_elapsed'), true); }
+    if (ms === parseClock(input.defaultValue)) return;
     try {
-      await api(`/contests/${c.id}/reads/${readId}`, { method: 'PATCH', body: { at: new Date(waveStart + ms).toISOString(), replace_correction: true } });
+      await api(`/contests/${c.id}/reads/${input.dataset.readid}`, { method: 'PATCH', body: { at: new Date(waveStart + ms).toISOString(), replace_correction: true } });
       toast(t('result_saved')); await reopen();
-    } catch (err) { toast(String(err.message || err), true); }
+    } catch (err) { input.value = input.defaultValue; toast(String(err.message || err), true); }
   };
-  root.querySelectorAll('.re-lapsave').forEach((b) => (b.onclick = () =>
-    saveLap(b.dataset.readid, root.querySelector(`.re-lap[data-readid="${b.dataset.readid}"]`))));
-  root.querySelectorAll('.re-lap').forEach((inp) => (inp.onkeydown = (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); saveLap(inp.dataset.readid, inp); }
-  }));
+  root.querySelectorAll('.re-lap').forEach((inp) => {
+    inp.onchange = () => saveLap(inp);
+    inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } };
+  });
   const addBtn = root.querySelector('#re-add');
+  if (addBtn) root.querySelector('#re-elapsed').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); addBtn.click(); } };
   if (addBtn) addBtn.onclick = async () => {
     const ms = parseClock(root.querySelector('#re-elapsed').value);
     if (ms == null) return toast(t('result_bad_elapsed'), true);
@@ -1898,18 +1968,8 @@ async function viewPublicResults(id, sub) {
   }
   if (!['winners', 'full', 'laps', 'arrivals'].includes(tab)) tab = 'winners'; // "top3" and "live" among them
   const asked = location.hash; // a page left while its data was on the way draws nothing
-  let hiddenPrivate = false;
-  const c = await api(`/contests/${id}`).catch((err) => {
-    hiddenPrivate = /private/i.test(String((err && err.message) || ''));
-    return null;
-  });
+  const c = await api(`/contests/${id}`); // none, or private: route() says which
   if (location.hash !== asked) return;
-  if (!c) {
-    // A private race (results being checked) says so, rather than "no results
-    // yet" on a race that plainly ran.
-    main.innerHTML = `<div class="card" style="text-align:center">${t(hiddenPrivate ? 'private_page' : 'no_results_yet')}</div>`;
-    return;
-  }
   const data = await api(`/contests/${id}/race-results`);
   if (location.hash !== asked) return;
   if (tab === 'arrivals' && !c.is_organizer) tab = 'winners';
@@ -2206,24 +2266,18 @@ function arrivalTimesTable(results) {
     .filter((x) => (arrivalView.laps || x.finish) && (!arrivalView.dist || (x.r.distance || '') === arrivalView.dist))
     .sort((a, b) => a.at - b.at);
   const tod = (ms) => `${arrivalTod.format(new Date(ms))}.${Math.floor((((ms % 1000) + 1000) % 1000) / 100)}`;
-  const chip = (k, v, label, on) => `<button class="tab ${on ? 'on' : ''}" data-arr="${k}:${esc(v)}">${esc(label)}</button>`;
+  const chip = (k, v, label, on) => `<button data-arr="${k}:${esc(v)}" aria-pressed="${!!on}"${on ? ' class="on"' : ''}>${esc(label)}</button>`;
   const multiLap = all.some((x) => x.of > 1);
-  return `<div class="arrivals">
-    <p class="muted" style="margin:0 0 8px;font-size:0.82rem">🔒 ${t('arrivals_note')}</p>
-    <div class="video-tabs" style="padding:0 0 8px">
-      ${chip('dist', '', t('video_all'), !arrivalView.dist)}${dists.filter(Boolean).map((d) => chip('dist', d, d, arrivalView.dist === d)).join('')}
-      ${multiLap ? `<span style="width:12px"></span>${chip('laps', '0', t('arrivals_finish_only'), !arrivalView.laps)}${chip('laps', '1', t('arrivals_with_laps'), arrivalView.laps)}` : ''}
-    </div>
-    <div style="overflow-x:auto"><table class="board"><thead><tr>
-      <th>#</th><th>${t('arrival_tod')}</th><th>${t('bib')}</th><th>${t('participant')}</th><th>${t('distance')}</th>
-      ${multiLap ? `<th>${t('arrival_pass')}</th>` : ''}<th>${t('elapsed_col')}</th></tr></thead>
-      <tbody>${rows.map((x, i) => `<tr${x.finish ? '' : ' class="muted"'}>
-        <td>${i + 1}</td>
-        <td style="font-variant-numeric:tabular-nums" dir="ltr"><strong>${tod(x.at)}</strong></td>
-        <td><strong>${esc(x.r.bib || '')}</strong></td><td>${esc(x.r.participant || '')}</td><td>${esc(x.r.distance || '')}</td>
-        ${multiLap ? `<td>${x.finish ? `🏁 ${t('arrival_finish')}` : `${t('lap')} ${x.lap}/${x.of}`}</td>` : ''}
-        <td style="font-variant-numeric:tabular-nums" dir="ltr">${fmtElapsedMs(x.ms)}</td></tr>`).join('')
-        || `<tr><td colspan="7" class="muted">—</td></tr>`}</tbody></table></div></div>`;
+  const byDist = dists.filter(Boolean);
+  return `<p class="muted rp-note">🔒 ${t('arrivals_note')}</p>
+    ${byDist.length > 1 ? `<div class="rp-chips">${chip('dist', '', t('video_all'), !arrivalView.dist)}${byDist.map((d) => chip('dist', d, d, arrivalView.dist === d)).join('')}</div>` : ''}
+    ${multiLap ? `<div class="rp-chips">${chip('laps', '0', t('arrivals_finish_only'), !arrivalView.laps)}${chip('laps', '1', t('arrivals_with_laps'), arrivalView.laps)}</div>` : ''}
+    <ol class="ar-l">${rows.map((x, i) => `<li${x.finish ? ' class="fin"' : ''}><span class="ar-n">${i + 1}</span>
+        <b class="ar-t" title="${t('arrival_tod')}"><bdi dir="ltr">${tod(x.at)}</bdi></b>
+        <div class="item-t"><b>${esc(x.r.participant || '')}</b> <span class="rr-bib">#${esc(x.r.bib || '')}</span>
+          <small>${[byDist.length > 1 && esc(x.r.distance || ''), x.finish ? `🏁 ${t('arrival_finish')}` : `${t('lap')} ${x.lap}/${x.of}`].filter(Boolean).join(' · ')}</small></div>
+        <span class="ar-e" title="${t('elapsed_col')}"><bdi dir="ltr">${fmtElapsedMs(x.ms)}</bdi></span></li>`).join('')}</ol>
+    ${rows.length ? '' : `<p class="muted">${t('no_results_yet')}</p>`}`;
 }
 
 // distance -> ordered category groups (Overall first, then each category)
@@ -2342,30 +2396,20 @@ function fillJoinQr(el) {
 async function viewMyCheckpoints() {
   if (!state.user) { location.hash = '#/login'; return; }
   const { races } = await api('/my/checkpoints');
-  main.innerHTML = `
-    <div class="pubresults">
-      <h1 style="text-align:center;margin-bottom:2px">📍 ${t('nav_checkpoints')}</h1>
-      <p style="text-align:center;color:var(--muted);margin:0 0 16px">${t('checkpoints_page_help')}</p>
-      ${races.length ? races.map((c) => `
-        <div class="card mt">
-          <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap">
-            <h3 style="margin:0">${esc(c.title)}</h3>
-            <span class="muted" style="font-size:.85rem">${esc(fmtRaceDate(c.start_at))}${c.location ? ' · ' + esc(c.location) : ''}</span>
-            <span class="muted" style="font-size:.85rem;margin-inline-start:auto">${t('organizer')}: ${esc(c.organizer_name || '')}</span>
-          </div>
-          <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:10px">
-            <div class="cpq" data-code="${esc(c.checkpoint_code || '')}" style="width:132px;height:132px;flex:0 0 auto;background:#fff;border-radius:8px;padding:6px"></div>
-            <div style="flex:1;min-width:200px">
-              <div class="muted" style="font-size:.8rem">${t('checkpoint_join_code')}</div>
-              <div style="display:flex;gap:8px;align-items:center;margin:4px 0">
-                <code style="font-size:1.5rem;letter-spacing:2px;font-weight:700">${esc(fmtJoinCode(c.checkpoint_code))}</code>
-                <button class="btn small secondary cpq-copy" data-code="${esc(c.checkpoint_code || '')}">${t('copy')}</button>
-              </div>
-              <p class="muted" style="margin:4px 0 0;font-size:.82rem">${t('checkpoint_join_help')}</p>
-              <a class="btn small secondary" style="margin-top:8px" href="#/results/${c.id}/winners">${t('results_word')}</a>
-            </div>
-          </div>
-        </div>`).join('') : `<div class="card">${t('no_checkpoints_shared')}</div>`}
+  main.innerHTML = `<div class="rp">
+      <div class="pg-head"><h1>📍 ${t('nav_checkpoints')} <small>${races.length || ''}</small></h1></div>
+      ${races.length ? `<p class="muted rp-note">${t('checkpoints_page_help')}</p>` : ''}
+      ${races.length ? `<div class="cpk-l">${races.map((c) => {
+    const d = toInstant(c.start_at);
+    return `<div class="item cpk">
+          <span class="hr-date"><b>${d.getDate()}</b><span>${esc(d.toLocaleDateString(LANG === 'he' ? 'he-IL' : 'en-US', { month: 'short' }))}</span></span>
+          <div class="item-t"><b>${esc(c.title)}</b><small>${[c.location && `📍 ${esc(c.location)}`, c.organizer_name && `${t('organizer')}: ${esc(c.organizer_name)}`].filter(Boolean).join(' · ')}</small></div>
+          <div class="cpk-b"><div class="cpq" data-code="${esc(c.checkpoint_code || '')}"></div>
+            <small>${t('checkpoint_join_code')}</small><code dir="ltr">${esc(fmtJoinCode(c.checkpoint_code))}</code>
+            <button class="btn cpq-copy" data-code="${esc(c.checkpoint_code || '')}">⧉ ${t('copy')}</button></div>
+          <p class="muted cpk-p">${t('checkpoint_join_help')}</p>
+          <a class="btn secondary mw-b" href="#/results/${c.id}/winners">${t('results_word')} ${arrow()}</a></div>`;
+  }).join('')}</div>` : emptyPage({ icon: '📍', text: t('no_checkpoints_shared') })}
     </div>`;
   main.querySelectorAll('.cpq').forEach(fillJoinQr);
   main.querySelectorAll('.cpq-copy').forEach((btn) => {
@@ -2773,34 +2817,32 @@ function askImportMode(p, replaceOnly) {
 // Inline "edit every column" form for one racer in the Manage start list.
 function racerEditForm(a, waves) {
   const g = a.gender || '';
-  return `<form class="racer-edit" style="display:flex;flex-direction:column;gap:6px;width:100%">
-    <div style="display:flex;flex-wrap:wrap;gap:6px">
-      <input name="bib" value="${esc(a.bib || '')}" placeholder="${t('bib')}" style="width:64px">
-      <input name="participant" value="${esc(a.participant || '')}" placeholder="${t('participant')}" style="flex:2;min-width:120px">
-      <input name="category" value="${esc(a.category || '')}" placeholder="${t('category')}" style="flex:1;min-width:76px">
-      <input name="distance" value="${esc(a.distance || '')}" placeholder="${t('distance')}" style="width:74px">
-      <input name="team" value="${esc(a.team || '')}" placeholder="${t('team')}" style="flex:1;min-width:80px">
-      <select name="gender" style="width:96px">
-        <option value="" ${!g ? 'selected' : ''}>${t('gender_col')} —</option>
+  const field = (name, label, value, extra = '') => `<label>${label}<input name="${name}" value="${esc(value || '')}"${extra}></label>`;
+  const chip = ' pattern="[0-9A-Fa-f]{4,64}"';
+  return `<form class="racer-edit fm">
+      ${field('participant', t('participant'), a.participant)}
+      ${field('bib', t('bib'), a.bib)}
+      ${field('distance', t('distance'), a.distance)}
+      ${field('category', t('category'), a.category)}
+      ${field('team', t('team'), a.team)}
+      <label>${t('gender_col')}<select name="gender">
+        <option value="" ${!g ? 'selected' : ''}>—</option>
         <option value="Male" ${isMaleW(g) ? 'selected' : ''}>${t('male')}</option>
         <option value="Female" ${isFemaleW(g) ? 'selected' : ''}>${t('female')}</option>
-      </select>
-    </div>
-    <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
-      <select name="wave_id" style="flex:1;min-width:110px">
-        <option value="">${t('wave')} —</option>
+      </select></label>
+      <label>${t('wave')}<select name="wave_id">
+        <option value="">—</option>
         ${waves.map((w) => `<option value="${w.id}" ${a.wave_id === w.id ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}
-      </select>
-      <select name="racer_status" style="flex:0 0 auto;width:auto">
+      </select></label>
+      <label>${t('racer_status')}<select name="racer_status">
         ${['', 'DNS', 'DNF', 'DSQ'].map((s) => `<option value="${s}" ${a.racer_status === s ? 'selected' : ''}>${s || t('status_ok')}</option>`).join('')}
-      </select>
-      <input name="epc" value="${esc((a.epcs && a.epcs[0]) || a.epc || '')}" placeholder="${t('epc_optional')}" pattern="[0-9A-Fa-f]{4,64}" style="flex:1;min-width:130px">
-      <input name="epc2" value="${esc((a.epcs && a.epcs[1]) || '')}" placeholder="${t('epc2_optional')}" pattern="[0-9A-Fa-f]{4,64}" style="flex:1;min-width:130px">
-    </div>
-    <div style="display:flex;gap:6px">
-      <button type="button" class="btn small racer-save">${t('save')}</button>
-      <button type="button" class="btn small secondary racer-cancel">${t('cancel')}</button>
-    </div>
+      </select></label>
+      ${field('epc', t('epc_optional'), (a.epcs && a.epcs[0]) || a.epc, chip)}
+      ${field('epc2', t('epc2_optional'), a.epcs && a.epcs[1], chip)}
+      <div class="fm-end">
+        <button type="button" class="btn small racer-save">${t('save')}</button>
+        <button type="button" class="btn small secondary racer-cancel">${t('cancel')}</button>
+      </div>
   </form>`;
 }
 
@@ -2865,16 +2907,16 @@ async function renderManage(box, c) {
           <button class="btn small secondary" id="import-results" title="${t('import_results_help')}">🏁 ${t('import_results')}</button>
       </div>
       <p class="muted" style="font-size:0.78rem;margin:2px 0 8px">${t('csv_help')}</p>
-      <form id="tag-form" style="display:flex;gap:6px;flex-wrap:wrap">
-        <input name="bib" placeholder="${t('bib')}" style="width:70px">
-        <input name="participant" placeholder="${t('participant')}" required style="flex:2;min-width:110px">
-        <input name="category" placeholder="${t('category')}" style="flex:1;min-width:80px">
-        <select name="wave_id" aria-label="${t('wave')}" style="flex:1;min-width:90px">
+      <form id="tag-form" class="fm">
+        <input name="participant" placeholder="${t('participant')}" aria-label="${t('participant')}" required>
+        <input name="bib" placeholder="${t('bib')}" aria-label="${t('bib')}">
+        <input name="category" placeholder="${t('category')}" aria-label="${t('category')}">
+        <select name="wave_id" aria-label="${t('wave')}">
           <option value="">${t('wave')} —</option>
           ${waves.map((w) => `<option value="${w.id}">${esc(w.name)}</option>`).join('')}
         </select>
-        <input name="epc" placeholder="${t('epc_optional')}" pattern="[0-9A-Fa-f]{4,64}" style="flex:2;min-width:120px">
-        <input name="epc2" placeholder="${t('epc2_optional')}" pattern="[0-9A-Fa-f]{4,64}" style="flex:2;min-width:120px">
+        <input name="epc" placeholder="${t('epc_optional')}" aria-label="${t('epc_optional')}" pattern="[0-9A-Fa-f]{4,64}">
+        <input name="epc2" placeholder="${t('epc2_optional')}" aria-label="${t('epc2_optional')}" pattern="[0-9A-Fa-f]{4,64}">
         <button class="btn small">${t('assign')}</button>
       </form>
       ${tags.length > 1 ? `<div class="mt">${racerSearchHtml('tags-search')}</div>` : ''}
@@ -2893,74 +2935,56 @@ async function renderManage(box, c) {
           </div>`).join('') || `<p class="muted">${t('no_startlist')}</p>`}
       </div>`)}
     ${section('waves', '🌊', t('waves'), wavesLine(c.record_laps !== 0), `
-        <form id="timing-settings" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:0.85rem">
-          <label style="margin:0;font-weight:400">${t('suppress')}</label>
-          <input name="suppress" type="number" min="0" value="${wavesData.suppress_secs}" style="width:70px">
-          <label style="margin:0;font-weight:400">${t('lap_gap')}</label>
-          <input name="lapgap" type="number" min="0" value="${wavesData.min_lap_gap_secs}" style="width:70px">
-          <label style="margin:0;font-weight:400;display:flex;align-items:center;gap:4px">
-            <input name="recordlaps" type="checkbox" ${c.record_laps === 0 ? '' : 'checked'} style="width:auto">${t('record_laps_label')}</label>
-          ${isXcoSport(c.sport) ? `<label style="margin:0;font-weight:400;display:flex;align-items:center;gap:4px" title="${t('leader_ends_hint')}">
-            <input name="leaderends" type="checkbox" ${c.leader_ends_race ? 'checked' : ''} style="width:auto">${t('leader_ends_label')}</label>` : ''}
-          <button class="btn small secondary">${t('save_settings')}</button>
-        </form>
-      <p class="muted" style="font-size:0.78rem">${t('waves_help')}</p>
-      ${isTimeOnlySport(c.sport) ? `<p id="rl-warn" style="font-size:0.8rem;color:var(--danger);font-weight:600;margin:0 0 8px;
+      <form id="timing-settings" class="fm">
+        <label>${t('suppress')}<input name="suppress" type="number" min="0" value="${wavesData.suppress_secs}"></label>
+        <label>${t('lap_gap')}<input name="lapgap" type="number" min="0" value="${wavesData.min_lap_gap_secs}"></label>
+        <label class="sw"><span>${t('record_laps_label')}</span><input name="recordlaps" type="checkbox" role="switch" ${c.record_laps === 0 ? '' : 'checked'}></label>
+        ${isXcoSport(c.sport) ? `<label class="sw" title="${t('leader_ends_hint')}"><span>${t('leader_ends_label')}</span><input name="leaderends" type="checkbox" role="switch" ${c.leader_ends_race ? 'checked' : ''}></label>` : ''}
+        <button class="btn small">${t('save_settings')}</button>
+      </form>
+      ${isTimeOnlySport(c.sport) ? `<p id="rl-warn" style="font-size:0.8rem;color:var(--danger);font-weight:600;margin:10px 0 0;
         ${c.record_laps === 0 ? 'display:none' : ''}">⚠️ ${t('record_laps_warn')}</p>` : ''}
-      <div style="overflow-x:auto">
-        <table class="board"><thead><tr>
-          <th>${t('wave')}</th><th>${t('racers_count')}</th><th>${t('started_at')}</th><th></th>
-        </tr></thead><tbody>
-          ${waves.map((w) => `
-            <tr>
-              <td><strong>${esc(w.name)}</strong></td>
-              <td>${w.racer_count}</td>
-              <td>${w.started_at ? fmtDate(w.started_at) : `<span class="muted">${t('not_started')}</span>`}</td>
-              <td><button class="ghost wave-del" data-id="${w.id}" aria-label="${t('delete')}">🗑</button></td>
-            </tr>`).join('') || `<tr><td colspan="4" class="muted">—</td></tr>`}
-        </tbody></table>
-      </div>
-      <form id="wave-form" style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
-        <input name="name" placeholder="${t('wave')}" required style="max-width:220px">
+      <p class="muted rp-note">${t('waves_help')}</p>
+      ${waves.map((w) => `<div class="lgm-r"><span class="mg-ic" aria-hidden="true">🌊</span>
+          <div class="item-t"><b>${esc(w.name)}</b><small>${w.racer_count} ${t(run ? 'runners_count' : 'riders_count')} · ${w.started_at ? `${t('started_at')} ${esc(fmtDate(w.started_at))}` : t('not_started')}</small></div>
+          <button class="ghost wave-del" data-id="${w.id}" aria-label="${t('delete')} ${esc(w.name)}">🗑</button></div>`).join('')}
+      <form id="wave-form" class="fm">
+        <input name="name" placeholder="${t('wave')}" aria-label="${t('wave')}" required>
         <button class="btn small secondary">+ ${t('add_wave')}</button>
       </form>
       ${waves.length >= 2 ? `
-      <form id="wave-swap" style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center" title="${t('swap_waves_hint')}">
-        <select name="a" style="max-width:160px">${waves.map((w, i) => `<option value="${w.id}" ${i === 0 ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</select>
-        <span>⇄</span>
-        <select name="b" style="max-width:160px">${waves.map((w, i) => `<option value="${w.id}" ${i === 1 ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</select>
+      <form id="wave-swap" class="fm" title="${t('swap_waves_hint')}">
+        <select name="a" aria-label="${t('wave')} 1">${waves.map((w, i) => `<option value="${w.id}" ${i === 0 ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</select>
+        <span aria-hidden="true">⇄</span>
+        <select name="b" aria-label="${t('wave')} 2">${waves.map((w, i) => `<option value="${w.id}" ${i === 1 ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</select>
         <button class="btn small secondary">${t('swap_waves')}</button>
-        <span class="muted" style="font-size:0.78rem;flex-basis:100%">${t('swap_waves_hint')}</span>
+        <small class="muted">${t('swap_waves_hint')}</small>
       </form>` : ''}
 `)}
     ${section('laps', '🔁', `${t('laps_per_distance')}<span class="lap-req-star" style="color:var(--danger);${lapsRequired ? '' : 'display:none'}"> *</span>`, '', `
       <p id="laps-help" class="muted" style="margin:4px 0;font-size:.82rem">${t(lapsRequired ? 'laps_per_distance_help_required' : 'laps_per_distance_help')}</p>
       ${lapDistances.length ? `
-      <form id="lap-targets-form" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-top:8px">
+      <form id="lap-targets-form" class="fm">
         ${lapDistances.map((d) => `
-          <label style="margin:0">${esc(d)}<span class="lap-req-star" style="color:var(--danger);${lapsRequired ? '' : 'display:none'}"> *</span>
+          <label>${esc(d)}<span class="lap-req-star" style="color:var(--danger);${lapsRequired ? '' : 'display:none'}"> *</span>
             <input class="lap-target-input" data-distance="${esc(d)}" type="number" min="1" max="999"
                    ${lapsRequired ? 'required' : ''}
                    value="${lapTargets[d] != null ? Number(lapTargets[d]) : ''}"
-                   placeholder="—" style="display:block;margin-top:4px;width:90px"></label>`).join('')}
+                   placeholder="—"></label>`).join('')}
         <button class="btn small">${t('save_settings')}</button>
       </form>` : `<p class="muted" style="margin:8px 0 0;font-size:.82rem">${t('laps_no_distances')}</p>`}
 
       <p id="lap-warn" style="font-size:0.8rem;color:var(--danger);font-weight:600;margin:0 0 8px;display:none"></p>
 `)}
     ${section('when', '🗓', t('race_schedule'), `${esc(fmtRaceDate(c.start_at))}${c.location ? ` · ${esc(c.location)}` : ''}`, `
-      <form id="schedule-form" style="display:flex;gap:10px;align-items:end;flex-wrap:wrap">
-        <label style="margin:0">${t('start_date')}
-          <input name="start" type="datetime-local" value="${toLocalInput(c.start_at)}" required style="display:block;margin-top:4px"></label>
-        <label style="margin:0">${t('end_date')}
-          <input name="end" type="datetime-local" value="${toLocalInput(c.end_at)}" required style="display:block;margin-top:4px"></label>
-        <label style="margin:0;flex:1 1 220px">${t('location')}
-          <span style="display:flex;gap:6px;margin-top:4px">
-            <input name="location" value="${esc(c.location || '')}" placeholder="${t('location_hint')}" style="flex:1">
-            <button type="button" class="btn small secondary" id="sched-map" style="white-space:nowrap">📍 ${t('pick_on_map')}</button>
-          </span></label>
-        <label style="margin:0">${t('sport')}
-          <select name="sport" style="display:block;margin-top:4px">
+      <form id="schedule-form" class="fm">
+        <label>${t('start_date')}<input name="start" type="datetime-local" value="${toLocalInput(c.start_at)}" required></label>
+        <label>${t('end_date')}<input name="end" type="datetime-local" value="${toLocalInput(c.end_at)}" required></label>
+        <label class="wide">${t('location')}
+          <span><input name="location" value="${esc(c.location || '')}" placeholder="${t('location_hint')}">
+            <button type="button" class="btn small secondary" id="sched-map">📍 ${t('pick_on_map')}</button></span></label>
+        <label class="wide">${t('sport')}
+          <select name="sport">
             ${SPORT_OPTIONS.map((s) => `<option value="${esc(s)}" ${String(c.sport || '') === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}
             ${SPORT_OPTIONS.includes(String(c.sport || '')) ? '' : `<option value="${esc(c.sport || '')}" selected>${esc(c.sport || '—')}</option>`}
           </select></label>
@@ -2991,30 +3015,21 @@ async function renderManage(box, c) {
         </div>
       </div>` : ''}
       <div id="checkpoints-list">
-        ${checkpoints.length ? checkpoints.map((cp) => `
-          <div class="card" style="margin:8px 0;padding:10px">
-            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-              <strong>${esc(cp.name)}</strong>
-              ${cp.location ? `<span class="pill tag">📍 ${esc(cp.location)}</span>` : ''}
-              <span class="muted" style="font-size:.8rem">${cp.read_count} ${t('reads')}</span>
-              <button class="btn small danger cp-del" data-id="${cp.id}" data-name="${esc(cp.name)}" style="margin-inline-start:auto">${t('delete')}</button>
-            </div>
-            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px">
-              <code style="font-size:.75rem;overflow-wrap:anywhere">${esc(cp.token)}</code>
-              <button class="btn small secondary cp-copy" data-token="${esc(cp.token)}">${t('copy')}</button>
-            </div>
-            <div style="margin-top:8px">
-              <label class="btn small secondary" style="cursor:pointer">${t('import_checkpoint_reads')}
+        ${checkpoints.map((cp) => `
+          <div class="cp-i">
+            <div class="lgm-r"><span class="mg-ic" aria-hidden="true">📍</span>
+              <div class="item-t"><b>${esc(cp.name)}</b><small>${[cp.location && esc(cp.location), `${cp.read_count} ${t('reads')}`].filter(Boolean).join(' · ')}</small></div>
+              <button class="btn small outline-danger cp-del" data-id="${cp.id}" data-name="${esc(cp.name)}">${t('delete')}</button></div>
+            <div class="cp-tok"><code dir="ltr">${esc(cp.token)}</code>
+              <button class="btn small secondary cp-copy" data-token="${esc(cp.token)}">${t('copy')}</button></div>
+            <div class="cp-tok"><label class="btn small secondary">${t('import_checkpoint_reads')}
                 <input type="file" class="cp-import" data-id="${cp.id}" accept=".csv,.xlsx,text/csv" hidden></label>
-              <span class="muted" style="font-size:.75rem">${t('checkpoint_import_help')}</span>
-            </div>
-          </div>`).join('') : `<p class="muted" style="margin:0">${t('no_checkpoints')}</p>`}
+              <small class="muted">${t('checkpoint_import_help')}</small></div>
+          </div>`).join('') || `<p class="muted">${t('no_checkpoints')}</p>`}
       </div>
-      <form id="add-checkpoint" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-top:10px">
-        <label style="margin:0">${t('checkpoint_name')}
-          <input id="cp-name" required maxlength="60" placeholder="${t('checkpoint_name_ph')}" style="display:block;margin-top:4px"></label>
-        <label style="margin:0">${t('location')}
-          <input id="cp-location" maxlength="80" style="display:block;margin-top:4px"></label>
+      <form id="add-checkpoint" class="fm">
+        <label>${t('checkpoint_name')}<input id="cp-name" required maxlength="60" placeholder="${t('checkpoint_name_ph')}"></label>
+        <label>${t('location')}<input id="cp-location" maxlength="80"></label>
         <button class="btn small">${t('add_checkpoint')}</button>
       </form>
 
@@ -3022,23 +3037,19 @@ async function renderManage(box, c) {
     ${section('operators', '👥', t('checkpoint_operators'), collaborators.length ? collaborators.map((u) => esc(u.name || u.email)).join(', ') : t('no_operators'), `
       <p class="muted" style="margin:4px 0;font-size:.82rem">${t('checkpoint_operators_help')}</p>
       <div id="collab-list">
-        ${collaborators.length ? collaborators.map((u) => `
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 0">
-            <strong>${esc(u.name || u.email)}</strong>
-            <span class="muted" style="font-size:.8rem">${esc(u.email)}</span>
-            <button class="btn small danger collab-del" data-id="${u.id}" data-name="${esc(u.name || u.email)}" style="margin-inline-start:auto">${t('remove')}</button>
-          </div>`).join('') : `<p class="muted" style="margin:0">${t('no_operators')}</p>`}
+        ${collaborators.map((u) => `
+          <div class="lgm-r"><span class="avatar mg-av" aria-hidden="true">${esc([...String(u.name || u.email)][0] || '')}</span>
+            <div class="item-t"><b>${esc(u.name || u.email)}</b><small><bdi>${esc(u.email)}</bdi></small></div>
+            <button class="btn small outline-danger collab-del" data-id="${u.id}" data-name="${esc(u.name || u.email)}">${t('remove')}</button></div>`).join('') || `<p class="muted">${t('no_operators')}</p>`}
       </div>
-      ${marshals.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-top:10px">
-        <label style="margin:0">${t('pick_marshal')}
-          <select id="collab-pick" style="display:block;margin-top:4px;min-width:240px">
+      ${marshals.length ? `<div class="fm">
+        <label class="wide">${t('pick_marshal')}<select id="collab-pick">
             ${marshals.map((m) => `<option value="${m.id}">${esc(m.username || m.name)}${m.email ? ` — ${esc(m.email)}` : ''}</option>`).join('')}
           </select></label>
         <button class="btn small" id="add-collab-pick">${t('add_operator')}</button>
-      </div>` : `<p class="muted" style="margin:8px 0 0;font-size:.82rem">${t('no_marshals')}</p>`}
-      <form id="add-collab" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-top:10px">
-        <label style="margin:0">${t('operator_email')}
-          <input id="collab-email" type="email" maxlength="120" placeholder="${t('operator_email_ph')}" style="display:block;margin-top:4px;min-width:220px"></label>
+      </div>` : `<p class="muted rp-note">${t('no_marshals')}</p>`}
+      <form id="add-collab" class="fm">
+        <label class="wide">${t('operator_email')}<input id="collab-email" type="email" maxlength="120" placeholder="${t('operator_email_ph')}"></label>
         <button class="btn small secondary">${t('add_by_email')}</button>
       </form>
 `)}
@@ -3181,7 +3192,7 @@ async function renderManage(box, c) {
       await api(`/contests/${c.id}/collaborators`, { method: 'POST', body: { user_id: Number(sel.value) } });
       toast(t('operator_added'));
       redraw();
-    } catch (err) { toast(err.message, true); }
+    } catch (err) { toast(serverSays(err.message), true); }
   };
   $('#add-collab').onsubmit = async (e) => {
     e.preventDefault();
@@ -3191,7 +3202,7 @@ async function renderManage(box, c) {
       await api(`/contests/${c.id}/collaborators`, { method: 'POST', body: { email } });
       toast(t('operator_added'));
       redraw();
-    } catch (err) { toast(err.message, true); }
+    } catch (err) { toast(serverSays(err.message), true); }
   };
   box.querySelectorAll('.collab-del').forEach((btn) => {
     btn.onclick = async () => {
@@ -3745,7 +3756,7 @@ async function viewLeague(id, tab) {
   const asked = location.hash; // a page left while its data was on the way draws nothing
   const data = await api(`/leagues/${id}/standings`).catch(() => null);
   if (location.hash !== asked) return;
-  if (!data) { main.innerHTML = `<div class="card">${t('league_not_found')}</div>`; return; }
+  if (!data) { main.innerHTML = emptyPage({ title: t('league_not_found'), href: '#/leagues', label: t('nav_leagues') }); return; }
   const { league, races, individual, teams, meta } = data;
   currentLeague = data; // drives the team-members / racer detail modals
   const opened = leagueView.id !== id;
@@ -4032,12 +4043,6 @@ function teamLink(team) {
   return `<a class="lglink" role="button" tabindex="0" data-team="${esc(name)}">${esc(name)}</a>`;
 }
 
-// Label for an individual scoring group (distance — gender — category).
-function groupLabelOf(g) {
-  return [g.distance, g.gender && t(g.gender === 'Female' ? 'female' : 'male'), g.category]
-    .filter(Boolean).join(' — ') || t('overall');
-}
-
 // Delegate clicks/keydowns on racer & team links within a container to the modals.
 function wireLeagueLinks(container) {
   container.addEventListener('click', (e) => {
@@ -4098,99 +4103,90 @@ function wireModalLinks(root, backToSelf) {
   });
 }
 
-// Team roster: every scoring member of `team`, with their category and season total.
-// `back` (optional): reopen the card we drilled in from.
+const modalTiles = (list) => `<div class="rp-tiles">${list.map(([n, label]) => `<div><b><bdi>${n}</bdi></b>${label}</div>`).join('')}</div>`;
+const leagueStatuses = (bib) => ((currentLeague.roster || []).find((r) => r.bib === bib) || {}).statuses || {};
+const groupLine = (g) => [g.distance && esc(g.distance), esc(leagueGroupName(g))].filter(Boolean).join(' · ');
+// How a race went for a rider with no points in it: DNF / DNS / DSQ, or "–"
+// (not on its start list).
+const noPoints = (st) => (['DNF', 'DNS', 'DSQ'].includes(st) ? st : '–');
+
+// A team: its place and points, then every rider of it with what each finished
+// race gave — and those on a league start list who have not scored yet, so it
+// is the whole team. `back` (optional): reopen the card we drilled in from.
 function openTeamModal(team, back) {
   if (!currentLeague) return;
-  const members = [];
-  for (const g of currentLeague.individual) {
-    const group = groupLabelOf(g);
-    g.rows.forEach((row) => {
-      if (String(row.team || '').trim() === team) members.push({ ...row, group });
-    });
-  }
-  members.sort((a, b) => b.total - a.total);
-  // Then every rider on a league start list for this team who has not scored
-  // yet — the whole team, not only the ones with points.
+  const scored = currentLeague.individual
+    .flatMap((g) => g.rows.filter((r) => String(r.team || '').trim() === team).map((r) => ({ ...r, group: g })))
+    .sort((a, b) => b.total - a.total);
   const unscored = unscoredRiders(currentLeague.individual, currentLeague.roster)
     .filter((r) => r.team === team)
     .sort((a, b) => String(a.bib).localeCompare(String(b.bib), undefined, { numeric: true }))
-    .map((r) => ({ ...r, per_race: {}, counted_ids: [], total: 0, unscored: true, group: groupLabelOf(r) }));
-  const all = [...members, ...unscored];
-  const statusOf = {};
-  for (const r of currentLeague.roster || []) statusOf[r.bib] = r.statuses || {};
-  const raced = currentLeague.races.filter((r) => r.status === 'finished');
-  // A race's cell: the points (struck through when not counted), else how the
-  // race went — DNF / DNS — else "–" (not on that race's start list).
-  const cell = (m, r) => {
+    .map((r) => ({ ...r, per_race: {}, counted_ids: [], group: r }));
+  const raced = currentLeague.races.filter((r) => r.status === 'finished' && !r.hidden);
+  const row = currentLeague.teams.find((x) => x.team === team);
+  let dropped = false;
+  const chip = (m, r) => {
     const pts = m.per_race[r.contest_id];
-    if (pts !== undefined) {
-      const counted = m.counted_ids.includes(r.contest_id);
-      return `<td style="font-variant-numeric:tabular-nums${counted ? '' : ';opacity:.45;text-decoration:line-through'}">${pts}</td>`;
-    }
-    const st = (statusOf[m.bib] || {})[r.contest_id];
-    return `<td class="muted">${['DNF', 'DNS', 'DSQ'].includes(st) ? st : '–'}</td>`;
+    const drop = pts !== undefined && !m.counted_ids.includes(r.contest_id);
+    if (drop) dropped = true;
+    return `<span class="${pts === undefined ? 'none' : drop ? 'drop' : ''}" title="${esc(r.title)}"><small>R${r.round}</small> <bdi>${pts ?? noPoints(leagueStatuses(m.bib)[r.contest_id])}</bdi></span>`;
   };
-  const teamRow = currentLeague.teams.find((x) => x.team === team);
-  const rank = teamRow ? currentLeague.teams.indexOf(teamRow) + 1 : null;
-  const summary = (teamRow
-    ? `<p class="muted" style="margin:0 0 4px">${t('league_rank')}: <strong>${rank}</strong> · ${t('league_total')}: <strong>${teamRow.total}</strong></p>`
-    : '')
-    + `<p class="muted" style="margin:0 0 10px;font-size:12.5px">${t('league_members_split', { s: members.length, u: unscored.length })}</p>`;
-  const html = all.length
-    ? `${summary}<div style="overflow-x:auto"><table class="board mt"><thead>
-        <tr><th>${t('bib')}</th><th>${t('participant')}</th><th>${t('category')}</th>
-          ${raced.map((r) => `<th title="${esc(r.title)}">R${r.round}</th>`).join('')}<th>${t('league_total')}</th></tr></thead>
-        <tbody>${all.map((m) => `<tr${m.unscored ? ' style="opacity:.55"' : ''}>
-          <td>${m.unscored ? esc(m.bib) : `<strong>${esc(m.bib)}</strong>`}</td>
-          <td>${racerLink(m.bib, m.name || m.bib)}</td>
-          <td>${esc(m.group)}</td>
-          ${raced.map((r) => cell(m, r)).join('')}
-          <td style="font-variant-numeric:tabular-nums">${m.unscored ? '—' : `<strong>${m.total}</strong>`}</td></tr>`).join('')}</tbody></table></div>`
-    : `<p class="muted">${t('league_no_members')}</p>`;
+  const list = (rows, off) => `<ol class="mm-l">${rows.map((m) => `<li${off ? ' class="off"' : ''}><span class="sl-bib">#${esc(m.bib)}</span>
+      <div class="item-t"><b>${racerLink(m.bib, m.name || m.bib)}</b><small>${groupLine(m.group)}</small>
+        ${raced.length ? `<div class="lgi-r">${raced.map((r) => chip(m, r)).join('')}</div>` : ''}</div>
+      <b class="lgi-t">${off ? '–' : m.total}</b></li>`).join('')}</ol>`;
+  const html = `<div class="rp mw">
+      ${modalTiles([[row ? currentLeague.teams.indexOf(row) + 1 : '–', t('tm_rank')], [row ? row.total : 0, t('league_points')], [scored.length + unscored.length, t('tm_members')]])}
+      ${scored.length ? list(scored) : ''}
+      ${unscored.length ? `<h3 class="rp-sec">${t('tm_unscored')} <small>${unscored.length}</small></h3>${list(unscored, true)}` : ''}
+      ${scored.length || unscored.length ? '' : `<p class="muted">${t('league_no_members')}</p>`}
+      ${dropped ? `<p class="muted rp-note">${t('league_dropped_note')}</p>` : ''}</div>`;
   // Always offer Back: to the card we came from, or to the standings (close).
   const root = openModal(`👥 ${esc(team)}`, html, back || closeModal);
   wireModalLinks(root, () => openTeamModal(team, back)); // members -> racer card, back here
 }
 
-// Racer season card: their group + rank + total, then points earned per race.
-// `back` (optional): reopen the card we drilled in from.
+// A rider's season: their place and points, then every round — what it gave,
+// or when it is. `back` (optional): reopen the card we drilled in from.
 function openRacerModal(bib, back) {
   if (!currentLeague) return;
-  let rider = null, group = null, rank = null;
+  let rider = null, group = null, rank = '–';
   for (const g of currentLeague.individual) {
     const idx = g.rows.findIndex((r) => r.bib === bib);
     if (idx >= 0) { rider = g.rows[idx]; group = g; rank = idx + 1; break; }
   }
-  // On a start list but no points yet: the same card, rank "–", total 0, and
-  // DNF / DNS where a race went that way.
+  // On a start list but no points yet: the same card, with no place.
   const fromRoster = (currentLeague.roster || []).find((r) => r.bib === bib);
   if (!rider && fromRoster) {
     rider = { ...fromRoster, per_race: {}, counted_ids: [], total: 0 };
-    group = fromRoster; rank = '–';
+    group = fromRoster;
   }
   if (!rider) return;
-  const statuses = (fromRoster && fromRoster.statuses) || {};
-  const teamHtml = rider.team ? teamLink(rider.team) : '<span class="muted">—</span>';
-  const header = `<p class="muted" style="margin:0 0 10px">
-      ${t('bib')} <strong>${esc(rider.bib)}</strong> · ${esc(groupLabelOf(group))} · ${t('team')}: ${teamHtml}<br>
-      ${t('league_rank')}: <strong>${rank}</strong> · ${t('league_total')}: <strong>${rider.total}</strong></p>`;
-  const rows = currentLeague.races.map((r) => {
+  const statuses = leagueStatuses(bib);
+  const next = nextLeagueRace(currentLeague.races);
+  let dropped = false;
+  const round = (r) => {
     const pts = rider.per_race[r.contest_id];
-    const has = pts !== undefined;
-    const counted = has && rider.counted_ids.includes(r.contest_id);
-    const style = 'font-variant-numeric:tabular-nums' + (has && !counted ? ';opacity:.45;text-decoration:line-through' : '');
-    return `<tr>
-      <td><strong>R${r.round}</strong></td>
-      <td><a href="#/results/${r.contest_id}">${esc(r.title)}</a></td>
-      <td style="${style}">${has ? pts : (['DNF', 'DNS', 'DSQ'].includes(statuses[r.contest_id]) ? statuses[r.contest_id] : '–')}</td></tr>`;
-  }).join('');
-  const table = `<div style="overflow-x:auto"><table class="board mt"><thead>
-      <tr><th>${t('league_round_col')}</th><th>${t('race_word')}</th><th>${t('league_points')}</th></tr></thead>
-      <tbody>${rows}</tbody></table></div>
-      <p class="muted" style="font-size:12.5px">${t('league_dropped_note')}</p>`;
+    const done = r.status === 'finished';
+    const drop = pts !== undefined && !rider.counted_ids.includes(r.contest_id);
+    if (drop) dropped = true;
+    const end = pts !== undefined ? `<b${drop ? ' class="drop"' : ''}><bdi>${pts}</bdi> <small>${t('pts_short')}</small></b>`
+      : done && !r.hidden ? `<span class="st-word done">${noPoints(statuses[r.contest_id])}</span>` : '';
+    return `<li class="${done ? 'done' : r === next ? 'next' : ''}"><span class="lgr-n">R${r.round}</span>
+        <div class="item-t">${done && !r.hidden ? `<a href="#/results/${r.contest_id}">${esc(r.title)}</a>` : `<span>${esc(r.title)}</span>`}
+          ${done ? (r.hidden ? `<small>${t('private_review')}</small>` : '') : `<small>${r === next ? daysAhead(r.start_at) : esc(toInstant(r.start_at).toLocaleDateString(LANG === 'he' ? 'he-IL' : 'en-US', { dateStyle: 'medium' }))}</small>`}</div>
+        ${end}</li>`;
+  };
+  const rounds = currentLeague.races.map(round).join('');
+  const html = `<div class="rp mw">
+      <div class="mw-h"><span class="me-bib">${esc(rider.bib)}</span>
+        <div class="item-t">${rider.team ? `<b>${teamLink(rider.team)}</b>` : ''}<small>${groupLine(group)}</small></div></div>
+      ${modalTiles([[rank, t('rc_rank')], [rider.total, t('league_points')], [Object.keys(rider.per_race).length, t('rc_races')]])}
+      <ol class="mr-l">${rounds}</ol>
+      ${dropped ? `<p class="muted rp-note">${t('league_dropped_note')}</p>` : ''}
+      <a class="btn secondary mw-b" href="#/me/${currentLeague.league.id}/${encodeURIComponent(rider.bib)}">${t('rc_page')} ${arrow()}</a></div>`;
   // Always offer Back: to the card we came from, or to the standings (close).
-  const root = openModal(`🏃 ${esc(rider.name || rider.bib)}`, header + table, back || closeModal);
+  const root = openModal(`🏃 ${esc(rider.name || rider.bib)}`, html, back || closeModal);
   wireModalLinks(root, () => openRacerModal(bib, back)); // team link -> team card, back here
 }
 

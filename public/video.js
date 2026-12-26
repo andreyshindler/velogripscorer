@@ -1,6 +1,6 @@
 'use strict';
 
-/* global t, api, main, esc, toast, fmtElapsedMs, closeSse, LANG */
+/* global t, api, main, esc, toast, fmtElapsedMs, closeSse, LANG, emptyPage, raceHero, raceSpanBox */
 
 // ---------- finish video (#/video/<id>) ----------
 //
@@ -54,9 +54,9 @@ function parseVideoClock(str) {
 async function viewVideo(id) {
   closeSse();
   videoTeardown();
-  const c = await api(`/contests/${id}`).catch(() => null);
-  if (!c || !c.is_organizer) {
-    main.innerHTML = `<div class="card">${t('video_organizer_only')}</div>`;
+  const c = await api(`/contests/${id}`); // no such race: route() says so
+  if (!c.is_organizer) {
+    main.innerHTML = emptyPage({ icon: '🔒', text: t('video_organizer_only'), href: `#/results/${id}`, label: t('results_word') });
     return;
   }
   const [rr, vs] = await Promise.all([
@@ -76,12 +76,12 @@ async function viewVideo(id) {
   const waves = [...st.guns.keys()];
   main.innerHTML = `
     <div class="video-page">
-      <p style="margin:0 0 6px"><a href="#/contest/${id}/manage">← ${esc(c.title)}</a></p>
-      <h1 style="margin:0 0 4px">🎥 ${t('video_title')}</h1>
-      <div class="muted" style="margin-bottom:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-        ${c.visibility === 'private' ? `<span class="pill private-pill">${t('private_badge')}</span>` : ''}
-        <span>${esc(c.title)}</span>
-      </div>
+      <div class="rp">${raceHero(c, {
+    back: [`contest/${id}/manage`, 'tab_manage'],
+    title: `<h1>🎥 ${t('video_title')}</h1>`,
+    note: `${esc(c.title)}${c.visibility === 'private' ? ` · ${t('private_badge')}` : ''}`,
+    facts: raceSpanBox(c),
+  })}</div>
       <label class="video-file" id="vf-drop">
         <input type="file" id="vf-input" accept="video/*,.mp4,.mov,.lrv" multiple hidden>
         <span id="vf-label">🎞 ${t('video_pick')}</span>

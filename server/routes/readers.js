@@ -549,7 +549,7 @@ router.get('/contests/:id/reads', requireAuth, (req, res) => {
   const limit = Math.min(Number(req.query.limit) || 200, 2000);
   const rows = db
     .prepare(
-      `SELECT t.id, t.epc, t.rssi, t.read_at, t.received_at,
+      `SELECT t.id, t.epc, t.rssi, t.read_at, t.received_at, t.manual,
               r.name AS reader_name, r.location AS reader_location,
               a.bib, a.participant
        FROM tag_reads t

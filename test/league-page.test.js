@@ -22,7 +22,7 @@ vm.runInContext(`
   ${between('function rosterKeyOf', '// The team standings as a leaderboard')}
   ${between('function leagueMove', 'function leagueTeamsTable')}
   ${between('// A league race\'s live status', '// ---------- league detail modals')}
-  ${between('function racerLink', '// Label for an individual scoring group')}
+  ${between('function racerLink', '// Delegate clicks/keydowns on racer')}
   globalThis.page = { leagueView, nextLeagueRace, withUnscored, leagueGroupName, leagueFilters, leagueIndividualList, leagueRacesList, daysAhead };
 `, ctx);
 const { leagueView, nextLeagueRace, withUnscored, leagueGroupName, leagueFilters, leagueIndividualList, leagueRacesList, daysAhead } = ctx.page;
