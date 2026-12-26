@@ -1341,6 +1341,18 @@ details[open] > summary .mg-arr { transform: rotate(180deg); }
   #toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 80px); }
 }
 .menu-wrap { position: relative; }
+/* What is not shown takes no gap in the top bar, and the last thing in it
+   stands as far from its edge as the VG mark does from the other: a button's
+   own padding hangs outside. */
+.bell-wrap:has(> #bell[hidden]), #auth-area:empty, .menu-wrap { display: none; }
+body:not(.signed-in) #lang-toggle { margin-inline-end: -8px; }
+#auth-area #logout-btn { margin-inline-end: -8px; }
+@media (max-width: 760px) {
+  .signed-in .menu-wrap { display: block; margin-inline-end: -10px; }
+  /* Opened from the bar's edge, not the bell's: it ran off a narrow phone. */
+  .bell-wrap { position: static; }
+  #bell-menu { inset-inline-end: 12px; max-width: calc(100vw - 24px); }
+}
 #phone-menu { width: 236px; max-width: calc(100vw - 24px); padding: 7px; }
 #phone-menu a, #phone-menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 12px; border: 0; border-radius: 10px; background: none; color: var(--text); font: inherit; font-weight: 500; text-align: start; }
 #phone-menu a:hover, #phone-menu button:hover { background: var(--surface-2); text-decoration: none; }
