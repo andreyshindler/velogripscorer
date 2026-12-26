@@ -392,6 +392,7 @@ function mePage(d) {
         ${isOwn ? '<div class="me-push" id="me-push"></div>' : isSaved ? `<div class="me-push"><div class="me-push-row">
           <p>👀 ${own ? tm('me_rival_note', { bib: esc(own.bib) }) : tm('me_rival_note_none')}</p>
           <button class="btn small secondary" id="me-own">${tm('me_own')}</button></div></div>` : ''}
+        <div id="me-prog">${meProgressCard(d)}</div>
         ${meOddsCard(d.odds)}
       </div><div>
         <h3 class="rp-sec">${tm('me_my_races')} <small>${tm('me_done_of', { n: overCount, total: races.length })}</small></h3>
@@ -400,6 +401,14 @@ function mePage(d) {
       </div></div>
     </div>`;
   meRenderPush(document.getElementById('me-push'));
+  const prog = document.getElementById('me-prog');
+  if (prog) prog.onclick = (e) => {
+    const b = e.target.closest('[data-prog]');
+    if (!b) return;
+    meProgView = b.dataset.prog;
+    prog.innerHTML = meProgressCard(d);
+    prog.querySelector(`[data-prog="${meProgView}"]`).focus({ preventScroll: true });
+  };
   const saveBtn = document.getElementById('me-save');
   if (saveBtn) saveBtn.onclick = () => {
     saveMyBibs(withBib(myBibs(), { ...here, name: rider.name }));
@@ -417,6 +426,76 @@ function mePage(d) {
     saveMyBibs(myBibs().filter((x) => !sameBib(x, here)));
     location.hash = '#/me';
   };
+}
+
+// ---- getting better: the season's races as a line ----
+// Two ways to measure it. A runner's pace, over the distance they run now: the
+// same 5K every time. And, for everyone, how many of those who finished the
+// same distance came in behind them: a mountain-bike course and its laps change
+// from race to race, so a time there says nothing about the rider.
+let meProgView = 'pace';
+function meProgress(d) {
+  const over = d.races.map((r) => (r.status === 'finished' && !r.hidden ? r : null));
+  const fin = over.map((r) => (r && r.result && r.result.status === 'finished' ? r.result : null));
+  const last = fin.filter(Boolean).pop();
+  if (!last) return null;
+  const run = isRunLeague(d.league.preset, (d.races.find((r) => r.sport) || {}).sport);
+  const views = {
+    pace: run ? fin.map((x) => (x && x.distance === last.distance && x.pace_ms_per_km ? Math.round(x.pace_ms_per_km / 1000) : null)) : [],
+    field: fin.map((x) => (x && x.distance_place && x.distance_count > 1 ? Math.round(100 * (x.distance_count - x.distance_place) / (x.distance_count - 1)) : null)),
+  };
+  const enough = (v) => v.filter((x) => x != null).length > 1;
+  return { run, last, over, fin, views, open: ['pace', 'field'].filter((k) => enough(views[k])) };
+}
+function meProgressCard(d) {
+  const p = meProgress(d);
+  if (!p) return '';
+  const head = (chip = '') => `<h3>📈 ${tm('me_prog_title')}${chip}</h3>`;
+  if (!p.open.length) {
+    // One race makes no line; say when there will be one, if there will.
+    return d.races.some((r) => r.status !== 'finished') ? `<div class="me-odds me-prog">${head()}<p class="muted">${tm('me_prog_soon')}</p></div>` : '';
+  }
+  const view = p.open.includes(meProgView) ? meProgView : p.open[0], pace = view === 'pace';
+  const v = p.views[view], got = v.map((y, i) => ({ y, i })).filter((x) => x.y != null);
+  const show = (y) => (pace ? mePace(y * 1000) : `${y}%`);
+  const best = Math[pace ? 'min' : 'max'](...got.map((x) => x.y));
+  const now = got[got.length - 1], gain = (pace ? -1 : 1) * (now.y - got[0].y);
+  const chip = `<span class="verdict ${gain > 0 ? 'v-yes' : gain < 0 ? 'v-maybe' : 'v-no'}">${gain ? tm(`me_prog_${view}_${gain > 0 ? 'up' : 'down'}`, { n: Math.abs(gain) }) : tm('me_prog_same')}</span>`;
+
+  // The line: up is always better. A second or two apart must not look like a
+  // cliff, so the scale never closes in on less than this.
+  const W = 330, H = 158, top = 32, bottom = 104, n = v.length;
+  const lo = Math.min(...got.map((x) => x.y)), hi = Math.max(...got.map((x) => x.y)), span = Math.max(pace ? 12 : 15, hi - lo), mid = (hi + lo) / 2;
+  const X = (i) => { const x = n > 1 ? 28 + i * ((W - 56) / (n - 1)) : W / 2; return Math.round(LANG === 'he' ? W - x : x); };
+  const Y = (y) => { const f = (y - mid) / span + 0.5; return Math.round(pace ? top + f * (bottom - top) : bottom - f * (bottom - top)); };
+  let line = '', gap = '';
+  got.slice(1).forEach((x, k) => {
+    const s = `M${X(got[k].i)} ${Y(got[k].y)}L${X(x.i)} ${Y(x.y)}`;
+    if (x.i - got[k].i > 1) gap += s; else line += s;
+  });
+  const area = `M${X(got[0].i)} ${H - 26}${got.map((x) => `L${X(x.i)} ${Y(x.y)}`).join('')}L${X(now.i)} ${H - 26}Z`;
+  const out = (i) => { // a race with no point: why
+    const r = p.over[i], res = r && r.result;
+    if (!r || v[i] != null) return '';
+    const why = p.fin[i] ? esc(p.fin[i].distance) : res && res.status === 'DNF' ? 'DNF' : tm(p.run ? 'me_prog_out_run' : 'me_prog_out_ride');
+    return `<text class="out" x="${X(i)}" y="${H - 34}">${why}</text>`;
+  };
+  const point = (x, k) => {
+    const y = Y(x.y), a = got[k - 1], b = got[k + 1];
+    const under = a && Y(a.y) < y && (!b || Y(b.y) < y); // in a dip the number goes below the line
+    return `<circle class="${x.y === best ? 'best' : ''}" cx="${X(x.i)}" cy="${y}" r="${x.y === best ? 7 : 5.5}"/><text class="${x.y === best ? 'best' : ''}" x="${X(x.i)}" y="${under ? y + 23 : y - 13}">${show(x.y)}</text>`;
+  };
+  const sub = pace ? tm(now.y === best ? 'me_prog_pace_best' : 'me_prog_pace_now')
+    : tm(!p.run ? 'me_prog_field_ride' : p.last.distance ? 'me_prog_field_run' : 'me_prog_field_all', { d: bdi(p.last.distance) });
+  return `<div class="me-odds me-prog">${head(chip)}
+    <div class="me-prog-n"><b><bdi>${show(now.y)}</bdi></b><small>${sub}</small></div>
+    ${p.open.length > 1 ? `<div class="me-prog-v">${p.open.map((k) => `<button data-prog="${k}" aria-pressed="${k === view}">${tm('me_prog_by_' + k)}</button>`).join('')}</div>` : ''}
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(got.map((x) => `R${d.races[x.i].round} ${show(x.y)}`).join(', '))}">
+      <defs><linearGradient id="me-pg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--primary)" stop-opacity=".34"/><stop offset="1" stop-color="var(--primary)" stop-opacity="0"/></linearGradient></defs>
+      ${d.races.map((r, i) => `<line x1="${X(i)}" x2="${X(i)}" y1="24" y2="${H - 26}"/><text class="r${v[i] == null ? ' off' : ''}" x="${X(i)}" y="${H - 7}">R${r.round}</text>${out(i)}`).join('')}
+      <path fill="url(#me-pg)" d="${area}"/>${gap ? `<path class="l gap" d="${gap}"/>` : ''}<path class="l" d="${line}"/>
+      ${got.map(point).join('')}</svg>
+    <small>${pace ? tm('me_prog_note_pace', { d: bdi(p.last.distance) }) : tm(p.run ? 'me_prog_note_field' : 'me_prog_note_ride')}</small></div>`;
 }
 
 // ---- podium chances (personal page) and the league move (race report) ----

@@ -692,6 +692,27 @@ html[dir="rtl"] #toast { transform: translateX(50%); }
 .me-odds .v-no { background: rgba(148, 163, 184, .18); color: var(--muted); }
 .me-odds p { margin: 0; line-height: 1.5; }
 .me-odds .need { padding: 10px 12px; border-radius: var(--radius); background: var(--surface-2); font-weight: 600; line-height: 1.45; }
+.me-prog { margin-bottom: 14px; }
+.me-prog-n { display: flex; align-items: baseline; gap: 9px; }
+.me-prog-n b { font-size: 1.75rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.me-prog small { color: var(--muted); font-size: .84rem; line-height: 1.45; }
+.me-prog-v { display: flex; padding: 3px; border-radius: 11px; background: var(--surface-2); border: 1px solid var(--border); }
+.me-prog-v button { flex: 1; padding: 8px 6px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: .86rem; font-weight: 600; }
+.me-prog-v [aria-pressed=true] { background: var(--primary); color: #fff; }
+:root[data-theme="dark"] .me-prog-v [aria-pressed=true] { color: #0b1020; }
+.me-prog svg { display: block; width: 100%; max-width: 480px; margin: 0 auto; direction: ltr; }
+.me-prog line { stroke: var(--border); }
+.me-prog .l { fill: none; stroke: var(--primary); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
+.me-prog .gap { stroke-width: 2.5; stroke-dasharray: 5 5; opacity: .7; }
+.me-prog circle { fill: var(--surface); stroke: var(--primary); stroke-width: 3; }
+.me-prog circle.best { fill: #16a34a; stroke: #16a34a; }
+.me-prog text { text-anchor: middle; font-size: 13px; font-weight: 700; fill: var(--text); }
+.me-prog text.best { fill: #16803c; }
+:root[data-theme="dark"] .me-prog circle.best { fill: #4ade80; stroke: #4ade80; }
+:root[data-theme="dark"] .me-prog text.best { fill: #4ade80; }
+.me-prog text.r { font-size: 12px; font-weight: 600; }
+.me-prog text.off, .me-prog text.out { fill: var(--muted); }
+.me-prog text.out { font-size: 11px; font-weight: 400; }
 .me-odds table { width: 100%; border-collapse: collapse; font-size: .92rem; }
 .me-odds th { font-weight: 600; color: var(--muted); font-size: .78rem; text-align: start; padding: 4px 6px; border-bottom: 1px solid var(--border); }
 .me-odds td { padding: 7px 6px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
