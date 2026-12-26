@@ -21,6 +21,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 final class BibVoice {
 
     private static final int MAX_WAITING = 3;
+    /** Numbers in the queue, this one with them, for which there is still time to say "finished". */
+    private static final int BUNCH = 2;
 
     // Not final: the init callback below refers to it, inside the constructor.
     private volatile TextToSpeech tts;
@@ -28,6 +30,7 @@ final class BibVoice {
     private volatile boolean hebrew;
     private volatile String first; // asked for before the engine was up
     private volatile boolean firstFemale;
+    private volatile boolean firstFinished;
     private final AtomicInteger waiting = new AtomicInteger();
     /** An announcement (the winner) is being spoken: numbers wait for it. */
     private volatile boolean announcing;
@@ -71,7 +74,7 @@ final class BibVoice {
             if (a != null) { sayWinner(a); return; }
             String f = first;
             first = null;
-            if (f != null) say(f, firstFemale);
+            if (f != null) say(f, firstFemale, firstFinished);
         });
     }
 
@@ -297,7 +300,11 @@ final class BibVoice {
 
     /** Read `bib` out loud, after a short gap so it does not talk over the beep,
      *  in the women's voice when `female`. */
-    synchronized void say(String bib, boolean female) {
+    void say(String bib, boolean female) { say(bib, female, false); }
+
+    /** With `finished`, "55 סיים": the lap that was the last one, told apart from
+     *  the ones before it. In a bunch the number alone, so the voice keeps up. */
+    synchronized void say(String bib, boolean female, boolean finished) {
         if (bib == null || bib.trim().isEmpty()) return;
         // An announcement the engine never reported done must not hold the
         // numbers for the rest of the race.
@@ -307,7 +314,7 @@ final class BibVoice {
             while (held.size() > 3) held.removeFirst();
             return;
         }
-        if (!ready) { first = bib; firstFemale = female; return; }
+        if (!ready) { first = bib; firstFemale = female; firstFinished = finished; return; }
         LoudBeep.boostFor(app, 4_000);
         try {
             int mode = TextToSpeech.QUEUE_ADD;
@@ -317,10 +324,17 @@ final class BibVoice {
             lastSayAt = System.currentTimeMillis();
             tts.playSilentUtterance(200, mode, "s" + n);
             waiting.incrementAndGet();
-            tts.speak(bib.trim(), TextToSpeech.QUEUE_ADD, null, "b" + n);
+            tts.speak(finished && waiting.get() <= BUNCH ? finishLine(app, bib.trim(), female, hebrew) : bib.trim(),
+                    TextToSpeech.QUEUE_ADD, null, "b" + n);
         } catch (RuntimeException ignored) {
             // the speech engine went away (updated, killed): skip this number
         }
+    }
+
+    /** "55 סיים" / "55 סיימה", or in English when the tablet has no Hebrew voice. */
+    static String finishLine(Context ctx, String bib, boolean female, boolean hebrew) {
+        Context c = hebrew ? WinnerCall.hebrew(ctx) : WinnerCall.in(ctx, Locale.ENGLISH);
+        return c.getString(female ? R.string.finish_line_f : R.string.finish_line, bib);
     }
 
     // One voice for the screens (a rider marked by hand or tapped at a
@@ -328,10 +342,12 @@ final class BibVoice {
     private static BibVoice shared;
 
     /** A hand-marked rider's number out loud, as a chip read gets it. */
-    static synchronized void speak(Context ctx, Prefs prefs, String bib, boolean female) {
+    static void speak(Context ctx, Prefs prefs, String bib, boolean female) { speak(ctx, prefs, bib, female, false); }
+
+    static synchronized void speak(Context ctx, Prefs prefs, String bib, boolean female, boolean finished) {
         if (!prefs.speakBib() || bib == null || bib.trim().isEmpty()) return;
         if (shared == null) shared = new BibVoice(ctx);
-        shared.say(bib, female);
+        shared.say(bib, female, finished);
     }
 
     /** A winner marked by hand, called out by the screens' shared voice. */

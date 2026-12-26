@@ -2586,7 +2586,8 @@ public class RaceTimingActivity extends BaseActivity {
         // as the winner instead of just the number.
         WinnerCall.Announcement win = WinnerCall.check(this, prefs, store, r.bib);
         if (win != null) BibVoice.announceShared(this, win);
-        else BibVoice.speak(this, prefs, r.bib, BibVoice.isFemale(r.gender));
+        else BibVoice.speak(this, prefs, r.bib, BibVoice.isFemale(r.gender),
+                prefs.announceFinish() && FinishCall.isFinish(prefs, store, r.bib, atMs));
     }
 
     private RaceStore.Racer racerOfEpc(String epc) {

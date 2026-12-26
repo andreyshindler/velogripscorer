@@ -146,6 +146,14 @@ public class ChipTimingActivity extends BaseActivity {
         beepVolume.setProgress(prefs.beepVolume());
         setupBeepSound();
         setupSpeakBib();
+        final android.widget.Switch finishSw = findViewById(R.id.swAnnounceFinish);
+        if (finishSw != null) {
+            finishSw.setChecked(prefs.announceFinish());
+            finishSw.setOnCheckedChangeListener((b, on) -> {
+                prefs.setAnnounceFinish(on);
+                if (on) saySample(true);
+            });
+        }
         final android.widget.Switch winnerSw = findViewById(R.id.swAnnounceWinner);
         if (winnerSw != null) {
             winnerSw.setChecked(prefs.announceWinner());
@@ -369,16 +377,20 @@ public class ChipTimingActivity extends BaseActivity {
         sw.setChecked(prefs.speakBib());
         sw.setOnCheckedChangeListener((b, on) -> {
             prefs.setSpeakBib(on);
-            if (!on) return;
-            final BibVoice sample = new BibVoice(this);
-            sample.say("102");
-            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
-                if (sample.isReady() && !sample.hasHebrew()) {
-                    Toast.makeText(this, R.string.speak_bib_no_hebrew, Toast.LENGTH_LONG).show();
-                }
-            }, 1500);
-            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(sample::shutdown, 5000);
+            if (on) saySample(false);
         });
+    }
+
+    /** "102", or as a finish "102 סיים", as it will sound. */
+    private void saySample(boolean finished) {
+        final BibVoice sample = new BibVoice(this);
+        sample.say("102", false, finished);
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            if (sample.isReady() && !sample.hasHebrew()) {
+                Toast.makeText(this, R.string.speak_bib_no_hebrew, Toast.LENGTH_LONG).show();
+            }
+        }, 1500);
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(sample::shutdown, 5000);
     }
 
     private static final float[] PITCHES = {1f, 0.8f, 0.65f};

@@ -158,6 +158,9 @@ public final class Prefs {
     /** Read the bib number out loud after the beep when the reader times a rider. */
     public boolean speakBib() { return sp.getBoolean("speakBib", true); }
     public void setSpeakBib(boolean on) { sp.edit().putBoolean("speakBib", on).apply(); }
+    /** After the number of a rider's last lap, "finished" too (FinishCall). */
+    public boolean announceFinish() { return sp.getBoolean("announceFinish", true); }
+    public void setAnnounceFinish(boolean on) { sp.edit().putBoolean("announceFinish", on).apply(); }
     /** Call out each distance's winner by name when they finish. */
     public boolean announceWinner() { return sp.getBoolean("announceWinner", true); }
     public void setAnnounceWinner(boolean on) { sp.edit().putBoolean("announceWinner", on).apply(); }

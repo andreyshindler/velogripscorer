@@ -457,6 +457,9 @@ public class BridgeService extends Service {
         leaderDoneAt.putAll(done);
     }
 
+    /** The last number handed to the voice, and whether as a finish; for the tests. */
+    volatile String lastSaid;
+
     /** Package-private for the tests. */
     void handleReads(List<TagRead> reads) {
         // Reader test: report the first tag seen (any tag, on the start list or not)
@@ -576,6 +579,7 @@ public class BridgeService extends Service {
             // see below, where it is dropped outright rather than left unstored.
             boolean retired = false;
             boolean calledWinner = false; // this crossing was announced as the winner
+            boolean finished = false;     // this crossing was the rider's last
             Crossings cr = null;
             if (crossing) {
                 cr = crossingsFor(read.epc, crossingFrom, gapMs);
@@ -631,7 +635,12 @@ public class BridgeService extends Service {
                         // race for the whole field (XCO). Noted at the crossing
                         // that did it, so the rule arms on the leader's own
                         // finish rather than on their next stray read.
-                        if (cr.count >= crossingCap(epcDistance.get(read.epc))) {
+                        int cap = crossingCap(epcDistance.get(read.epc));
+                        // Their last: the full distance, or whichever lap they
+                        // were on when the leader ended the race.
+                        long over = leaderDoneFor(read.epc);
+                        finished = FinishCall.isFinish(cr.count, cap, read.readAtMs, over);
+                        if (cr.count >= cap) {
                             armLeaderRule();
                             // The full distance, just now: the first to do it in
                             // this distance is its winner, called out by name.
@@ -654,7 +663,8 @@ public class BridgeService extends Service {
                 // The switch is read here, so turning it on or off mid-race takes effect.
                 if (!calledWinner && racerKey.startsWith("b:") && prefs.speakBib()) {
                     if (voice == null) voice = new BibVoice(this);
-                    voice.say(racerKey.substring(2), epcFemale.contains(read.epc));
+                    voice.say(racerKey.substring(2), epcFemale.contains(read.epc), finished && prefs.announceFinish());
+                    lastSaid = racerKey.substring(2) + (finished && prefs.announceFinish() ? " finished" : "");
                 }
             }
             Intent status = statusIntent(null);

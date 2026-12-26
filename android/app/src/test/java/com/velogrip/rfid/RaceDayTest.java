@@ -128,6 +128,62 @@ public class RaceDayTest {
         assertEquals("89 rides on", 3, store.passingsForEpc("c89").size());
     }
 
+    /** "55" on every lap, "55 סיים" on the last one, whichever way it became the last. */
+    @Test
+    public void theLastLapIsSaidAsAFinish() {
+        long gun = race();
+        prefs.setSpeakBib(true);
+        BridgeService b = org.robolectric.Robolectric.buildService(BridgeService.class).create().get();
+        assertEquals("31", said(b, "c31", gun, 700));
+        assertEquals("80", said(b, "c80", gun, 710));
+        assertEquals("89", said(b, "c89", gun, 1000));
+        assertEquals("31", said(b, "c31", gun, 1400));
+        assertEquals("80", said(b, "c80", gun, 1500));
+        assertEquals("all three laps", "31 finished", said(b, "c31", gun, 2100));
+        assertEquals("80 finished", said(b, "c80", gun, 2200));
+        assertEquals("one short, the leader being in", "89 finished", said(b, "c89", gun, 2400));
+        assertEquals("standing by the gate: silence", null, said(b, "c89", gun, 2500));
+        prefs.setAnnounceFinish(false);
+        assertEquals("switched off", "45", said(b, "c45", gun, 2600));
+    }
+
+    @Test
+    public void withOneLapTheNumberIsEnough() {
+        long gun = race();
+        prefs.setSpeakBib(true);
+        prefs.setRaceLaps(1);
+        BridgeService b = org.robolectric.Robolectric.buildService(BridgeService.class).create().get();
+        assertEquals("31", said(b, "c31", gun, 700));
+    }
+
+    @Test
+    public void aFinishMarkedByHandIsSaidAsOne() {
+        long gun = race();
+        mark("c31", gun, 700);
+        assertFalse("a lap", FinishCall.isFinish(prefs, store, "31", gun + 700_000L));
+        mark("c31", gun, 2100);
+        assertFalse(FinishCall.isFinish(prefs, store, "31", gun + 2_100_000L));
+        mark("c31", gun, 1400); // the one missed, filled in: now 2100 is the finish, not this
+        assertFalse(FinishCall.isFinish(prefs, store, "31", gun + 1_400_000L));
+        assertTrue(FinishCall.isFinish(prefs, store, "31", gun + 2_100_000L));
+        mark("c80", gun, 2200);
+        assertTrue("the leader is in", FinishCall.isFinish(prefs, store, "80", gun + 2_200_000L));
+        assertFalse(FinishCall.isFinish(prefs, store, "404", gun));
+    }
+
+    @Test
+    public void theFinishInWords() {
+        assertEquals("55 סיים", BibVoice.finishLine(app, "55", false, true));
+        assertEquals("55 סיימה", BibVoice.finishLine(app, "55", true, true));
+        assertEquals("55 finished", BibVoice.finishLine(app, "55", false, false));
+    }
+
+    private String said(BridgeService b, String chip, long gun, int secs) {
+        b.lastSaid = null;
+        read(b, chip, gun, secs);
+        return b.lastSaid;
+    }
+
     private Prefs prefs;
     private com.velogrip.rfid.db.RaceStore store;
 

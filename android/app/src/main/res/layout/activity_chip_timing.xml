@@ -538,6 +538,16 @@
                 <Switch android:id="@+id/swSpeakBib" style="@style/RacerSwitch" />
             </LinearLayout>
             <LinearLayout
+                android:id="@+id/rowAnnounceFinish"
+                style="@style/ChipRow"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_home_row"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="10dp">
+                <TextView style="@style/ChipLabel" android:textSize="16sp" android:text="@string/announce_finish" />
+                <Switch android:id="@+id/swAnnounceFinish" style="@style/RacerSwitch" />
+            </LinearLayout>
+            <LinearLayout
                 android:id="@+id/rowAnnounceWinner"
                 style="@style/ChipRow"
                 android:layout_marginTop="6dp"

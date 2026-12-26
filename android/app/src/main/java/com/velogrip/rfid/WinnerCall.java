@@ -56,11 +56,13 @@ final class WinnerCall {
 
     /** The app's strings in Hebrew, whatever language the app is set to: the
      *  winner is always called in Hebrew, by the Hebrew voice. */
-    static Context hebrew(Context ctx) {
+    static Context hebrew(Context ctx) { return in(ctx, new java.util.Locale("iw")); }
+
+    static Context in(Context ctx, java.util.Locale language) {
         try {
             android.content.res.Configuration c =
                     new android.content.res.Configuration(ctx.getResources().getConfiguration());
-            c.setLocale(new java.util.Locale("iw"));
+            c.setLocale(language);
             return ctx.createConfigurationContext(c);
         } catch (RuntimeException e) {
             return ctx;
