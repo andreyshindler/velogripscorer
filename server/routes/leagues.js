@@ -16,6 +16,7 @@ const { isTimeOnlySport } = require('../race-results');
 const { niceName, disposition, leagueAbout } = require('../filenames');
 const { canView } = require('./contests');
 const { externalSql } = require('../external-results');
+const { leagueStar } = require('../league-star');
 const { podiumOdds, racesMovement } = require('../league-odds');
 
 const router = express.Router();
@@ -25,7 +26,22 @@ function getLeague(id) {
 }
 
 function leagueJson(league) {
-  return { ...league, settings: normalizeSettings(league.settings) };
+  // The outstanding rider is told by starView alone: who was ruled out, and a
+  // pick not published yet, are for the league's manager only.
+  const { star_on, star_bib, star_barred, ...rest } = league;
+  return { ...rest, settings: normalizeSettings(league.settings) };
+}
+
+/** The outstanding rider as this viewer may see it: null while it is hidden. */
+function starView(league, races, individual, user) {
+  const manage = canManageLeague(league, user);
+  if (!manage && !league.star_on) return null;
+  let barred = [];
+  try { barred = JSON.parse(league.star_barred || '[]'); } catch { /* none */ }
+  const star = leagueStar(races, individual, { bib: league.star_bib, barred });
+  if (manage) return { on: !!league.star_on, manage: true, ...star };
+  const open = ({ barred: out, ...c }) => c;
+  return { on: true, ...star, winner: star.winner && open(star.winner), candidates: star.candidates.filter((c) => !c.barred).map(open) };
 }
 
 // Any logged-in user may create a league; only its creator (or an admin) may
@@ -222,7 +238,7 @@ router.get('/leagues/:id/standings', async (req, res) => {
     for (const g of before.individual) g.rows.forEach((row, i) => prevRider.set(`${g.distance}|${g.gender}|${g.category}|${row.bib}`, i + 1));
     for (const g of individual) for (const row of g.rows) row.prev_place = prevRider.get(`${g.distance}|${g.gender}|${g.category}|${row.bib}`) ?? null;
   }
-  res.json({ league: leagueJson(league), races: raceList, individual, teams, meta, roster: leagueRoster(races) });
+  res.json({ league: leagueJson(league), races: raceList, individual, teams, meta, roster: leagueRoster(races), star: starView(league, races, individual, req.user) });
 });
 
 // ---- one rider's season ("my number") ----
@@ -424,6 +440,40 @@ router.patch('/leagues/:id', requireAuth, (req, res) => {
   }
   auditLog(req.user.id, 'league.update', 'league', league.id, '');
   res.json({ league: leagueJson(getLeague(league.id)) });
+});
+
+// The outstanding rider: { on } shows or hides it, { bib } picks one of those
+// who qualify ('' takes the pick back), { barred: { bib, on } } rules a rider
+// out for a disciplinary offence, or back in.
+router.patch('/leagues/:id/star', requireAuth, (req, res) => {
+  const league = getLeague(req.params.id);
+  if (!league || !canSeeLeague(league, req.user)) return res.status(404).json({ error: 'league not found' });
+  if (!canManageLeague(league, req.user)) return res.status(403).json({ error: 'not your league' });
+  const { on, bib, barred } = req.body || {};
+  const { races, individual } = leagueSeason(league, req.user);
+  if (on !== undefined) {
+    db.prepare('UPDATE leagues SET star_on = ? WHERE id = ?').run(on ? 1 : 0, league.id);
+    auditLog(req.user.id, 'league.star', 'league', league.id, on ? 'on' : 'off');
+  }
+  if (barred !== undefined) {
+    const who = String((barred && barred.bib) || '').trim();
+    if (!who) return res.status(400).json({ error: 'bib required' });
+    let list = [];
+    try { list = JSON.parse(league.star_barred || '[]'); } catch { /* start over */ }
+    list = list.filter((b) => b !== who);
+    if (barred.on) list.push(who);
+    db.prepare('UPDATE leagues SET star_barred = ? WHERE id = ?').run(JSON.stringify(list), league.id);
+    auditLog(req.user.id, 'league.star', 'league', league.id, `#${who} ${barred.on ? 'out' : 'in'}`);
+  }
+  if (bib !== undefined) {
+    const who = String(bib || '').trim();
+    const { over, candidates } = starView(getLeague(league.id), races, individual, req.user);
+    if (who && !over) return res.status(409).json({ error: 'the season is not over yet' });
+    if (who && !candidates.some((c) => c.bib === who && c.ok && !c.barred)) return res.status(400).json({ error: 'this rider does not qualify' });
+    db.prepare('UPDATE leagues SET star_bib = ? WHERE id = ?').run(who, league.id);
+    auditLog(req.user.id, 'league.star', 'league', league.id, who ? `#${who}` : '-');
+  }
+  res.json({ star: starView(getLeague(league.id), races, individual, req.user) });
 });
 
 router.delete('/leagues/:id', requireAuth, (req, res) => {

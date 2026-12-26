@@ -409,6 +409,12 @@ for (const stmt of [
   // races attached to it (canView in routes/contests.js), so a league can be
   // set up and tried out on the live site without anyone else seeing it.
   `ALTER TABLE leagues ADD COLUMN is_test INTEGER NOT NULL DEFAULT 0`,
+  // The season's outstanding rider (server/league-star.js): shown to everyone or
+  // only to the league's manager, the bib picked, and the bibs a disciplinary
+  // offence rules out (a JSON list only the manager ever gets).
+  `ALTER TABLE leagues ADD COLUMN star_on INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE leagues ADD COLUMN star_bib TEXT NOT NULL DEFAULT ''`,
+  `ALTER TABLE leagues ADD COLUMN star_barred TEXT NOT NULL DEFAULT '[]'`,
   // When the bot sent the operators the race's public link because it went
   // live (first gun fired). Once per race; NULL = not sent.
   `ALTER TABLE contests ADD COLUMN live_link_sent_at TEXT`,

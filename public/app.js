@@ -3775,6 +3775,7 @@ async function viewLeague(id, tab) {
         <div class="rp-body">
           ${canManage ? `<div class="rp-org"><h2>🔒 ${t('rp_org_tools')}</h2><div><a href="#/myleagues">⚙️ ${t('league_manage')}</a></div></div>` : ''}
           ${tab === 'races' ? '' : `<p class="muted rp-note lg-hint">${t('league_view_hint')}</p>`}
+          ${tab === 'individual' && data.star ? '<div id="lg-star"></div>' : ''}
           <div id="lgbody"></div>
         </div>
       </div>
@@ -3788,6 +3789,9 @@ async function viewLeague(id, tab) {
   main.querySelectorAll('[data-pdf]').forEach((b) => {
     b.onclick = () => downloadAuthed(`/leagues/${id}/standings?format=pdf&table=${b.dataset.pdf}`, `league-${id}-${b.dataset.pdf}.pdf`);
   });
+
+  const starBox = document.getElementById('lg-star');
+  if (starBox) wireLeagueStar(starBox, id, data.star, run);
 
   const body = document.getElementById('lgbody');
   if (tab === 'teams') body.innerHTML = leagueTeamsTable(teams, races);
@@ -3816,6 +3820,67 @@ async function viewLeague(id, tab) {
     body.addEventListener('input', (e) => { leagueView.q = e.target.value; drawList(); });
   }
   wireLeagueLinks(body); // clickable racer / team names -> detail modals
+}
+
+// The season's outstanding rider, above the riders' standings (the rulebook's
+// terms: server/league-star.js). Everyone sees who qualifies so far, then the
+// one picked. The manager alone gets the switch that shows or hides it, and
+// once the season is over, the list to pick from.
+function leagueStarHtml(star, run) {
+  const word = (key, c) => t(`star_${key}${run ? '_run' : ''}${c && isFemaleW(c.gender) ? '_f' : ''}`);
+  const dists = new Set(star.candidates.map((c) => c.distance || ''));
+  const group = (c) => `${dists.size > 1 && c.distance ? `${esc(c.distance)} · ` : ''}<bdi>${esc(leagueGroupName(c))}</bdi>`;
+  const team = (c) => (c.team ? `<bdi>${esc(c.team)}</bdi> · ` : '');
+  const stats = (c) => `${t(c.wins === 1 ? 'star_win' : 'star_wins', { n: c.wins })} · ${t('star_pts', { n: c.total })}`;
+  const rode = (c, of) => `<bdi dir="ltr">${c.rode}/${of}</bdi>`;
+  const sw = !star.manage ? '' : `<label class="me-kind star-sw"><span><strong>🔒 ${word('show')}</strong><small class="${star.on ? 'on' : ''}">${t(star.on ? 'star_is_on' : 'star_is_off')}</small></span>
+    <input type="checkbox" role="switch" data-star-on ${star.on ? 'checked' : ''}></label>`;
+  // To pick from: only those who qualify, and why the others do not.
+  const free = star.candidates.filter((c) => c.ok && !c.barred);
+  const pick = !star.manage || !star.over ? '' : `<section class="star is-org"><h3><span>${word('pick')}</span><small>${t('star_org_only')}</small></h3>
+    <p>${t(free.length ? 'star_pick_hint' : 'star_none_fit')}</p>
+    <ol>${star.candidates.map((c) => {
+    const can = c.ok && !c.barred, name = `star-${esc(c.bib)}`;
+    return `<li class="${can ? '' : 'no'}"><input type="radio" name="star" id="${name}" value="${esc(c.bib)}" ${can ? '' : 'disabled'} ${star.winner && star.winner.bib === c.bib ? 'checked' : ''}>
+      <label for="${name}"><b>${esc(c.name || c.bib)}</b><small>${group(c)} · ${can ? stats(c) : c.barred ? t('star_barred') : `${t('star_missed')} (${rode(c, star.done)})`}</small></label>
+      ${c.ok ? `<button data-star-bar="${esc(c.bib)}" data-out="${c.barred ? '' : 1}">${t(c.barred ? 'star_unbar' : 'star_bar')}</button>` : ''}</li>`;
+  }).join('')}</ol>
+    ${free.length ? `<div class="star-btns"><button class="btn" data-star-save>${t('star_save')}</button>${star.winner ? `<button class="btn secondary" data-star-clear>${t('star_clear')}</button>` : ''}</div>` : ''}</section>`;
+  const w = star.winner;
+  const card = !star.on ? '' : w ? `<section class="star is-won"><h3><span>⭐ ${word('season', w)}</span></h3>
+      <div class="star-w"><i aria-hidden="true">🏆</i><b>${racerLink(w.bib, w.name || w.bib)}</b><small><bdi>#${esc(w.bib)}</bdi> · ${team(w)}${group(w)}</small></div>
+      <div class="star-n"><div><b>1</b>${t('star_place')}</div><div><b>${w.wins}</b>${t('star_wins_l')}</div><div><b>${rode(w, star.done)}</b>${t('star_races_l')}</div></div></section>`
+    : `<section class="star"><h3><span>⭐ ${word('cand')}</span>${star.done ? `<small>${t('star_after', { n: star.done, m: star.total })}</small>` : ''}</h3>
+      <p>${t('star_rule', { n: star.total })}</p>
+      ${star.candidates.length ? `<ol>${star.candidates.map((c) => `<li class="${c.ok && !c.barred ? '' : 'no'}"><div><b>${racerLink(c.bib, c.name || c.bib)}</b><small>${group(c)} · ${team(c)}${t('star_pts', { n: c.total })}</small></div>
+        <em>${c.barred ? `🔒 ${t('star_barred')}` : c.ok ? `✓ ${rode(c, star.done)} ${t('star_rode')}` : t('star_missed')}</em></li>`).join('')}</ol>` : `<p>${t('league_no_scores')}</p>`}</section>`;
+  return sw + pick + card;
+}
+
+function wireLeagueStar(box, id, star, run) {
+  const draw = () => { box.innerHTML = leagueStarHtml(star, run); };
+  const save = async (body, said) => {
+    try {
+      ({ star } = await api(`/leagues/${id}/star`, { method: 'PATCH', body }));
+      toast(said);
+    } catch (err) { toast(err.message, true); }
+    draw();
+  };
+  draw();
+  wireLeagueLinks(box);
+  box.addEventListener('change', (e) => {
+    if (e.target.matches('[data-star-on]')) save({ on: e.target.checked }, t(e.target.checked ? 'star_said_on' : 'star_said_off'));
+  });
+  box.addEventListener('click', (e) => {
+    const bar = e.target.closest('[data-star-bar]');
+    if (bar) save({ barred: { bib: bar.dataset.starBar, on: !!bar.dataset.out } }, t('star_saved'));
+    else if (e.target.closest('[data-star-clear]')) save({ bib: '' }, t('star_saved'));
+    else if (e.target.closest('[data-star-save]')) {
+      const picked = box.querySelector('[name=star]:checked');
+      if (!picked) toast(t('star_pick_one'), true);
+      else save({ bib: picked.value }, t(star.on ? 'star_said_picked' : 'star_said_kept'));
+    }
+  });
 }
 
 // Everything known about a league, beside its tables: open on a wide screen,
@@ -4393,7 +4458,7 @@ function userCard(u, me) {
 // What an entry says, in the reader's words: "user.login" is au_user_login. One
 // with no words yet shows as it is stored, and the stored entry is always there
 // on hover.
-const AUDIT_ICONS = { 'user.login': '🔑', 'contest.create': '➕', 'contest.duplicate': '⧉', 'contest.delete': '🗑', 'contest.finish': '🏁', 'race.ended': '🏁', 'contest.lap-targets': '🔁', 'wave.start': '🚦', 'wave.start_sync': '🚦', 'racer.status': '🚩', 'contest.visibility': '👁', 'league.delete': '🗑', 'race.reset': '↺' };
+const AUDIT_ICONS = { 'user.login': '🔑', 'contest.create': '➕', 'contest.duplicate': '⧉', 'contest.delete': '🗑', 'contest.finish': '🏁', 'race.ended': '🏁', 'contest.lap-targets': '🔁', 'wave.start': '🚦', 'wave.start_sync': '🚦', 'racer.status': '🚩', 'contest.visibility': '👁', 'league.delete': '🗑', 'league.star': '⭐', 'race.reset': '↺' };
 const AUDIT_KINDS = { user: '👤', admin: '🛡', contest: '✏️', race: '📄', results: '✏️', wave: '🌊', tag: '📋', chip: '📋', racer: '🚩', read: '⏱️', reader: '📍', collaborator: '👥', league: '🏆', runner: '🏃', video: '🎥', email: '✉️', webhook: '🔗' };
 function auditEntry(a) {
   const key = 'au_' + a.action.replace(/[.-]/g, '_'), said = t(key);

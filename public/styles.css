@@ -1089,6 +1089,44 @@ html[dir="ltr"] .rr.p1 { background: linear-gradient(to right, rgba(245, 197, 66
 .lgi-t { font-size: 1.25rem; font-weight: 900; text-align: end; font-variant-numeric: tabular-nums; }
 .lg-more { display: block; width: 100%; padding: 9px; border-radius: 12px; border: 1px dashed var(--border-strong); background: none; color: var(--primary); font-weight: 600; font-size: .88rem; }
 
+/* The season's outstanding rider: gold on dark in both themes, the manager's
+   part of it plain. */
+.star { margin: 2px 0 16px; padding: 14px; border-radius: 18px; border: 1px solid #c9a22766; color: #fff; background: linear-gradient(150deg, #3a2f0d, #1d1a12 55%, #151a28); }
+.star h3 { margin: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 1.05rem; color: #ffe07a; }
+.star h3 small { flex: none; font-size: .76rem; font-weight: 500; color: #cdbb86; }
+.star p { margin: 6px 0 0; font-size: .8rem; line-height: 1.5; color: #b9c0d2; }
+.star ol { list-style: none; margin: 10px 0 0; padding: 0; border-top: 1px solid #ffffff1c; }
+.star li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #ffffff12; }
+.star li:last-child { border-bottom: 0; padding-bottom: 0; }
+.star li.no > :not(button) { opacity: .6; }
+.star li > div, .star li label { flex: 1; min-width: 0; }
+.star li b { display: block; font-size: 1rem; }
+.star li b a, .star-w a { color: inherit; }
+.star li small { display: block; color: #aab3c7; font-size: .78rem; line-height: 1.4; }
+.star em { flex: none; font-style: normal; font-size: .76rem; font-weight: 700; padding: 4px 9px; border-radius: 99px; background: #143020; color: #7be08a; white-space: nowrap; }
+.star li.no em { background: #2b3145; color: #c3cbe0; }
+.star-w { text-align: center; padding: 14px 0 6px; }
+.star-w i { display: grid; place-items: center; width: 84px; height: 84px; margin: 0 auto 8px; border-radius: 50%; font-size: 2.7rem; font-style: normal; background: radial-gradient(circle at 35% 30%, #ffe88f, #d9a520); box-shadow: 0 0 34px #ffcf4a66; }
+.star-w b { display: block; font-size: 1.6rem; }
+.star-w small { color: #c3cbe0; font-size: .84rem; }
+.star-n { display: flex; gap: 8px; margin-top: 10px; }
+.star-n div { flex: 1; min-width: 0; background: #ffffff10; border-radius: 12px; padding: 8px 4px; text-align: center; font-size: .76rem; color: #c3cbe0; }
+.star-n b { display: block; font-size: 1.25rem; color: #ffe07a; }
+.star.is-org { background: var(--surface); color: var(--text); border-color: var(--primary); }
+.star.is-org h3 { color: var(--text); }
+.star.is-org h3 small, .star.is-org p, .star.is-org li small { color: var(--muted); }
+.star.is-org ol, .star.is-org li { border-color: var(--border); }
+.star.is-org label { cursor: pointer; margin: 0; }
+.star.is-org [type=radio] { appearance: none; -webkit-appearance: none; flex: none; width: 22px; height: 22px; margin: 0; padding: 0; border: 2px solid var(--muted); border-radius: 50%; background: none; cursor: pointer; }
+.star.is-org [type=radio]:checked { border: 7px solid var(--primary); }
+.star.is-org [type=radio]:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.star.is-org li button { flex: none; border: 1px solid var(--border); border-radius: 10px; background: none; color: var(--danger); padding: 8px 10px; font-size: .76rem; font-weight: 600; }
+.star.is-org li.no button { color: var(--primary); }
+.star-btns { display: flex; gap: 8px; margin-top: 12px; }
+.star-btns .btn { flex: 1; justify-content: center; text-align: center; }
+.me-kind.star-sw { background: var(--surface); border: 1px solid var(--primary); border-radius: 16px; padding: 12px 14px; margin: 2px 0 12px; }
+.star-sw small.on { color: #22a05a; }
+
 .lgr { position: relative; list-style: none; margin: 0; padding: 0; }
 .lgr::before { content: ''; position: absolute; inset-block: 26px; inset-inline-start: 18px; width: 2px; background: var(--border); }
 .lgr li { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 10px; align-items: center; margin-bottom: 10px; }
