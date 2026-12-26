@@ -103,6 +103,7 @@ test('the report: time, places, laps, pace, the riders just ahead and behind', a
   assert.equal(r.ahead.gap_ms, 57000);
   assert.equal(r.behind.bib, '150');
   assert.equal(r.behind.gap_ms, 38400);
+  assert.ok(d.races.every((x) => x.sport), 'each race says its sport: the page is coloured by it');
 });
 
 test('a private round shows as under review to the public, nothing from it', async () => {

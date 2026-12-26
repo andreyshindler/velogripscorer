@@ -166,7 +166,7 @@ router.get('/users/:id/activity', (req, res) => {
   if (!user.is_public && !self) return res.status(403).json({ error: 'profile is private' });
 
   const created = db
-    .prepare(`SELECT id, title, category, status, start_at, end_at FROM contests WHERE organizer_id = ? ORDER BY created_at DESC`)
+    .prepare(`SELECT id, title, category, sport, status, start_at, end_at FROM contests WHERE organizer_id = ? ORDER BY created_at DESC`)
     .all(id);
   const joined = db
     .prepare(

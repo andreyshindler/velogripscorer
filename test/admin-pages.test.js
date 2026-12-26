@@ -86,3 +86,27 @@ test('the audit log: a header per day, and a search through all of it', () => {
   assert.equal(auditHtml(log, 'LOGIN').match(/class="item au"/g).length, 2);
   assert.match(auditHtml(log, 'zzz'), /rp_no_match/);
 });
+
+test('an audit entry in words: what was done, to what, and by whom', () => {
+  const entry = (action, extra = {}) => ({ id: 1, user_id: 1, user_name: 'Dana', action, target_type: 'contest', target_id: 9, target_name: 'Hills', details: '', created_at: '2026-12-25 10:20:30', ...extra });
+  const say = (a) => auditHtml([a], '').replace(/<h3[\s\S]*?<\/h3>/, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  assert.match(say(entry('contest.lap-targets', { details: '{"race_laps":3}' })), /au_contest_lap_targets|contest.lap-targets/);
+  assert.match(say(entry('contest.lap-targets', { details: '{"race_laps":3}' })), /Hills · mg_laps_n:3/);
+  assert.match(say(entry('tag.bulk_import', { details: '14 racers' })), /Hills · 14 racers/);
+  assert.match(say(entry('wave.start_sync', { user_id: null, user_name: null, details: 'Elite @ 2026-12-25T06:30:00.123Z via reader 8' })), /Hills · Elite au_by_app/);
+  assert.doesNotMatch(say(entry('user.login', { target_type: 'user', target_id: 1, target_name: 'Dana' })), /Dana.*Dana/);
+  assert.match(say(entry('contest.delete', { target_name: null, details: 'Gone' })), /contest 9 · Gone/);
+  // Whatever is shortened is still there in full.
+  assert.match(auditHtml([entry('wave.start_sync', { details: 'Elite @ 2026-12-25T06:30:00.123Z via reader 8' })], ''), /title="wave.start_sync · contest 9 · Elite @ 2026-12-25T06:30:00.123Z via reader 8"/);
+  assert.match(auditHtml([entry('contest.update')], 'hills'), /class="item au"/); // found by the race's name
+});
+
+test('every action the server logs has its words, in both languages', () => {
+  const dir = path.join(__dirname, '../server'), files = [...fs.readdirSync(dir).filter((f) => f.endsWith('.js')), ...fs.readdirSync(path.join(dir, 'routes')).map((f) => 'routes/' + f)];
+  const said = files.flatMap((f) => [...fs.readFileSync(path.join(dir, f), 'utf8').matchAll(/auditLog\(([^\n]*)/g)].flatMap((m) => [...m[1].split(/, *'(?:contest|user|league|entry|system|runner|comment)'/)[0].matchAll(/'([a-z]+\.[a-z_.-]+)'/g)].map((x) => x[1])));
+  const actions = new Set([...said, 'chip.add', 'chip.replace', 'admin.report_dismiss', 'admin.report_remove', 'admin.report_ban']);
+  assert.ok(actions.size > 55, String(actions.size));
+  const w = vm.createContext({ localStorage: { getItem: () => 'he', setItem() {} } });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../public/i18n.js'), 'utf8') + ';globalThis.I = I18N;', w);
+  for (const l of ['en', 'he']) assert.deepEqual([...actions].filter((a) => !w.I[l]['au_' + a.replace(/[.-]/g, '_')]), [], l);
+});

@@ -218,8 +218,11 @@ router.get('/admin/stats', (req, res) => {
 router.get('/admin/audit-log', (req, res) => {
   const rows = db
     .prepare(
-      `SELECT a.*, u.name AS user_name FROM audit_log a
-       LEFT JOIN users u ON u.id = a.user_id ORDER BY a.id DESC LIMIT 500`
+      `SELECT a.*, u.name AS user_name,
+              CASE a.target_type WHEN 'contest' THEN (SELECT title FROM contests WHERE id = a.target_id)
+                WHEN 'league' THEN (SELECT name FROM leagues WHERE id = a.target_id)
+                WHEN 'user' THEN (SELECT name FROM users WHERE id = a.target_id) END AS target_name
+       FROM audit_log a LEFT JOIN users u ON u.id = a.user_id ORDER BY a.id DESC LIMIT 500`
     )
     .all();
   res.json({ audit_log: rows });

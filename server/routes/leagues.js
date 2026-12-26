@@ -275,7 +275,7 @@ function riderReport(league, bib, user) {
 
   const raceRows = races.map((race) => {
     const c = race.contest;
-    const base = { contest_id: c.id, round: race.round, title: c.title, start_at: c.start_at, status: c.status, hidden: c.hidden, external_results: c.external };
+    const base = { contest_id: c.id, round: race.round, title: c.title, sport: c.sport, start_at: c.start_at, status: c.status, hidden: c.hidden, external_results: c.external };
     if (c.hidden) return base;
     const r = race.results.find((x) => String(x.bib || '').trim() === bib && !x.league_no_show);
     if (!r) return { ...base, entered: false };

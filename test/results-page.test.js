@@ -97,6 +97,21 @@ test('three of every group on the winners tab, and a group listed once', () => {
   assert.match(html, /2nd Rider 12/);
 });
 
+test('while the race is on, only who has finished is on the podium or has a medal', () => {
+  const c = { ...done, status: 'active' }, lap = (n) => Array.from({ length: n }, (_, i) => (i + 1) * 600000);
+  const n = c.race_laps;
+  const rows = [rider('1', 'M', 'A', lap(n), { rank: 1 }), rider('2', 'F', 'A', lap(n - 1), { rank: 2 }), rider('3', 'M', 'B', lap(n - 1), { rank: 3 })];
+  const live = raceWinners(7, rows, '', false, 'MTB XCO', c), [head, wins] = live.split('class="cat-wins"');
+  assert.match(head, /pod-name">Rider 1</);
+  assert.doesNotMatch(head, /Rider [23]/);
+  assert.match(head, /lv-now[\s\S]*rp_finishers:1[\s\S]*lv_riding_n:2/);
+  assert.doesNotMatch(wins, /1st Rider [23]/); // a last lap is not a finish
+  assert.equal((wins.match(/lv_riding_n:1/g) || []).length, 4); // women, men, A and B: one out in each
+  const over = raceWinners(7, rows, '', true, 'MTB XCO', c);
+  assert.match(over, /Rider 2</);
+  assert.doesNotMatch(over, /lv-now/);
+});
+
 test('the lap table marks the fastest of each lap and the lap a DNF stopped on', () => {
   const html = lapTimesTable(ROWS);
   assert.equal((html.match(/class="best"/g) || []).length, 3);

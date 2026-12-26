@@ -183,12 +183,26 @@ async function viewMe() {
   if (query.has('change')) return meSetup({ league_id: leagueId, bib });
   let data;
   try { data = await api(`/leagues/${leagueId}/riders/${encodeURIComponent(bib)}`); } catch (err) {
-    main.innerHTML = `<div class="card me-empty"><p>${esc(err.message)}</p><a class="btn" href="#/me?new">${t('me_try_other')}</a></div>`;
+    main.innerHTML = err.status === 404
+      ? emptyPage({ icon: '🎽', title: t('me_missing'), text: t('me_missing_why'), href: '#/me?new', label: t('me_try_other') })
+      : emptyPage({ icon: '⚠️', title: t('error_generic'), text: esc(err.message), href: '#/me?new', label: t('me_try_other') });
     return;
   }
   if (raceId) return meReport(data, Number(raceId));
   return mePage(data);
 }
+
+// The coloured header of these pages, as a race's and a league's page have it.
+function meHero({ run = true, league = true, back = '', kind = [], title, sub, acts = '', facts = '' }) {
+  return `<header class="rp-hero ${league ? 'is-league ' : ''}${run ? 'is-run' : 'is-ride'}${facts ? '' : ' me-bare'}">
+      <div class="rp-title">${back}${kind.length ? `<div class="rp-kind">${kind.map((k) => `<span>${k}</span>`).join('')}</div>` : ''}
+        ${title}<p>${sub}</p>${acts ? `<div class="me-acts">${acts}</div>` : ''}</div>
+      ${facts ? `<div class="rp-facts">${facts}</div>` : ''}</header>`;
+}
+const meTitle = (bib, text) => `<div class="me-t"><span class="me-bib">${esc(bib)}</span><h1>${text}</h1></div>`;
+const meStatBoxes = (list) => `<div class="rp-stats">${list.map(([n, label]) => `<div><b><bdi>${n}</bdi></b>${label}</div>`).join('')}</div>`;
+// Facts one under the other, each behind its icon: [icon, html].
+const meFacts = (list) => (list.length ? `<ul class="me-f">${list.map(([icon, html]) => `<li><span aria-hidden="true">${icon}</span><div>${html}</div></li>`).join('')}</ul>` : '');
 
 // ---- the form: league, number, then "is this you?" ----
 async function meSetup(current) {
@@ -200,10 +214,10 @@ async function meSetup(current) {
   const list = leagues.filter((l) => l.race_count > 0);
   const preferred = current ? String(current.league_id)
     : String((list.find((l) => l.finished_race_count > 0) || list[0] || {}).id || '');
-  main.innerHTML = `
-    <div class="card me-setup">
-      <h2>${t(current ? 'me_change_title' : rival ? 'me_add_title' : 'me_setup_title')}</h2>
-      <p class="muted">${t(rival ? 'me_add_hint' : current ? 'me_change_hint' : 'me_setup_hint')}</p>
+  main.innerHTML = `<div class="rp me-n">
+    ${meHero({ title: `<h1>🎽 ${t(current ? 'me_change_title' : rival ? 'me_add_title' : 'me_setup_title')}</h1>`,
+    sub: t(rival ? 'me_add_hint' : current ? 'me_change_hint' : 'me_setup_hint') })}
+    <div class="me-setup">
       <form id="me-form">
         <label for="me-league">${t('nav_leagues')}</label>
         <select id="me-league">${list.map((l) => `<option value="${l.id}" ${String(l.id) === preferred ? 'selected' : ''}>${esc(l.name)}${l.season && !String(l.name).includes(l.season) ? ' ' + esc(l.season) : ''}</option>`).join('')}</select>
@@ -213,7 +227,7 @@ async function meSetup(current) {
       </form>
       <div id="me-who"></div>
       ${current ? `<p class="me-note">${t('me_change_note')}</p>` : ''}
-    </div>`;
+    </div></div>`;
   if (!list.length) { document.getElementById('me-form').innerHTML = `<p class="muted">${t('league_no_scores')}</p>`; return; }
   const form = document.getElementById('me-form');
   const who = document.getElementById('me-who');
@@ -293,8 +307,8 @@ function mePage(d) {
 
   const others = saved.filter((x) => !sameBib(x, here));
   const mark = (x) => (own && sameBib(x, own) ? '👤 ' : '');
-  // "My races" as a timeline: what is done (a result, or a race missed) above,
-  // the next race highlighted with a countdown, the rest of the season faded below.
+  // "My races" down a line, as the league's page lists them: each with its
+  // result or how it was missed, and the next one marked with its countdown.
   const isOver = (r) => r.status === 'finished' && !r.hidden;
   // The next race is the soonest one not yet over (by date: rounds are not
   // always run in order).
@@ -305,7 +319,6 @@ function mePage(d) {
     const best = nextIdx >= 0 && races[nextIdx].start_at ? toInstant(races[nextIdx].start_at).getTime() : Infinity;
     if (nextIdx < 0 || at < best) nextIdx = i;
   });
-  const firstAhead = races.findIndex((r) => !isOver(r));
   const dayMs = 864e5;
   const dayOf = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x.getTime(); };
   const countdown = (iso) => {
@@ -335,75 +348,56 @@ function mePage(d) {
   const raceRow = (r, i) => {
     const kind = kindOf(r, i);
     const res = r.entered ? r.result : null;
-    const date = r.start_at ? fmtRaceDate(r.start_at).split(',')[0] : '';
-    const ext = r.external_results ? ` · 📄 ${t('external_results')}` : '';
-    const title = `<strong>R${r.round} · ${esc(r.title)}</strong>`;
-    let dot = '', sub = esc(date) + ext, side = '';
-    if (kind === 'hidden') {
-      dot = '<span class="dot future"></span>';
-      side = `<span class="pill private-pill">${t('private_review')}</span>`;
-    } else if (kind === 'done') {
-      const p = res.category_place;
-      dot = `<span class="dot ${p <= 3 ? 'm' + p : 'done'}">${p <= 3 ? p : '✓'}</span>`;
-      sub += ` · <span class="tl-pill p-done">${isOver(r) ? tm('me_finished_pill') : tm('me_provisional')}</span>`;
-      side = `<b class="me-num">${esc(res.elapsed)}</b><small>${p <= 3 ? ['🥇', '🥈', '🥉'][p - 1] + ' ' : ''}${tm('me_of', { p, n: res.category_count })}${res.points != null ? ` · ${tm('me_pts', { n: res.points })}` : ''}</small>`;
+    const d = r.start_at ? toInstant(r.start_at) : null;
+    const place = kind === 'done' ? res.category_place : 0;
+    let sub = [d ? esc(fmtRaceDate(r.start_at).split(',')[0]) : '', kind === 'next' ? startTime(r.start_at) : ''], end = '';
+    if (kind === 'hidden') end = `<span class="lgr-s">${t('private_review')}</span>`;
+    else if (kind === 'done') {
+      sub = [`${ME_MEDAL[place - 1] || ''} ${tm('me_of', { p: place, n: res.category_count })}`, res.points != null ? tm('me_pts', { n: res.points }) : '', isOver(r) ? '' : tm('me_provisional')];
+      end = `<b class="me-tm"><bdi>${esc(res.elapsed)}</bdi></b>`;
     } else if (kind === 'miss') {
-      dot = '<span class="dot miss">–</span>';
-      sub += ` · <span class="tl-pill p-miss">${missLabel(res && res.status)}</span>`;
-      side = res && res.points ? `<small>${tm('me_pts', { n: res.points })}</small>` : '';
-    } else if (kind === 'next') {
-      dot = '<span class="dot next"></span>';
-      sub = [esc(date), startTime(r.start_at), res && res.distance ? esc(res.distance) : ''].filter(Boolean).join(' · ') + ext;
-      side = `<span class="tl-pill p-next">${tm('me_next')}</span><span class="tl-cd">${countdown(r.start_at)}</span>`;
-    } else {
-      dot = '<span class="dot future"></span>';
-      side = `<small>${countdown(r.start_at)}</small>`;
-    }
-    const card = `<span class="tl-t">${title}<small>${sub}</small></span><span class="tl-r">${side}</span>`;
-    const body = kind === 'done'
-      ? `<a class="tl-card" href="#/me/${league.id}/${encodeURIComponent(rider.bib)}/${r.contest_id}">${card}</a>`
-      : `<div class="tl-card">${card}</div>`;
-    const sep = i === firstAhead && i > 0 ? `<li class="tl-sep" aria-hidden="true">${tm('me_upcoming_label')}</li>` : '';
-    return `${sep}<li class="me-race tl-${kind}">${dot}${body}</li>`;
+      sub.push(res && res.points ? tm('me_pts', { n: res.points }) : '');
+      end = `<span class="lgr-s">${missLabel(res && res.status)}</span>`;
+    } else end = `<span class="lgr-s">${countdown(r.start_at)}</span>`;
+    if (r.external_results) sub.push(`<span title="${t('external_note')}">📄 ${t('external_results')}</span>`);
+    const card = `${d ? `<span class="hr-date"><b>${d.getDate()}</b><span>${esc(d.toLocaleDateString(LANG === 'he' ? 'he-IL' : 'en-US', { month: 'short' }))}</span></span>` : '<span></span>'}
+        <div class="lgr-t"><b>${esc(r.title)}</b><small>${sub.filter(Boolean).join(' · ')}</small></div><div class="lgr-e">${end}</div>`;
+    return `<li class="${kind === 'done' ? 'done' : kind === 'next' ? 'next' : ''}"><span class="lgr-n${place >= 1 && place <= 3 ? ` m${place}` : ''}">R${r.round}</span>
+        ${kind === 'done' ? `<a class="lgr-c" href="#/me/${league.id}/${encodeURIComponent(rider.bib)}/${r.contest_id}">${card}</a>` : `<div class="lgr-c">${card}</div>`}</li>`;
   };
   const overCount = races.filter(isOver).length;
-  const bar = races.map((r, i) => `<i class="${({ done: isOver(r) ? 'done' : 'next', miss: 'miss', next: 'next' })[kindOf(r, i)] || ''}"></i>`).join('');
+  const run = isRunLeague(league.preset, (races.find((r) => r.sport) || {}).sport);
+  const season = `<div class="lg-season"><div class="lg-segs" aria-hidden="true">${races.map((r, i) => `<i class="${isOver(r) ? 'x' : i === nextIdx ? 'n' : ''}"></i>`).join('')}</div>
+      <div class="lg-rounds">${races.map((r, i) => `<span${i === nextIdx ? ' class="n"' : ''}>R${r.round}</span>`).join('')}</div></div>`;
 
-  main.innerHTML = `
-    <div class="me-page">
-      ${others.length || isSaved ? `<div class="me-switch">${[here, ...others].map((x) => sameBib(x, here)
-        ? `<span class="pill me-on">${mark(x)}#${esc(x.bib)} ${esc(x.name || rider.name)}</span>`
-        : `<a class="pill" href="#/me/${x.league_id}/${encodeURIComponent(x.bib)}">${mark(x)}#${esc(x.bib)} ${esc(x.name || '')}</a>`).join('')}
-        <a class="pill me-add" href="#/me?new">＋ ${tm('me_add')}</a></div>` : ''}
-      <div class="card me-head">
-        <div class="me-id">
-          <span class="me-bib">${esc(rider.bib)}</span>
-          <div><h2>${bdi(rider.name)}</h2>
-            <span class="muted">${esc([rider.team, meGroup(rider)].filter(Boolean).join(' · '))}</span><br>
-            <span class="muted me-league">${esc(league.name)}</span></div>
-        </div>
-        <div class="me-actions">
-          ${isSaved ? `<a class="btn small secondary" href="#/me/${league.id}/${encodeURIComponent(rider.bib)}?change">✎ ${tm('me_change')}</a>`
-            : `<button class="btn small" id="me-save">${t(own ? 'me_follow' : 'me_save')}</button>`}
-          ${isSaved ? `<button class="btn small secondary" id="me-forget">${tm('me_forget')}</button>` : ''}
-        </div>
-      </div>
-      <div class="me-stats">
-        <div><strong>${st.place || '–'}</strong><span>${st.place ? tm('me_place_of', { n: st.of }) : tm('me_place_in_group')}</span></div>
-        <div><strong>${st.total}</strong><span>${tm('me_points')}</span></div>
-        <div><strong>${raced}/${races.length}</strong><span>${tm('me_races_run')}</span></div>
-      </div>
-      ${gapLine ? `<p class="me-line">${gapLine}</p>` : ''}
-      ${trend || pace ? `<p class="me-line">⏱️ ${[trend, pace].filter(Boolean).join(' · ')}</p>` : ''}
-      ${team ? `<p class="me-line">🏢 ${tm('me_team_line', { team: bdi(team.name), place: team.place || '–', of: team.of, total: team.total, mine: team.mine })}</p>` : ''}
-      ${isOwn ? '<div class="me-push" id="me-push"></div>' : isSaved ? `<div class="me-push"><div class="me-push-row">
-        <p>👀 ${own ? tm('me_rival_note', { bib: esc(own.bib) }) : tm('me_rival_note_none')}</p>
-        <button class="btn small secondary" id="me-own">${tm('me_own')}</button></div></div>` : ''}
-      ${meOddsCard(d.odds)}
-      <div class="tl-head"><h3 class="me-h">${tm('me_my_races')}</h3><small>${tm('me_done_of', { n: overCount, total: races.length })}</small></div>
-      <div class="tl-bar" aria-hidden="true">${bar}</div>
-      <ul class="me-races tl">${races.map(raceRow).join('')}</ul>
-      <p class="muted me-small">${tm('me_best_n', { n: st.best_n })} · ${tm('me_private_note')}</p>
+  main.innerHTML = `<div class="rp me-n">
+      ${meHero({
+    run,
+    kind: [`🏆 ${esc(league.name)}`],
+    title: meTitle(rider.bib, bdi(rider.name)),
+    sub: [rider.team, ...meGroup(rider).split(' · ')].filter(Boolean).map((x) => bdi(x)).join(' · '),
+    acts: isSaved ? `<a class="rp-back" href="#/me/${league.id}/${encodeURIComponent(rider.bib)}?change">✎ ${tm('me_change')}</a>
+          <button class="rp-back" id="me-forget">${tm('me_forget')}</button>`
+      : `<button class="rp-back" id="me-save">＋ ${t(own ? 'me_follow' : 'me_save')}</button>`,
+    facts: (races.length ? season : '') + meStatBoxes([[st.place || '–', st.place ? tm('me_place_of', { n: st.of }) : tm('me_place_in_group')],
+      [st.total, tm('me_points')], [`${raced}/${races.length}`, tm('me_races_run')]]),
+  })}
+      ${others.length || isSaved ? `<div class="rp-chips me-switch">${[here, ...others].map((x) => (sameBib(x, here)
+    ? `<span class="on">${mark(x)}#${esc(x.bib)} ${esc(x.name || rider.name)}</span>`
+    : `<a href="#/me/${x.league_id}/${encodeURIComponent(x.bib)}">${mark(x)}#${esc(x.bib)} ${esc(x.name || '')}</a>`)).join('')}
+        <a class="me-add" href="#/me?new">＋ ${tm('me_add')}</a></div>` : ''}
+      <div class="me-cols"><div>
+        ${meFacts([gapLine && ['🏆', gapLine], (trend || pace) && ['⏱️', [trend, pace].filter(Boolean).join(' · ')],
+    team && ['🏢', tm('me_team_line', { team: bdi(team.name), place: team.place || '–', of: team.of, total: team.total, mine: team.mine })]].filter(Boolean))}
+        ${isOwn ? '<div class="me-push" id="me-push"></div>' : isSaved ? `<div class="me-push"><div class="me-push-row">
+          <p>👀 ${own ? tm('me_rival_note', { bib: esc(own.bib) }) : tm('me_rival_note_none')}</p>
+          <button class="btn small secondary" id="me-own">${tm('me_own')}</button></div></div>` : ''}
+        ${meOddsCard(d.odds)}
+      </div><div>
+        <h3 class="rp-sec">${tm('me_my_races')} <small>${tm('me_done_of', { n: overCount, total: races.length })}</small></h3>
+        <ol class="lgr">${races.map(raceRow).join('')}</ol>
+        <p class="muted rp-note">${tm('me_best_n', { n: st.best_n })} · ${tm('me_private_note')}</p>
+      </div></div>
     </div>`;
   meRenderPush(document.getElementById('me-push'));
   const saveBtn = document.getElementById('me-save');
@@ -489,59 +483,58 @@ function meReport(d, raceId) {
   meRival = !own || !sameBib(own, { league_id: league.id, bib: rider.bib });
   const i = races.findIndex((r) => r.contest_id === raceId);
   const race = races[i];
-  const back = `<a class="me-back" href="#/me/${league.id}/${encodeURIComponent(rider.bib)}">${LANG === 'he' ? '→' : '←'} ${tm('me_back', { name: bdi(rider.name) })}</a>`;
+  const back = `<a class="rp-back" href="#/me/${league.id}/${encodeURIComponent(rider.bib)}"><span aria-hidden="true">${LANG === 'he' ? '→' : '←'}</span> <span>${tm('me_back', { name: bdi(rider.name) })}</span></a>`;
   if (!race || race.hidden || !race.result) {
-    main.innerHTML = `<div class="me-page">${back}<div class="card me-empty"><p>${t(race && race.hidden ? 'private_review' : 'me_no_result')}</p></div></div>`;
+    main.innerHTML = emptyPage({ icon: race && race.hidden ? '🔒' : '🎽', text: t(race && race.hidden ? 'private_review' : 'me_no_result').replace('🔒 ', ''),
+      href: `#/me/${league.id}/${encodeURIComponent(rider.bib)}`, label: tm('me_back', { name: bdi(rider.name) }) });
     return;
   }
   const res = race.result;
-  const date = race.start_at ? fmtDate(race.start_at).split(',')[0] : '';
-  const head = `${back}
-    <div class="card me-head"><div class="me-id"><span class="me-bib">${esc(rider.bib)}</span>
-      <div><h2>${esc(race.title)}</h2><span class="muted">${esc(date)} · ${bdi(rider.name)}</span></div></div></div>
-    ${race.external_results ? `<p class="me-line">📄 ${t('external_note')}</p>` : ''}`;
+  const date = race.start_at ? fmtRaceDate(race.start_at).split(',')[0] : '';
+  const run = isTimeOnlySport(race.sport);
+  const head = (facts) => meHero({
+    run, league: false, back, facts,
+    kind: [`${run ? '🏃' : '🚵'} ${esc(sportLabel(race.sport))}`, `🏆 ${esc(league.name)}`],
+    title: meTitle(rider.bib, esc(race.title)),
+    sub: `${esc(date)} · ${bdi(rider.name)}`,
+  });
+  const full = `<a class="btn secondary mw-b" href="#/results/${race.contest_id}/full">${tm('me_full_results')} ${arrow()}</a>
+      ${race.external_results ? `<p class="muted rp-note">📄 ${t('external_note')}</p>` : ''}`;
   if (res.status !== 'finished') {
-    main.innerHTML = `<div class="me-page">${head}
-      <p class="me-line">${meStatus(res.status)}${res.points ? ' · ' + tm('me_dnf_points', { n: res.points }) : ''}</p>
-      ${meMoveCard(res.league_after)}
-      <a class="btn secondary" href="#/results/${race.contest_id}/full">${tm('me_full_results')}</a></div>`;
+    main.innerHTML = `<div class="rp me-n">${head(meStatBoxes([[meStatus(res.status), res.points ? tm('me_dnf_points', { n: res.points }) : t('status')]]))}
+      <div class="me-cols"><div>${meMoveCard(res.league_after)}</div><div>${full}</div></div></div>`;
     return;
   }
 
   const lines = [];
   // The overall podium: five deep in cycling, three in running (the server says which).
-  if (res.distance_place && res.distance_place <= (res.overall_podium || 3)) lines.push(`🏅 ${tm('me_overall_podium', { p: res.distance_place, d: esc(res.distance || t('overall')) })}`);
-  if (res.pace_ms_per_km) lines.push(`⏱️ ${tm('me_pace', { pace: mePace(res.pace_ms_per_km) })}`);
+  if (res.distance_place && res.distance_place <= (res.overall_podium || 3)) lines.push(['🏅', `${tm('me_overall_podium', { p: res.distance_place, d: esc(res.distance || t('overall')) })}`]);
+  if (res.pace_ms_per_km) lines.push(['⏱️', `${tm('me_pace', { pace: mePace(res.pace_ms_per_km) })}`]);
   // Against the previous finish over the same distance.
   const prev = races.slice(0, i).reverse().find((r) => r.result && r.result.status === 'finished' && r.result.distance === res.distance);
   if (prev) {
     const diff = prev.result.elapsed_ms - res.elapsed_ms;
-    if (diff) lines.push(diff > 0 ? `📈 ${tm('me_vs_prev_faster', { gap: meGap(diff), race: esc(prev.title) })}` : `📉 ${tm('me_vs_prev_slower', { gap: meGap(-diff), race: esc(prev.title) })}`);
+    if (diff) lines.push(diff > 0 ? ['📈', tm('me_vs_prev_faster', { gap: meGap(diff), race: esc(prev.title) })] : ['📉', tm('me_vs_prev_slower', { gap: meGap(-diff), race: esc(prev.title) })]);
   }
-  if (res.ahead) lines.push(`⬆️ ${tm('me_ahead_was', { name: bdi(res.ahead.name), gap: meGap(res.ahead.gap_ms) })}`);
-  if (res.behind) lines.push(`⬇️ ${tm('me_behind_was', { name: bdi(res.behind.name), gap: meGap(res.behind.gap_ms) })}`);
-  if (res.points != null) lines.push(`🏅 ${tm(res.counted ? 'me_points_counted' : 'me_points_not_counted', { n: res.points })}${res.team_points ? ' · ' + tm('me_team_points', { n: res.team_points, team: bdi(rider.team) }) : ''}`);
+  if (res.ahead) lines.push(['⬆️', `${tm('me_ahead_was', { name: bdi(res.ahead.name), gap: meGap(res.ahead.gap_ms) })}`]);
+  if (res.behind) lines.push(['⬇️', `${tm('me_behind_was', { name: bdi(res.behind.name), gap: meGap(res.behind.gap_ms) })}`]);
+  if (res.points != null) lines.push(['🏅', `${tm(res.counted ? 'me_points_counted' : 'me_points_not_counted', { n: res.points })}${res.team_points ? ' · ' + tm('me_team_points', { n: res.team_points, team: bdi(rider.team) }) : ''}`]);
 
   // Laps: each one, the fastest marked, and how the last compares to the first.
   const laps = res.lap_times_ms || [];
   let lapHtml = '';
   if (laps.length > 1) {
     const fastest = Math.min(...laps);
-    lapHtml = `<h3 class="me-h">${tm('me_laps')}</h3>
+    lapHtml = `<h3 class="rp-sec">${tm('me_laps')}</h3>
       <div class="me-laps">${laps.map((ms, k) => `<div class="${ms === fastest ? 'me-fast' : ''}"><strong class="me-num">${(res.lap_estimated || []).includes(k + 1) ? '≈' : ''}${meTime(ms)}</strong><span>${tm('me_lap_n', { n: k + 1 })}</span></div>`).join('')}</div>`;
     const diff = laps[0] - laps[laps.length - 1];
-    if (Math.abs(diff) >= 100) lines.unshift(diff > 0 ? `💪 ${tm('me_negative_split', { gap: meGap(diff) })}` : `🐢 ${tm('me_positive_split', { gap: meGap(-diff) })}`);
+    if (Math.abs(diff) >= 100) lines.unshift(diff > 0 ? ['💪', tm('me_negative_split', { gap: meGap(diff) })] : ['🐢', tm('me_positive_split', { gap: meGap(-diff) })]);
   }
 
-  main.innerHTML = `<div class="me-page">${head}
-    <div class="me-stats">
-      <div><strong class="me-num">${esc(res.elapsed)}</strong><span>${tm('me_time')}</span></div>
-      <div><strong>${res.category_place}/${res.category_count}</strong><span>${tm('me_in_category')}</span></div>
-      <div><strong>${res.distance_place <= (res.overall_podium || 3) ? '🏅 ' : ''}${res.distance_place}/${res.distance_count}</strong><span>${tm('me_in_distance', { d: esc(res.distance || t('overall')) })}</span></div>
-    </div>
-    ${meMoveCard(res.league_after)}
-    ${lapHtml}
-    ${lines.map((l) => `<p class="me-line">${l}</p>`).join('')}
-    <a class="btn secondary" href="#/results/${race.contest_id}/full">${tm('me_full_results')}</a>
-  </div>`;
+  const medal = res.distance_place <= (res.overall_podium || 3) ? '🏅 ' : '';
+  main.innerHTML = `<div class="rp me-n">
+    ${head(meStatBoxes([[esc(res.elapsed), tm('me_time')], [`${res.category_place}/${res.category_count}`, tm('me_in_category')],
+    [`${medal}${res.distance_place}/${res.distance_count}`, tm('me_in_distance', { d: esc(res.distance || t('overall')) })]]))}
+    <div class="me-cols"><div>${meMoveCard(res.league_after)}${lapHtml}</div>
+      <div>${meFacts(lines)}${full}</div></div></div>`;
 }

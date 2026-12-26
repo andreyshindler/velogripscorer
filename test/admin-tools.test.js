@@ -88,3 +88,12 @@ test('reset is refused when ALLOW_TEST_RESET is off', async () => {
   assert.equal(r.status, 403);
   process.env.ALLOW_TEST_RESET = '1';
 });
+
+test('the audit log names the race, league or user each entry is about', async () => {
+  const c = (await request(app).post('/api/contests').set(auth(admin)).send({ title: 'Named race', kind: 'race', sport: 'Running', start_at: '2027-01-05T07:00:00Z', end_at: '2027-01-05T09:00:00Z' })).body;
+  const log = async () => (await request(app).get('/api/admin/audit-log').set(auth(admin))).body.audit_log.filter((a) => a.target_type === 'contest' && a.target_id === c.id);
+  assert.equal((await log())[0].target_name, 'Named race');
+  await request(app).delete(`/api/contests/${c.id}`).set(auth(admin));
+  const [gone] = await log();
+  assert.deepEqual([gone.action, gone.target_name, gone.details], ['contest.delete', null, 'Named race']);
+});
