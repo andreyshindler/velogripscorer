@@ -84,6 +84,8 @@ public class RaceTimingActivity extends BaseActivity {
     private View cameraBanner;
     /** Leader rule: racers still out who will finish short, and by how many laps. */
     private final java.util.Map<String, Integer> shortByBib = new java.util.HashMap<>();
+    /** Race time at each on-course rider's last lap, for their tile: "50:21". */
+    private final java.util.Map<String, String> totalByBib = new java.util.HashMap<>();
 
     // ---- start gate: who has been read since the gun, while the roll call decides ----
     private TextView startGateStrip;
@@ -1001,6 +1003,7 @@ public class RaceTimingActivity extends BaseActivity {
         // Laps completed so far per bib, for the "On lap X/Y" tiles.
         java.util.Map<String, Integer> lapsByBib = new java.util.HashMap<>();
         java.util.Map<String, Integer> shortNow = new java.util.HashMap<>();
+        totalByBib.clear();
         int finishedCount = 0, outCount = 0; // out = DNS/DNF/DSQ, never going to finish
         for (RaceEngine.Result r : results) {
             if ("finished".equals(r.status)) { finishedBibs.add(bibKey(r.bib, "")); finishedCount++; }
@@ -1011,6 +1014,10 @@ public class RaceTimingActivity extends BaseActivity {
             if ("on_course".equals(r.status) && r.lapsDown > 0 && !r.bib.isEmpty()) shortNow.put(r.bib, r.lapsDown);
             if ("on_course".equals(r.status) && r.laps > 0 && !r.bib.isEmpty()) {
                 lapsByBib.put(r.bib, r.laps);
+                // Whole seconds, cut and not rounded, as the clock beside it reads.
+                if (r.lapElapsed.length > 0) {
+                    totalByBib.put(r.bib, RaceEngine.formatElapsed(Math.max(0, lastCrossing(r)) / 1000 * 1000, 0));
+                }
             }
         }
         // A racer who was a no-show a moment ago and is not one now has been
@@ -1373,8 +1380,8 @@ public class RaceTimingActivity extends BaseActivity {
      * Leaders tab: who leads each distance right now — by laps, then by the
      * time of the latest crossing (the results' order), so it shows the race
      * as it stands on the course, not only who has finished. Per row: place
-     * (gold, silver, bronze), bib, name, lap dots, the last lap's time and the
-     * gap to the leader (or how many laps behind). ✓ finished, −1 will finish short.
+     * (gold, silver, bronze), bib, name, lap dots, the race time so far (final
+     * and green once finished), the last lap's time and the gap to the leader (or how many laps behind). ✓ finished, −1 will finish short.
      */
     private void renderLeaders(List<RaceEngine.Result> results) {
         LinearLayout box = findViewById(R.id.progressBox);
@@ -1457,17 +1464,20 @@ public class RaceTimingActivity extends BaseActivity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         rlp.bottomMargin = dp(1);
         row.setLayoutParams(rlp);
+        int totalW = 72 + 8 * Math.max(1, dec); // room for 1:12:28.4, and for each digit more
+        boolean oneLap = target == 1;           // there the lap is the race: one time, not two
         if (r == null) {
             String[] h = {"#", getString(R.string.bib_col), getString(R.string.name_col),
-                    getString(R.string.leaders_laps_col), getString(R.string.leaders_last_lap_col),
-                    getString(R.string.leaders_gap_col)};
-            int[] w = {50, 52, 0, 70, 78, 74};
+                    getString(R.string.leaders_laps_col), getString(R.string.leaders_total_col),
+                    getString(R.string.leaders_last_lap_col), getString(R.string.leaders_gap_col)};
+            int[] w = {50, 52, 0, 70, totalW, 78, 74};
             for (int i = 0; i < h.length; i++) {
+                if (i == 5 && oneLap) continue;
                 TextView t = new TextView(this);
                 t.setText(h[i].toUpperCase(java.util.Locale.ROOT));
                 t.setTextSize(11);
                 t.setTypeface(null, android.graphics.Typeface.BOLD);
-                t.setTextColor(0xFF7D889E);
+                t.setTextColor(i == 4 ? 0xFFFFB27A : 0xFF7D889E);
                 t.setGravity(i == 2 ? Gravity.END : i >= 4 ? Gravity.END : Gravity.CENTER);
                 row.addView(t, w[i] == 0
                         ? new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -1534,23 +1544,32 @@ public class RaceTimingActivity extends BaseActivity {
             lc.setTextColor(0xFFC3CBE0);
             row.addView(lc, new LinearLayout.LayoutParams(dp(70), LinearLayout.LayoutParams.WRAP_CONTENT));
         }
+        // the race time so far, or the final one
+        long total = lastCrossing(r);
+        TextView tt = new TextView(this);
+        tt.setText(total == Long.MAX_VALUE ? "—" : RaceEngine.formatElapsed(Math.max(0, total), dec));
+        tt.setTextSize(15);
+        tt.setSingleLine(true);
+        tt.setTypeface(null, android.graphics.Typeface.BOLD);
+        tt.setTextColor(finished ? 0xFF5CC96B : 0xFFFFFFFF);
+        tt.setGravity(Gravity.END);
+        row.addView(tt, new LinearLayout.LayoutParams(dp(totalW), LinearLayout.LayoutParams.WRAP_CONTENT));
         // last lap
         int k = r.lapElapsed.length;
         long last = k == 0 ? 0 : k == 1 ? r.lapElapsed[0] : r.lapElapsed[k - 1] - r.lapElapsed[k - 2];
         TextView lt = new TextView(this);
         lt.setText(k == 0 ? "—" : RaceEngine.formatElapsed(Math.max(0, last), dec));
         lt.setTextSize(14);
-        lt.setTypeface(null, android.graphics.Typeface.BOLD);
-        lt.setTextColor(0xFFE8ECF4);
+        lt.setTextColor(0xFFC3CBE0);
         lt.setGravity(Gravity.END);
-        row.addView(lt, new LinearLayout.LayoutParams(dp(78), LinearLayout.LayoutParams.WRAP_CONTENT));
-        // gap: the leader's own time, +time on the same lap, or laps behind
+        if (!oneLap) row.addView(lt, new LinearLayout.LayoutParams(dp(78), LinearLayout.LayoutParams.WRAP_CONTENT));
+        // gap: +time on the same lap, or laps behind; the leader has none
         TextView g = new TextView(this);
         g.setTextSize(13);
         g.setGravity(Gravity.END);
         if (r == lead) {
-            g.setText((finished ? "✓ " : "") + RaceEngine.formatElapsed(lastCrossing(r), dec));
-            g.setTextColor(finished ? 0xFF5CC96B : 0xFFC3CBE0);
+            g.setText("—");
+            g.setTextColor(C_MUTED);
         } else if (r.laps < lead.laps) {
             int behind = lead.laps - r.laps;
             g.setText(getResources().getQuantityString(R.plurals.leaders_laps_behind, behind, behind));
@@ -1826,6 +1845,7 @@ public class RaceTimingActivity extends BaseActivity {
         sb.append('|').append(new java.util.TreeSet<>(doneBibs));
         sb.append('|').append(new java.util.TreeSet<>(pendingBibs));
         sb.append('|').append(new java.util.TreeMap<>(lapsByBib)); // lap progress -> rebuild on each new lap
+        sb.append('|').append(new java.util.TreeMap<>(totalByBib)); // ...and when a time is corrected
         // A rider read at the start mat turns from "not seen" to green at once.
         sb.append('|').append(new java.util.TreeSet<>(gateNotSeen));
         // Which waves have been gunned, and the active wave filter. Without this
@@ -1935,10 +1955,25 @@ public class RaceTimingActivity extends BaseActivity {
                         : willBeShort ? getString(R.string.will_finish_on, currentLap, target)
                         : multiLap ? getString(R.string.on_lap, currentLap, target)
                         : getString(R.string.tap_to_finish);
+                // Their race time so far, once they have a lap: "Lap 3/3 · 50:21".
+                String total = started && !waiting && !notSeen && multiLap ? totalByBib.get(r.bib) : null;
+                int totalAt = status.length() + 3;
+                if (total != null) status += " · " + total;
                 boolean tagWave = multiWave && r.wave != null && !r.wave.isEmpty();
                 if (tagWave) {
                     stripeColor = waveColor(r.wave);
-                    status = r.wave + " · " + status;
+                    // With a time to show the wave goes last: when the line is too
+                    // long it is the wave that is cut, and the stripe still tells it.
+                    status = total != null ? status + " · " + r.wave : r.wave + " · " + status;
+                }
+                CharSequence statusText = status;
+                if (total != null) {
+                    android.text.SpannableString sp = new android.text.SpannableString(status);
+                    sp.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), totalAt,
+                            totalAt + total.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    sp.setSpan(new android.text.style.ForegroundColorSpan(0xFFFFFFFF), totalAt,
+                            totalAt + total.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    statusText = sp;
                 }
                 if (showNames && r.name != null && !r.name.trim().isEmpty()) {
                     // Bib, name, status — the same tile as without names. A
@@ -1949,12 +1984,14 @@ public class RaceTimingActivity extends BaseActivity {
                     name.setEllipsize(android.text.TextUtils.TruncateAt.END);
                     tile.addView(name);
                     TextView st = compact(line(status, 11, false, stColor));
+                    st.setText(statusText);
                     st.setSingleLine(true);
                     st.setEllipsize(android.text.TextUtils.TruncateAt.END);
                     tile.addView(st);
                 } else {
                     tile.addView(line(r.bib, 24, true, bibColor));
                     TextView st = line(status, 12, false, stColor);
+                    st.setText(statusText);
                     st.setSingleLine(true);
                     st.setEllipsize(android.text.TextUtils.TruncateAt.END);
                     tile.addView(st);

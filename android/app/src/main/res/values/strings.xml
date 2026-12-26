@@ -866,6 +866,7 @@
     <string name="progress_not_started">Not started</string>
     <string name="tab_leaders">🏆 Leaders</string>
     <string name="leaders_laps_col">Laps</string>
+    <string name="leaders_total_col">Total</string>
     <string name="leaders_last_lap_col">Last lap</string>
     <string name="leaders_gap_col">Gap</string>
     <plurals name="leaders_laps_behind">

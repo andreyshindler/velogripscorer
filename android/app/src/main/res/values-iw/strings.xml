@@ -866,6 +866,7 @@
     <string name="progress_not_started">לא זינקו</string>
     <string name="tab_leaders">🏆 מובילים</string>
     <string name="leaders_laps_col">הקפות</string>
+    <string name="leaders_total_col">זמן כללי</string>
     <string name="leaders_last_lap_col">הקפה אחרונה</string>
     <string name="leaders_gap_col">פער</string>
     <plurals name="leaders_laps_behind">

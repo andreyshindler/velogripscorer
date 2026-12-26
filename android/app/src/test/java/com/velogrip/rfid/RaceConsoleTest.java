@@ -116,6 +116,52 @@ public class RaceConsoleTest {
         assertBibs(a, 28);
     }
 
+    /** Each rider's race time so far, on their tile and among the leaders. */
+    @Test
+    @Config(qualifiers = "iw-ldrtl-w600dp-h887dp-tvdpi")
+    public void raceTimeSoFar() throws Exception {
+        prefs.setLeaderEndsRace(false);
+        long gun = System.currentTimeMillis() - 78 * 60_000;
+        store.startWave("", gun, true);
+        for (int i = 0; i < 40; i++) {
+            int lap = 23 * 60 + 41 + i * 9;
+            laps("chip" + (10 + i), gun, lap, i < 30 ? 2 * lap + 26 : 0, i < 3 ? 3 * lap + 75 : 0);
+        }
+        RaceTimingActivity a = open();
+        shoot(a, "total-grid");
+        assertBibs(a, 24);
+        List<String> grid = texts(a.findViewById(R.id.bibPagerInner));
+        assertTrue(grid.toString(), grid.contains("הקפה 3/3 · 48:42")); // 13: 2 laps
+        assertTrue(grid.toString(), grid.contains("הקפה 2/3 · 28:11")); // 40: one
+        assertTrue(grid.toString(), grid.contains("הקפה 1/3"));         // 50: none yet
+        a.findViewById(R.id.tabProgress).performClick();
+        for (int i = 0; i < 10; i++) ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS);
+        shoot(a, "total-leaders");
+        ViewGroup box = a.findViewById(R.id.progressBox);
+        List<String> t = texts(box);
+        int at = t.indexOf("10"); // the leader: total, last lap, no gap
+        assertEquals("[1:12:18.0, 24:30.0, —]", t.subList(at + 2, at + 5).toString());
+        at = t.indexOf("40"); // one lap: the lap is the total
+        assertEquals("[28:11.0, 28:11.0]", t.subList(at + 2, at + 4).toString());
+        ViewGroup table = (ViewGroup) box.getChildAt(1);
+        for (int i = 0; i < 5; i++) { // times and headings on one line each
+            ViewGroup row = (ViewGroup) table.getChildAt(i);
+            for (int j = 0; j < row.getChildCount(); j++) {
+                if (row.getChildAt(j) instanceof TextView) {
+                    TextView v = (TextView) row.getChildAt(j);
+                    assertEquals(v.getText().toString(), 1, v.getLineCount());
+                }
+            }
+        }
+    }
+
+    private static List<String> texts(View v) {
+        List<String> out = new java.util.ArrayList<>();
+        if (v instanceof TextView) out.add(((TextView) v).getText().toString());
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) out.addAll(texts(((ViewGroup) v).getChildAt(i)));
+        return out;
+    }
+
     private long firstLap() {
         long gun = System.currentTimeMillis() - 85 * 60_000;
         store.startWave("", gun, true);
