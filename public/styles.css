@@ -73,7 +73,9 @@ body {
   -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
 }
 a { color: var(--primary); text-decoration: none; }
-a:hover { text-decoration: underline; }
+/* Not by touch: a phone keeps the last thing touched "hovered", and a card
+   brushed while scrolling stayed underlined all through. */
+@media (hover: hover) { a:hover { text-decoration: underline; } }
 button { font: inherit; cursor: pointer; }
 input, select, textarea {
   font: inherit; padding: 9px 11px; border: 1px solid var(--border); border-radius: var(--r-sm);
@@ -839,6 +841,7 @@ html[dir="ltr"] .tl .tl-done .tl-card { background: linear-gradient(to right, rg
 .home-race { position: relative; display: flex; gap: 12px; padding: 12px; padding-inline-start: 16px; border-radius: 18px; overflow: hidden;
   background: var(--surface); border: 1px solid var(--border); color: inherit; text-decoration: none; animation: vg-rise .5s ease both;
   transition: transform .15s, box-shadow .15s; }
+.home-race:hover, .next-race:hover, .tl-card:hover, a.item:hover { text-decoration: none; }
 .home-race:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(0, 0, 0, .18); }
 .home-race::before { content: ''; position: absolute; inset-inline-start: 0; top: 0; bottom: 0; width: 5px; background: linear-gradient(#22c55e, #16a34a); }
 .home-race.is-run::before { background: linear-gradient(#60a5fa, #2563eb); }
@@ -922,11 +925,13 @@ html[dir="ltr"] .lg-row.t1 { background: linear-gradient(to right, rgba(245, 197
 /* The stat boxes stay on one row, on a phone too (a fourth box used to wrap
    onto a row of its own); the by-sport icons sit on dark chips to stand out
    against the green. */
-.hero-stats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; max-width: 520px; margin-inline: auto; }
-.hero-stats div { min-width: 0; padding-inline: 4px; }
+.hero-stats { flex-wrap: nowrap; gap: 6px; max-width: 520px; margin-inline: auto; }
+/* As wide as what is in it, and a share of the rest: equal boxes left "172 · 60"
+   hanging out of its own on an iPhone. */
+.hero-stats div { flex: 1 1 auto; min-width: 0; padding-inline: 4px; }
 .hero-stats span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: clamp(.62rem, 2.6vw, .74rem); }
 .hero-stats b { font-size: clamp(1.1rem, 5vw, 1.35rem); }
-.hs-split { gap: 3px; flex-wrap: nowrap; margin-top: 0; opacity: 1; }
+.hs-split { gap: 3px; flex-wrap: wrap; margin-top: 0; opacity: 1; }
 .hs-split span { display: inline-flex; align-items: center; gap: 2px; padding: 0 4px; border-radius: 99px; background: rgba(0, 0, 0, .28);
   font-size: .62rem; font-weight: 700; line-height: 1.25; overflow: visible; }
 
