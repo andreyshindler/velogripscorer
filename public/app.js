@@ -1349,7 +1349,7 @@ async function viewStartLists() {
         <input id="l-organizer" value="${esc(state.user && state.user.role !== 'admin' ? state.user.name : 'VeloGrip')}" maxlength="80">
         <label for="l-location">${t('location')}</label>
         <div style="display:flex;gap:8px">
-          <input id="l-location" placeholder="${t('location_hint')}" style="flex:1">
+          <input id="l-location" dir="auto" placeholder="${t('location_hint')}" style="flex:1">
           <button type="button" class="btn small secondary" id="l-map" style="white-space:nowrap">📍 ${t('pick_on_map')}</button>
         </div>
         <label for="l-file">${t('startlist_file_label')}</label>
@@ -2952,7 +2952,7 @@ async function renderManage(box, c) {
         <label>${t('start_date')}<input name="start" type="datetime-local" value="${toLocalInput(c.start_at)}" required></label>
         <label>${t('end_date')}<input name="end" type="datetime-local" value="${toLocalInput(c.end_at)}" required></label>
         <label class="wide">${t('location')}
-          <span><input name="location" value="${esc(c.location || '')}" placeholder="${t('location_hint')}">
+          <span><input name="location" dir="auto" value="${esc(c.location || '')}" placeholder="${t('location_hint')}">
             <button type="button" class="btn small secondary" id="sched-map">📍 ${t('pick_on_map')}</button></span></label>
         <label class="wide">${t('sport')}
           <select name="sport">
@@ -3000,7 +3000,7 @@ async function renderManage(box, c) {
       </div>
       <form id="add-checkpoint" class="fm">
         <label>${t('checkpoint_name')}<input id="cp-name" required maxlength="60" placeholder="${t('checkpoint_name_ph')}"></label>
-        <label>${t('location')}<input id="cp-location" maxlength="80"></label>
+        <label>${t('location')}<input id="cp-location" dir="auto" maxlength="80"></label>
         <button class="btn small">${t('add_checkpoint')}</button>
       </form>
 

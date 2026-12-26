@@ -1441,3 +1441,10 @@ body:not(.signed-in) #lang-toggle { margin-inline-end: -8px; }
 @media (max-width: 760px), (pointer: coarse) {
   input:not(#me-bib), select, textarea { font-size: 16px !important; } /* that one is larger */
 }
+/* An iPhone draws a date field as a button of its own: wider than its box by
+   its padding, its text centred, and in a Hebrew page the day after the hour
+   ("Jan 2027 at 8:30 22"). Drawn as any other field, read left to right. */
+input:is([type=date], [type=datetime-local], [type=time]) { appearance: none; -webkit-appearance: none; box-sizing: border-box; min-width: 0; min-height: 2.75em; direction: ltr; }
+input::-webkit-date-and-time-value { margin: 0; text-align: left; }
+:root[dir="rtl"] input::-webkit-date-and-time-value { text-align: right; }
+:root[dir="rtl"] input[dir=auto]:placeholder-shown { direction: rtl; } /* nothing typed yet: the hint is Hebrew */

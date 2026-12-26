@@ -154,3 +154,9 @@ test('a place picked on the map is named shortly, in the language of the site', 
   assert.equal(page.placeName({ error: 'Unable to geocode' }), ''); // the coordinates stay
   assert.match(src, /nominatim[^`]*accept-language=\$\{LANG\}/);
 });
+
+test('a date field keeps to its box on an iPhone, its day before its hour', () => {
+  const css = read('styles.css'), rule = css.match(/input:is\(\[type=date\], \[type=datetime-local\], \[type=time\]\) \{([^}]*)\}/);
+  for (const want of ['-webkit-appearance: none', 'box-sizing: border-box', 'min-width: 0', 'direction: ltr']) assert.ok(rule[1].includes(want), want);
+  for (const m of src.matchAll(/<input[^>]*(?:name="location"|id="l-location"|id="cp-location")[^>]*/g)) assert.match(m[0], /dir="auto"/);
+});
