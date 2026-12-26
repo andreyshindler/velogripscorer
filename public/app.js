@@ -651,7 +651,7 @@ async function loadHomeSummary() {
   const n = d.next;
   if (!box || !n) return;
   const at = toInstant(n.start_at);
-  const meta = [fmtRaceDate(n.start_at), n.location, (n.distances || []).join(' / ')].filter(Boolean).map((x) => `<bdi>${esc(x)}</bdi>`).join(' · ');
+  const meta = [fmtRaceDate(n.start_at), shortPlace(n.location), (n.distances || []).join(' / ')].filter(Boolean).map((x) => `<bdi>${esc(x)}</bdi>`).join(' · ');
   box.innerHTML = `<a class="next-race" href="#/contest/${n.id}/startlist">
       <span class="nr-label"><i></i> ${t('home_next_race')}</span>
       <h3>${esc(n.title)}${n.league_names ? ` <small>· ${esc(n.league_names)}</small>` : ''}</h3>
@@ -818,7 +818,7 @@ function finishedCard(c) {
       <span class="fc-top">
         <span class="hr-date"><b>${d.getDate()}</b><span>${esc(d.toLocaleDateString(LANG === 'he' ? 'he-IL' : 'en-US', { month: 'short' }))}</span></span>
         <span class="fc-t"><strong>${esc(c.title)}</strong>
-          <small>${run ? '🏃' : '🚵'} ${esc(sportLabel(c.sport))}${c.location ? ` · 📍 ${esc(c.location)}` : ''}</small>
+          <small>${run ? '🏃' : '🚵'} ${esc(sportLabel(c.sport))}${c.location ? ` · 📍 ${esc(shortPlace(c.location))}` : ''}</small>
           ${league ? (c.league_id
     ? `<small class="league-link" data-league="${c.league_id}" role="link" tabindex="0" title="${t('open_league')}">🏆 ${esc(league)}</small>`
     : `<small>🏆 ${esc(league)}</small>`) : ''}${externalPill(c)}</span>
@@ -1272,6 +1272,15 @@ function placeName(j) {
   return [...new Set([own, a.city || a.town || a.village || ''].filter(Boolean))].join(', ');
 }
 
+// Places picked before that were stored with their districts ("Be'er Sheva,
+// Beersheba Subdistrict, South District"): only the place itself is shown. A
+// place with no district in it was typed by someone, and stays as typed.
+// server/telegram.js carries the same rule.
+function shortPlace(loc) {
+  const parts = String(loc || '').split(',').map((x) => x.trim()).filter(Boolean);
+  return parts.slice(1).some((x) => /(sub-?)?district$/i.test(x) || /^(נפת|מחוז) /.test(x)) ? parts[0] : String(loc || '');
+}
+
 // Modal map: click to drop a pin, reverse-geocode to a place name via Nominatim.
 async function pickLocationOnMap(onPick) {
   let L;
@@ -1500,7 +1509,7 @@ function startListsHtml(races, leagues) {
     return `<div class="item sla ${run ? 'is-run' : 'is-ride'}" data-row-id="${r.id}">
       <span class="hr-date"><b>${d.getDate()}</b><span>${esc(d.toLocaleDateString(LANG === 'he' ? 'he-IL' : 'en-US', { month: 'short' }))}</span>${d.getFullYear() === new Date().getFullYear() ? '' : `<span>${d.getFullYear()}</span>`}</span>
       <div class="item-t"><a href="#/contest/${r.id}/startlist">${esc(r.title)}</a>
-        <small>${run ? '🏃' : '🚵'} ${esc(sportLabel(r.sport))}${r.location ? ` · 📍 ${esc(r.location)}` : ''}</small>
+        <small>${run ? '🏃' : '🚵'} ${esc(sportLabel(r.sport))}${r.location ? ` · 📍 ${esc(shortPlace(r.location))}` : ''}</small>
         <small><b>${r.racer_count}</b> ${t(run ? 'runners_count' : 'riders_count')} · <span class="st-word ${kind}">${t(`sl_is_${kind}`)}</span></small></div>
       <button class="more-btn" data-more aria-expanded="false" aria-label="${t('more_actions')}: ${esc(r.title)}">⋯</button>
       <div class="item-a">
@@ -2070,7 +2079,7 @@ function raceHero(c, { live, back, note, facts, title }) {
   return `<header class="rp-hero ${run ? 'is-run' : 'is-ride'}"${c.photo_url ? ` style="--photo:url('${cssUrl(c.photo_url)}')"` : ''}>
       <div class="rp-title">
         ${back ? `<a class="rp-back" href="#/${back[0]}"><span aria-hidden="true">${LANG === 'he' ? '→' : '←'}</span> ${t(back[1])}</a>` : ''}
-        <div class="rp-kind">${live ? `<span class="rp-live">${t('hero_live')}</span>` : ''}<span>${run ? '🏃' : '🚵'} ${esc(sportLabel(c.sport))}</span>${c.location ? `<span>📍 ${esc(c.location)}</span>` : ''}</div>
+        <div class="rp-kind">${live ? `<span class="rp-live">${t('hero_live')}</span>` : ''}<span>${run ? '🏃' : '🚵'} ${esc(sportLabel(c.sport))}</span>${c.location ? `<span>📍 ${esc(shortPlace(c.location))}</span>` : ''}</div>
         ${title || `<h1>${esc(c.title)}</h1>`}
         <p>${esc(sp ? raceDateOnCard({ ...c, first_gun_at: sp.first_gun_at }) : fmtRaceDate(c.start_at))}${note ? ` · ${note}` : ''}</p>
       </div>
@@ -2147,7 +2156,7 @@ function raceInfoRows(c, results) {
   const waves = [...new Set(results.map((r) => r.wave).filter(Boolean))];
   const startType = waves.length > 1 ? t('waves_start') : t('mass_start');
   const loc = c.location
-    ? `${esc(c.location)} &nbsp;<a href="https://www.google.com/maps/search/${encodeURIComponent(c.location)}" target="_blank" rel="noopener" style="color:var(--primary);font-weight:600">${t('view_on_map')}</a>`
+    ? `${esc(shortPlace(c.location))} &nbsp;<a href="https://www.google.com/maps/search/${encodeURIComponent(c.location)}" target="_blank" rel="noopener" style="color:var(--primary);font-weight:600">${t('view_on_map')}</a>`
     : '–';
   // Everything about HOW the race was timed is reported by the server from what
   // actually happened, and a line it cannot answer yet is left out rather than
@@ -2402,7 +2411,7 @@ async function viewMyCheckpoints() {
     const d = toInstant(c.start_at);
     return `<div class="item cpk">
           <span class="hr-date"><b>${d.getDate()}</b><span>${esc(d.toLocaleDateString(LANG === 'he' ? 'he-IL' : 'en-US', { month: 'short' }))}</span></span>
-          <div class="item-t"><b>${esc(c.title)}</b><small>${[c.location && `📍 ${esc(c.location)}`, c.organizer_name && `${t('organizer')}: ${esc(c.organizer_name)}`].filter(Boolean).join(' · ')}</small></div>
+          <div class="item-t"><b>${esc(c.title)}</b><small>${[c.location && `📍 ${esc(shortPlace(c.location))}`, c.organizer_name && `${t('organizer')}: ${esc(c.organizer_name)}`].filter(Boolean).join(' · ')}</small></div>
           <div class="cpk-b"><div class="cpq" data-code="${esc(c.checkpoint_code || '')}"></div>
             <small>${t('checkpoint_join_code')}</small><code dir="ltr">${esc(fmtJoinCode(c.checkpoint_code))}</code>
             <button class="btn cpq-copy" data-code="${esc(c.checkpoint_code || '')}">⧉ ${t('copy')}</button></div>
@@ -2975,7 +2984,7 @@ async function renderManage(box, c) {
 
       <p id="lap-warn" style="font-size:0.8rem;color:var(--danger);font-weight:600;margin:0 0 8px;display:none"></p>
 `)}
-    ${section('when', '🗓', t('race_schedule'), `${esc(fmtRaceDate(c.start_at))}${c.location ? ` · ${esc(c.location)}` : ''}`, `
+    ${section('when', '🗓', t('race_schedule'), `${esc(fmtRaceDate(c.start_at))}${c.location ? ` · ${esc(shortPlace(c.location))}` : ''}`, `
       <form id="schedule-form" class="fm">
         <label>${t('start_date')}<input name="start" type="datetime-local" value="${toLocalInput(c.start_at)}" required></label>
         <label>${t('end_date')}<input name="end" type="datetime-local" value="${toLocalInput(c.end_at)}" required></label>
@@ -3694,7 +3703,7 @@ function leagueCard(l) {
   return `<a class="fc ${run ? 'is-run' : 'is-ride'}${l.is_test ? ' league-test' : ''}" href="#/league/${l.id}">
       <span class="fc-top"><span class="lgc-cup" aria-hidden="true">🏆</span>
         <span class="fc-t"><strong>${esc(l.name)}</strong>
-          <small>${[kind && `${run ? '🏃' : '🚵'} ${esc(kind)}`, esc(l.season || ''), l.location && `📍 ${esc(l.location)}`].filter(Boolean).join(' · ')}</small></span>
+          <small>${[kind && `${run ? '🏃' : '🚵'} ${esc(kind)}`, esc(l.season || ''), l.location && `📍 ${esc(shortPlace(l.location))}`].filter(Boolean).join(' · ')}</small></span>
         <span class="lgc-st${over ? '' : ' on'}">${over ? t('status_finished') : t('status_active')}</span></span>
       <span class="lgc-season">${seasonBar(Array.from({ length: l.race_count }, (_, i) => (i < l.finished_race_count ? 'x' : '')))}
         <small>${t('league_races_finished', { done: l.finished_race_count, total: l.race_count })} · 👥 ${l.racer_count} ${t('racers')}</small></span>
@@ -3780,7 +3789,7 @@ async function viewLeague(id, tab) {
       <header class="rp-hero is-league ${run ? 'is-run' : 'is-ride'}">
         <div class="rp-title">
           <a class="rp-back" href="#/leagues"><span aria-hidden="true">${LANG === 'he' ? '→' : '←'}</span> ${t('leagues_title')}</a>
-          <div class="rp-kind"><span>🏆 ${esc(kind)}</span>${meta.location ? `<span>📍 ${esc(meta.location)}</span>` : ''}${league.is_test ? `<span>🧪 ${t('league_test_pill')}</span>` : ''}</div>
+          <div class="rp-kind"><span>🏆 ${esc(kind)}</span>${meta.location ? `<span>📍 ${esc(shortPlace(meta.location))}</span>` : ''}${league.is_test ? `<span>🧪 ${t('league_test_pill')}</span>` : ''}</div>
           <h1>${esc(league.name)}</h1>
           <p>${[esc(league.season || ''), !races.length ? '' : done === races.length ? t('lg_final') : done ? t('lg_after', { n: done, m: races.length }) : t('lg_not_yet')].filter(Boolean).join(' · ')}</p>
         </div>
@@ -3925,7 +3934,7 @@ function leagueInfoList(league, meta) {
   const bestN = league.settings && league.settings.individual_best_n;
   const rows = [
     ...(meta.sport ? [[t('sport'), esc(sportLabel(meta.sport))]] : []),
-    ...(meta.location ? [[t('location'), `${esc(meta.location)} <a href="https://www.google.com/maps/search/${encodeURIComponent(meta.location)}" target="_blank" rel="noopener">${t('view_on_map')}</a>`]] : []),
+    ...(meta.location ? [[t('location'), `${esc(shortPlace(meta.location))} <a href="https://www.google.com/maps/search/${encodeURIComponent(meta.location)}" target="_blank" rel="noopener">${t('view_on_map')}</a>`]] : []),
     [t('series_type'), bestN ? t('series_type_points_n', { n: bestN, m: meta.race_count }) : t('series_type_points')],
     [t('series_races'), meta.race_count],
     [t('completed_races'), meta.finished_race_count],

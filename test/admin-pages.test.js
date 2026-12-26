@@ -18,6 +18,7 @@ vm.runInContext(`
   const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   const LANG = 'en', avatar = () => '', sportLabel = (s) => s || '', isTimeOnlySport = (s) => /run/i.test(s || '');
   const toInstant = (v) => new Date(String(v).replace(' ', 'T') + 'Z'), clockOf = (iso) => iso.slice(11, 19);
+  ${between('function shortPlace', '// Modal map: click')}
   ${between('const startListView', 'async function viewStartLists')}
   ${between('function startListsHtml', '// "⋯" on a card')}
   ${between('function userCard', '// Which leagues are open')}

@@ -35,7 +35,7 @@ vm.runInContext(`
   ${between('const SERVER_SAYS', '// ---------- auth')}
   ${between('function emptyPage', '// A link to another page opens it')}
   ${between('function placeName', '// Modal map: click')}
-  globalThis.page = { placeName, crossingRows, arrivalView, arrivalTimesTable, notifText, SERVER_SAYS, serverSays, raceNotFound, racePrivate,
+  globalThis.page = { placeName, shortPlace, crossingRows, arrivalView, arrivalTimesTable, notifText, SERVER_SAYS, serverSays, raceNotFound, racePrivate,
     team: (l, x) => { currentLeague = l; openTeamModal(x); return opened; }, racer: (l, b) => { currentLeague = l; opened = null; openRacerModal(b); return opened; } };
 `, ctx);
 const { page, words } = ctx;
@@ -152,6 +152,15 @@ test('a place picked on the map is named shortly, in the language of the site', 
   assert.equal(page.placeName({ display_name: 'קריית גת, נפת אשקלון, מחוז הדרום, ישראל', address: { city: 'קריית גת' } }), 'קריית גת');
   assert.equal(page.placeName({ display_name: 'פארק נחל, באר שבע, מחוז הדרום', address: { city: 'באר שבע' } }), 'פארק נחל, באר שבע');
   assert.equal(page.placeName({ error: 'Unable to geocode' }), ''); // the coordinates stay
+  // Those stored with their districts before: the place alone, on the site and in the bot.
+  const bot = require('vm').runInNewContext(`(${require('fs').readFileSync(require('path').join(__dirname, '../server/telegram.js'), 'utf8').match(/function shortPlace[\s\S]*?\n}/)[0]})`);
+  for (const short of [page.shortPlace, bot]) {
+    assert.equal(short('Sdot Negev Regional Council, Beersheba Subdistrict, South District'), 'Sdot Negev Regional Council');
+    assert.equal(short('קריית גת, נפת אשקלון, מחוז הדרום'), 'קריית גת');
+    assert.equal(short('פארק נחל, באר שבע'), 'פארק נחל, באר שבע'); // no district: as it was typed
+    assert.equal(short('יער להב'), 'יער להב');
+    assert.equal(short(null), '');
+  }
   assert.match(src, /nominatim[^`]*accept-language=\$\{LANG\}/);
 });
 

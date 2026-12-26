@@ -235,6 +235,13 @@ for (const k of Object.keys(R_MSG)) if (typeof R_MSG[k] === 'string') R_MSG[k] =
 
 // ---------- small helpers ----------
 
+// A place picked on the map before 26.12.2026 was stored with its districts;
+// only the place is said (as on the site: shortPlace in public/app.js).
+function shortPlace(loc) {
+  const parts = String(loc || '').split(',').map((x) => x.trim()).filter(Boolean);
+  return parts.slice(1).some((x) => /(sub-?)?district$/i.test(x) || /^(נפת|מחוז) /.test(x)) ? parts[0] : String(loc || '');
+}
+
 function esc(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
@@ -2398,7 +2405,7 @@ function createBotCore({ api, send, role = 'operator', crossSend, mailer = defau
     }
     if (!contest) return send.message(chatId, R_MSG.noResults, { reply_markup: runnerKeyboard() });
     const lines = [`🏁 <b>${esc(contest.title)}</b>`, `🗓 ${esc(fmtWhen(contest.start_at))}`];
-    if (contest.location) lines.push(`📍 ${esc(contest.location)}`);
+    if (contest.location) lines.push(`📍 ${esc(shortPlace(contest.location))}`);
     lines.push('', `👤 <b>${esc(mine.participant || runner.name || ('#' + bib))}</b> — #${esc(mine.bib)}`);
     const tags = [mine.category, mine.distance].filter(Boolean).map(esc).join(' · ');
     if (tags) lines.push(`🏷 ${tags}`);
@@ -2806,7 +2813,7 @@ function raceReminderMessage(c) {
     `🏁 <b>${esc(c.title)}</b>`,
     `🗓 ${esc(when)}`,
   ];
-  if (c.location) lines.push(`📍 ${esc(c.location)}`);
+  if (c.location) lines.push(`📍 ${esc(shortPlace(c.location))}`);
   const url = publicRaceUrl(c.id);
   if (url) lines.push('', `🔗 ${url}`);
   return lines.join('\n');
