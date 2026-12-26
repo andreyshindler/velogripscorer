@@ -144,7 +144,7 @@ public class RaceConsoleTest {
         at = t.indexOf("40"); // one lap: the lap is the total
         assertEquals("[28:11.0, 28:11.0]", t.subList(at + 2, at + 4).toString());
         ViewGroup table = (ViewGroup) box.getChildAt(1);
-        for (int i = 0; i < 5; i++) { // times and headings on one line each
+        for (int i = 0; i < 35; i++) { // times, gaps and headings on one line each
             ViewGroup row = (ViewGroup) table.getChildAt(i);
             for (int j = 0; j < row.getChildCount(); j++) {
                 if (row.getChildAt(j) instanceof TextView) {

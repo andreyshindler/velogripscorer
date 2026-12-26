@@ -870,7 +870,7 @@
     <string name="leaders_last_lap_col">הקפה אחרונה</string>
     <string name="leaders_gap_col">פער</string>
     <plurals name="leaders_laps_behind">
-        <item quantity="one">הקפה</item>
+        <item quantity="one">הקפה אחת</item>
         <item quantity="other">%d הקפות</item>
     </plurals>
     <string name="label_camera_check">בדיקת מצלמת סיום</string>

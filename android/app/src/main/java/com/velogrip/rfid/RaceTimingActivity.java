@@ -1428,6 +1428,7 @@ public class RaceTimingActivity extends BaseActivity {
             dn.setTextSize(12);
             dn.setLetterSpacing(0.06f);
             dn.setTypeface(null, android.graphics.Typeface.BOLD);
+            dn.setGravity(Gravity.LEFT);
             dn.setTextColor(0xFF7D889E);
             head.addView(dn, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             int[] c = counts.get(e.getKey());
@@ -1478,7 +1479,8 @@ public class RaceTimingActivity extends BaseActivity {
                 t.setTextSize(11);
                 t.setTypeface(null, android.graphics.Typeface.BOLD);
                 t.setTextColor(i == 4 ? 0xFFFFB27A : 0xFF7D889E);
-                t.setGravity(i == 2 ? Gravity.END : i >= 4 ? Gravity.END : Gravity.CENTER);
+                // RIGHT, not END: in Hebrew END turns to the left, away from the numbers.
+                t.setGravity(i == 2 ? Gravity.END : i >= 4 ? Gravity.RIGHT : Gravity.CENTER);
                 row.addView(t, w[i] == 0
                         ? new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                         : new LinearLayout.LayoutParams(dp(w[i]), LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -1552,7 +1554,7 @@ public class RaceTimingActivity extends BaseActivity {
         tt.setSingleLine(true);
         tt.setTypeface(null, android.graphics.Typeface.BOLD);
         tt.setTextColor(finished ? 0xFF5CC96B : 0xFFFFFFFF);
-        tt.setGravity(Gravity.END);
+        tt.setGravity(Gravity.RIGHT);
         row.addView(tt, new LinearLayout.LayoutParams(dp(totalW), LinearLayout.LayoutParams.WRAP_CONTENT));
         // last lap
         int k = r.lapElapsed.length;
@@ -1561,12 +1563,12 @@ public class RaceTimingActivity extends BaseActivity {
         lt.setText(k == 0 ? "—" : RaceEngine.formatElapsed(Math.max(0, last), dec));
         lt.setTextSize(14);
         lt.setTextColor(0xFFC3CBE0);
-        lt.setGravity(Gravity.END);
+        lt.setGravity(Gravity.RIGHT);
         if (!oneLap) row.addView(lt, new LinearLayout.LayoutParams(dp(78), LinearLayout.LayoutParams.WRAP_CONTENT));
         // gap: +time on the same lap, or laps behind; the leader has none
         TextView g = new TextView(this);
         g.setTextSize(13);
-        g.setGravity(Gravity.END);
+        g.setGravity(Gravity.RIGHT);
         if (r == lead) {
             g.setText("—");
             g.setTextColor(C_MUTED);
