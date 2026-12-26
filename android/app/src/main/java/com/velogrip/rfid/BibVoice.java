@@ -15,14 +15,14 @@ import java.util.concurrent.atomic.AtomicInteger;
  * stream, like the beep, so it is as loud as the beep (LoudBeep.boost).
  *
  * A bunch finish must not leave the voice reading numbers a minute behind:
- * with three numbers already waiting, the queue is dropped and the newest
- * number is read at once.
+ * with three numbers already waiting (six, when there are finishers among
+ * them), the queue is dropped and the newest number is read at once.
  */
 final class BibVoice {
 
     private static final int MAX_WAITING = 3;
-    /** Numbers in the queue, this one with them, for which there is still time to say "finished". */
-    private static final int BUNCH = 2;
+    /** Every finisher is to be heard, so a bunch of them may queue for longer. */
+    private static final int MAX_FINISHERS = 6;
 
     // Not final: the init callback below refers to it, inside the constructor.
     private volatile TextToSpeech tts;
@@ -32,9 +32,10 @@ final class BibVoice {
     private volatile boolean firstFemale;
     private volatile boolean firstFinished;
     private final AtomicInteger waiting = new AtomicInteger();
+    private boolean finishers; // there are finishers in the queue
     /** An announcement (the winner) is being spoken: numbers wait for it. */
     private volatile boolean announcing;
-    private final java.util.ArrayDeque<String> held = new java.util.ArrayDeque<>();
+    private final java.util.ArrayDeque<Held> held = new java.util.ArrayDeque<>();
     private int seq;
     private volatile long lastSayAt;
     private final Prefs prefs;
@@ -128,7 +129,7 @@ final class BibVoice {
      * Say something that must not be talked over — the winner: whatever was
      * queued is dropped and it is said at once. Numbers that cross while it is
      * being said only beep; they are held and read together right after it,
-     * the newest three, as one quick line: "ואחריו: 80, 66".
+     * the newest ones, as one quick line: "ואחריו: 80, 66".
      */
     synchronized void announce(WinnerCall.Announcement a) {
         if (a == null) return;
@@ -136,7 +137,7 @@ final class BibVoice {
         try {
             announcing = true;
             announcedAt = System.currentTimeMillis();
-            held.clear();
+            // held is kept: riders who came in during the previous winner's call
             waiting.set(0);
             LoudBeep.boostFor(app, 15_000); // heard without a reader too (see boostFor)
             if (!ready) { pendingAnnouncement = a; return; }
@@ -275,7 +276,7 @@ final class BibVoice {
         announcing = false;
         if (held.isEmpty()) return;
         StringBuilder sb = new StringBuilder();
-        for (String b : held) { if (sb.length() > 0) sb.append(", "); sb.append(b); }
+        for (Held b : held) { if (sb.length() > 0) sb.append(", "); sb.append(line(b.bib, b.female, b.finished)); }
         held.clear();
         try {
             applyChoice(false);
@@ -302,33 +303,47 @@ final class BibVoice {
      *  in the women's voice when `female`. */
     void say(String bib, boolean female) { say(bib, female, false); }
 
-    /** With `finished`, "55 סיים": the lap that was the last one, told apart from
-     *  the ones before it. In a bunch the number alone, so the voice keeps up. */
+    /** With `finished`, "55 סיים": the lap that was their last, said of every
+     *  finisher, in a bunch too. */
     synchronized void say(String bib, boolean female, boolean finished) {
         if (bib == null || bib.trim().isEmpty()) return;
         // An announcement the engine never reported done must not hold the
         // numbers for the rest of the race.
-        if (announcing && System.currentTimeMillis() - announcedAt > 15_000) announcing = false;
-        if (announcing) { // the winner is being called: wait, newest three
-            held.addLast(bib.trim());
-            while (held.size() > 3) held.removeFirst();
+        if (announcing && System.currentTimeMillis() - announcedAt > 15_000) { announcing = false; held.clear(); }
+        if (announcing) { // the winner is being called: wait, the newest
+            held.addLast(new Held(bib.trim(), female, finished));
+            boolean any = false;
+            for (Held b : held) any |= b.finished;
+            while (held.size() > (any ? MAX_FINISHERS : MAX_WAITING)) held.removeFirst();
             return;
         }
         if (!ready) { first = bib; firstFemale = female; firstFinished = finished; return; }
         LoudBeep.boostFor(app, 4_000);
         try {
             int mode = TextToSpeech.QUEUE_ADD;
-            if (waiting.get() >= MAX_WAITING) { mode = TextToSpeech.QUEUE_FLUSH; waiting.set(0); }
+            if (waiting.get() <= 0) finishers = false;
+            finishers |= finished;
+            if (waiting.get() >= (finishers ? MAX_FINISHERS : MAX_WAITING)) { mode = TextToSpeech.QUEUE_FLUSH; waiting.set(0); finishers = finished; }
             applyChoice(female);
             int n = ++seq;
             lastSayAt = System.currentTimeMillis();
             tts.playSilentUtterance(200, mode, "s" + n);
             waiting.incrementAndGet();
-            tts.speak(finished && waiting.get() <= BUNCH ? finishLine(app, bib.trim(), female, hebrew) : bib.trim(),
-                    TextToSpeech.QUEUE_ADD, null, "b" + n);
+            tts.speak(line(bib.trim(), female, finished), TextToSpeech.QUEUE_ADD, null, "b" + n);
         } catch (RuntimeException ignored) {
             // the speech engine went away (updated, killed): skip this number
         }
+    }
+
+    /** A number that crossed while an announcement was being said. */
+    private static final class Held {
+        final String bib;
+        final boolean female, finished;
+        Held(String bib, boolean female, boolean finished) { this.bib = bib; this.female = female; this.finished = finished; }
+    }
+
+    private String line(String bib, boolean female, boolean finished) {
+        return finished ? finishLine(app, bib, female, hebrew) : bib;
     }
 
     /** "55 סיים" / "55 סיימה", or in English when the tablet has no Hebrew voice. */

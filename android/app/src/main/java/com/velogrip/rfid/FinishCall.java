@@ -7,7 +7,7 @@ import com.velogrip.rfid.db.RaceStore;
  *
  * The last is the full distance, or — once the leader has ended the race for
  * their distance (XCO) — the end of the lap the rider was on. Where there are no
- * laps every crossing is a finish, so the number alone says it.
+ * laps, a run say, the one crossing is the finish. Said of every finisher.
  */
 final class FinishCall {
 
@@ -16,7 +16,6 @@ final class FinishCall {
     /** From the reader's own tally. laps: crossings with this one; cap: how many
      *  the distance is worth; leaderDoneAt: when it was ended, 0 if it was not. */
     static boolean isFinish(int laps, int cap, long atMs, long leaderDoneAt) {
-        if (cap <= 1) return false;
         return laps >= cap || (cap != Integer.MAX_VALUE && leaderDoneAt > 0 && atMs >= leaderDoneAt);
     }
 
@@ -27,7 +26,7 @@ final class FinishCall {
         try {
             for (RaceEngine.Result r : RaceResults.compute(store, prefs, false)) {
                 if (!bib.equals(r.bib)) continue;
-                if (!"finished".equals(r.status) || r.lapTarget <= 1) return false;
+                if (!"finished".equals(r.status) || r.lapTarget < 1) return false;
                 for (RaceStore.Wave w : store.waves())
                     if (w.startedAtMs != null && w.name.equals(r.wave)) return w.startedAtMs + r.elapsedMs == atMs;
                 return false;

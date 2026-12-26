@@ -788,7 +788,7 @@
     <string name="winner_body">מספר %1$s, %2$s!</string>
     <string name="winner_body_dist">במרחק %1$s: מספר %2$s, %3$s!</string>
     <string name="winner_bravo">כל הכבוד!</string>
-    <string name="announce_finish">הכרזת סיום: \"55 סיים\"</string>
+    <string name="announce_finish">הכרזת סיום לכל מסיים: \"55 סיים\"</string>
     <string name="finish_line">%1$s סיים</string>
     <string name="finish_line_f">%1$s סיימה</string>
     <string name="announce_winner">הכרזת המנצח בשמו</string>

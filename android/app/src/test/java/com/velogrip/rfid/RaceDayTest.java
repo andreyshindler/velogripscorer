@@ -148,12 +148,26 @@ public class RaceDayTest {
     }
 
     @Test
-    public void withOneLapTheNumberIsEnough() {
+    public void withoutLapsEveryCrossingIsAFinish() {
         long gun = race();
         prefs.setSpeakBib(true);
         prefs.setRaceLaps(1);
         BridgeService b = org.robolectric.Robolectric.buildService(BridgeService.class).create().get();
-        assertEquals("31", said(b, "c31", gun, 700));
+        assertEquals("31 finished", said(b, "c31", gun, 700));
+        assertEquals("80 finished", said(b, "c80", gun, 701));
+        assertEquals("89 finished", said(b, "c89", gun, 702));
+        assertEquals("once", null, said(b, "c31", gun, 900));
+        prefs.setRecordLaps(false); // a run
+        prefs.setRaceLaps(0);
+        assertEquals("60 finished", said(b, "c60", gun, 1000));
+        mark("c45", gun, 1100);
+        assertTrue("by hand", FinishCall.isFinish(prefs, store, "45", gun + 1_100_000L));
+    }
+
+    @Test
+    public void lapsWithNoCountHaveNoLast() {
+        assertFalse(FinishCall.isFinish(9, Integer.MAX_VALUE, 5000, 0));
+        assertFalse(FinishCall.isFinish(9, Integer.MAX_VALUE, 5000, 4000));
     }
 
     @Test

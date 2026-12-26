@@ -788,7 +788,7 @@
     <string name="winner_body">Number %1$s, %2$s!</string>
     <string name="winner_body_dist">In %1$s: number %2$s, %3$s!</string>
     <string name="winner_bravo">Well done!</string>
-    <string name="announce_finish">Say \"finished\" on the last lap</string>
+    <string name="announce_finish">Say \"finished\" for every finisher</string>
     <string name="finish_line">%1$s finished</string>
     <string name="finish_line_f">%1$s finished</string>
     <string name="announce_winner">Call out the winner by name</string>
