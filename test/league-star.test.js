@@ -140,7 +140,7 @@ vm.runInContext(`
   const racerLink = (bib, name) => esc(name);
   ${between('function isFemaleW', '// Sports scored on a single crossing')}
   ${between('function leagueGroupName', 'const LEAGUE_GROUP_TOP')}
-  ${between('function leagueStarHtml', 'function wireLeagueStar')}
+  ${between('const STAR_TOP', 'function wireLeagueStar')}
   globalThis.html = leagueStarHtml;`, ctx);
 const star = (more = {}, bib = '', barred = []) => ({ ...leagueStar(RACES, GROUPS, { bib, barred }), on: true, ...more });
 
@@ -159,4 +159,15 @@ test('the page: the switch and the list for the manager, a card for everyone', (
   assert.match(ctx.html(star({}, '1'), true), /star_season_run</);
   const evil = star(); evil.candidates[0].name = '<img src=x>';
   assert.doesNotMatch(ctx.html(evil), /<img/);
+});
+
+test('a long card shows three, and the rest when asked', () => {
+  const many = (n) => { const s = star(); s.candidates = Array.from({ length: n }, (_, i) => ({ ...s.candidates[0], bib: String(i), name: 'N' + i })); return s; };
+  const names = (h) => [...h.matchAll(/<b>N(\d)/g)].map((m) => m[1]).join('');
+  assert.equal(names(ctx.html(many(9))), '012');
+  assert.match(ctx.html(many(9)), /data-star-all aria-expanded="false">star_all:9/);
+  assert.equal(names(ctx.html(many(9), false, true)), '012345678');
+  assert.match(ctx.html(many(9), false, true), /star_less/);
+  assert.equal(names(ctx.html(many(4))), '0123'); // one more is no reason for a button
+  assert.doesNotMatch(ctx.html(many(4)), /data-star-all/);
 });

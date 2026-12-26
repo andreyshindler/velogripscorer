@@ -45,3 +45,33 @@ test('the manifest makes the site installable on its own prefix', async () => {
   assert.equal(m.scope, './');
   assert.ok(m.icons.some((i) => i.sizes === '512x512'));
 });
+
+test('an open page is told when a newer version of the site is up', async () => {
+  const { VERSION, FILES } = require('../server/site-version');
+  for (const url of ['/', '/index.html', '/some/page']) {
+    const res = await request(app).get(url);
+    assert.equal(res.headers['cache-control'], 'no-cache');
+    assert.match(res.text, new RegExp(`<meta name="vgs-version" content="${VERSION}">`));
+  }
+  assert.equal((await request(app).get('/api/health')).headers['x-vgs-version'], VERSION);
+  assert.equal((await request(app).get('/api/leagues/999/standings')).headers['x-vgs-version'], VERSION); // errors too
+  const html = fs.readFileSync(path.join(PUB, 'index.html'), 'utf8');
+  for (const [, src] of html.matchAll(/<script src="(?!vendor)([^"]+)"/g)) assert.ok(FILES.includes(src), `${src} is not part of the version`);
+
+  const src = fs.readFileSync(path.join(PUB, 'app.js'), 'utf8');
+  const code = src.slice(src.indexOf("let updateSkipped"), src.indexOf('let updateAskedAt'));
+  const bar = { hidden: true }, loc = { n: 0, reload() { this.n++; } };
+  const ctx = require('vm').createContext({ t: (k) => k, location: loc, document: { getElementById: () => bar, querySelector: () => ({ content: 'mine' }) } });
+  require('vm').runInContext(code + ';globalThis.note = updateNote;', ctx);
+  const said = (h) => { ctx.note(new Map(Object.entries(h))); return !bar.hidden; };
+  const tap = (what) => bar.onclick({ target: { closest: (sel) => sel === what } });
+  assert.equal(said({ 'X-VGS-Version': 'mine' }), false);
+  assert.equal(said({}), false);
+  assert.equal(said({ 'X-VGS-Version': 'older', 'X-VGS-Saved-At': 'x' }), false); // an answer saved for offline
+  assert.equal(said({ 'X-VGS-Version': 'new' }), true);
+  tap('[data-update]');
+  assert.equal(loc.n, 1);
+  tap('[data-skip]');
+  assert.equal(said({ 'X-VGS-Version': 'new' }), false); // put away
+  assert.equal(said({ 'X-VGS-Version': 'newer' }), true); // until the next one
+});

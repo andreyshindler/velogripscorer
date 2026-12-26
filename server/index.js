@@ -26,6 +26,9 @@ app.use((_req, res, next) => {
   res.setHeader('Referrer-Policy', 'same-origin');
   next();
 });
+// An open page learns from any answer that a newer site is up (site-version.js).
+const { VERSION, sendPage } = require('./site-version');
+app.use('/api', (_req, res, next) => { res.setHeader('X-VGS-Version', VERSION); next(); });
 app.use(optionalAuth);
 
 // Activity log: record every state-changing web action (not passive reads, not
@@ -91,6 +94,7 @@ app.use('/uploads', express.static(path.join(DATA_DIR, 'uploads')));
     });
   }
 }
+app.get(['/', '/index.html'], sendPage);
 app.use(
   express.static(path.join(__dirname, '..', 'public'), {
     setHeaders(res, filePath) {
@@ -111,10 +115,7 @@ app.get('/race-results/:id', (req, res) => {
   res.redirect(302, `${base}/#/results/${encodeURIComponent(req.params.id)}`);
 });
 // SPA fallback: any non-API GET serves the app shell.
-app.get(/^\/(?!api\/|uploads\/).*/, (_req, res) => {
-  res.setHeader('Cache-Control', 'no-cache'); // always revalidate the shell
-  res.sendFile(path.join(__dirname, '..', 'public', 'index.html'));
-});
+app.get(/^\/(?!api\/|uploads\/).*/, sendPage);
 
 // eslint-disable-next-line no-unused-vars
 app.use((err, _req, res, _next) => {

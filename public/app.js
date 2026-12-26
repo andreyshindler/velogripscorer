@@ -109,6 +109,7 @@ async function api(path, { method = 'GET', body, form } = {}) {
   // No connection: the service worker (sw.js) answers with the copy it saved,
   // stamped with when — or says it has none.
   if (method === 'GET') offlineNote(res.headers.get('X-VGS-Saved-At'));
+  updateNote(res.headers);
   if (res.headers.get('X-VGS-Offline')) throw new Error(t('offline_nothing_saved'));
   const data = await res.json().catch(() => ({}));
   // A 401 while we believed we were signed in means the token expired or was
@@ -506,6 +507,33 @@ function offlineNote(savedAt) {
 window.addEventListener('online', () => {
   const bar = document.getElementById('offline-bar');
   if (bar && !bar.hidden) { bar.hidden = true; route(); }
+});
+
+// "There is a new version": a page opened before the last deploy keeps running
+// the old one until it is reloaded, and a phone app on the home screen is never
+// closed. Any answer from the server tells (server/site-version.js); coming
+// back to the page asks. Nothing reloads by itself: someone may be typing.
+let updateSkipped = '';
+function updateNote(headers) {
+  const bar = document.getElementById('update-bar');
+  const meta = document.querySelector('meta[name=vgs-version]');
+  const now = headers.get('X-VGS-Version');
+  if (!bar || !meta || !now || headers.get('X-VGS-Saved-At')) return; // a saved answer tells of the past
+  const old = now !== meta.content && now !== updateSkipped;
+  if (old && bar.hidden) {
+    bar.innerHTML = `<span>✨ ${t('update_ready')}</span><button class="btn small" data-update>${t('update_now')}</button><button class="ib-x" data-skip aria-label="${t('close')}">✕</button>`;
+    bar.onclick = (e) => {
+      if (e.target.closest('[data-update]')) location.reload();
+      else if (e.target.closest('[data-skip]')) { updateSkipped = now; bar.hidden = true; }
+    };
+  }
+  bar.hidden = !old;
+}
+let updateAskedAt = Date.now();
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || Date.now() - updateAskedAt < 60_000) return;
+  updateAskedAt = Date.now();
+  fetch(`${BASE}/api/health`, { cache: 'no-store' }).then((r) => updateNote(r.headers)).catch(() => { /* no signal: next time */ });
 });
 
 // "Install VeloGrip": Android/Chrome hands us its own install prompt; an
@@ -3826,7 +3854,8 @@ async function viewLeague(id, tab) {
 // terms: server/league-star.js). Everyone sees who qualifies so far, then the
 // one picked. The manager alone gets the switch that shows or hides it, and
 // once the season is over, the list to pick from.
-function leagueStarHtml(star, run) {
+const STAR_TOP = 3; // of those in the running, before "all of them" is asked for
+function leagueStarHtml(star, run, all) {
   const word = (key, c) => t(`star_${key}${run ? '_run' : ''}${c && isFemaleW(c.gender) ? '_f' : ''}`);
   const dists = new Set(star.candidates.map((c) => c.distance || ''));
   const group = (c) => `${dists.size > 1 && c.distance ? `${esc(c.distance)} · ` : ''}<bdi>${esc(leagueGroupName(c))}</bdi>`;
@@ -3846,19 +3875,22 @@ function leagueStarHtml(star, run) {
       ${c.ok ? `<button data-star-bar="${esc(c.bib)}" data-out="${c.barred ? '' : 1}">${t(c.barred ? 'star_unbar' : 'star_bar')}</button>` : ''}</li>`;
   }).join('')}</ol>
     ${free.length ? `<div class="star-btns"><button class="btn" data-star-save>${t('star_save')}</button>${star.winner ? `<button class="btn secondary" data-star-clear>${t('star_clear')}</button>` : ''}</div>` : ''}</section>`;
+  // One more behind the button is no reason for a button.
+  const many = star.candidates.length > STAR_TOP + 1, shown = many && !all ? star.candidates.slice(0, STAR_TOP) : star.candidates;
   const w = star.winner;
   const card = !star.on ? '' : w ? `<section class="star is-won"><h3><span>⭐ ${word('season', w)}</span></h3>
       <div class="star-w"><i aria-hidden="true">🏆</i><b>${racerLink(w.bib, w.name || w.bib)}</b><small><bdi>#${esc(w.bib)}</bdi> · ${team(w)}${group(w)}</small></div>
       <div class="star-n"><div><b>1</b>${t('star_place')}</div><div><b>${w.wins}</b>${t('star_wins_l')}</div><div><b>${rode(w, star.done)}</b>${t('star_races_l')}</div></div></section>`
     : `<section class="star"><h3><span>⭐ ${word('cand')}</span>${star.done ? `<small>${t('star_after', { n: star.done, m: star.total })}</small>` : ''}</h3>
       <p>${t('star_rule', { n: star.total })}</p>
-      ${star.candidates.length ? `<ol>${star.candidates.map((c) => `<li class="${c.ok && !c.barred ? '' : 'no'}"><div><b>${racerLink(c.bib, c.name || c.bib)}</b><small>${group(c)} · ${team(c)}${t('star_pts', { n: c.total })}</small></div>
-        <em>${c.barred ? `🔒 ${t('star_barred')}` : c.ok ? `✓ ${rode(c, star.done)} ${t('star_rode')}` : t('star_missed')}</em></li>`).join('')}</ol>` : `<p>${t('league_no_scores')}</p>`}</section>`;
+      ${star.candidates.length ? `<ol>${shown.map((c) => `<li class="${c.ok && !c.barred ? '' : 'no'}"><div><b>${racerLink(c.bib, c.name || c.bib)}</b><small>${group(c)} · ${team(c)}${t('star_pts', { n: c.total })}</small></div>
+        <em>${c.barred ? `🔒 ${t('star_barred')}` : c.ok ? `✓ ${rode(c, star.done)} ${t('star_rode')}` : t('star_missed')}</em></li>`).join('')}</ol>${many ? `<button class="star-all" data-star-all aria-expanded="${!!all}">${all ? t('star_less') : t('star_all', { n: star.candidates.length })}</button>` : ''}` : `<p>${t('league_no_scores')}</p>`}</section>`;
   return sw + pick + card;
 }
 
 function wireLeagueStar(box, id, star, run) {
-  const draw = () => { box.innerHTML = leagueStarHtml(star, run); };
+  let all = false;
+  const draw = () => { box.innerHTML = leagueStarHtml(star, run, all); };
   const save = async (body, said) => {
     try {
       ({ star } = await api(`/leagues/${id}/star`, { method: 'PATCH', body }));
@@ -3873,7 +3905,11 @@ function wireLeagueStar(box, id, star, run) {
   });
   box.addEventListener('click', (e) => {
     const bar = e.target.closest('[data-star-bar]');
-    if (bar) save({ barred: { bib: bar.dataset.starBar, on: !!bar.dataset.out } }, t('star_saved'));
+    if (e.target.closest('[data-star-all]')) {
+      all = !all;
+      draw();
+      box.querySelector('[data-star-all]').focus({ preventScroll: true });
+    } else if (bar) save({ barred: { bib: bar.dataset.starBar, on: !!bar.dataset.out } }, t('star_saved'));
     else if (e.target.closest('[data-star-clear]')) save({ bib: '' }, t('star_saved'));
     else if (e.target.closest('[data-star-save]')) {
       const picked = box.querySelector('[name=star]:checked');
