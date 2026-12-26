@@ -137,3 +137,18 @@ test('those who quit apart from those who never came', () => {
   assert.equal(quitText({ ...done, status: 'active' }, rows), ''); // still riding: too early to say
   assert.equal(quitText(done, [{ ...ROWS[3], league_no_show: true }]), '');
 });
+
+test('each rider\'s own fastest lap, beside the fastest of all', () => {
+  const rows = [
+    rider('1', 'M', 'A', [600000, 1210000, 1830000], { rank: 1 }), // holds the fastest of all: ⚡ and nothing else
+    rider('2', 'M', 'A', [640000, 1260000, 1890000], { rank: 2 }), // 10:40, 10:20, 10:30
+    rider('3', 'M', 'A', [650000], { rank: 3, laps_down: 2, lap_target: 3 }), // one lap: nothing to compare
+    { ...rider('4', 'M', 'A', [700000, 1390000]), status: 'DNF', dnf_of: 3 }, // 11:40, 11:30
+  ];
+  const { html, rows: out } = list(rows);
+  const marks = out.map((r) => [...r.text.matchAll(/class="(best|own)"[^>]*>(?:⚡ )?<bdi>([\d:.]+)/g)].map((m) => `${m[1]} ${m[2]}`).join());
+  assert.deepEqual(marks, ['best 10:00.0', 'own 10:20.0', '', 'own 11:30.0']);
+  assert.match(html, /rr-key">⚡ rp_key_fastest · <b>rp_key_green<\/b>: rp_key_own</);
+  assert.match(list(rows, {}, { ...done, sport: 'Running' }).html, /rp_key_own_run</);
+  assert.doesNotMatch(list([rider('1', 'M', 'A', [600000], { rank: 1 })]).html, /rr-key/); // no laps, no key
+});

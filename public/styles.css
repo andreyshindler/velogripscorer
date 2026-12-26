@@ -950,6 +950,7 @@ html[dir="ltr"] .rr.p1 { background: linear-gradient(to right, rgba(245, 197, 66
 .rr-laps { display: flex; flex-wrap: wrap; gap: 5px; font-size: .76rem; font-variant-numeric: tabular-nums; color: var(--muted); }
 .rr-laps span { padding: 2px 7px; border-radius: 7px; background: var(--surface-2); }
 .rr-laps .best { background: var(--best-bg); color: var(--best); font-weight: 700; }
+.rr-laps .own, .rr-key b { color: var(--best); font-weight: 700; }
 .rr-time b { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
 .rr-gap { font-size: .82rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .rr-st { display: inline-block; border-radius: 8px; padding: 2px 9px; font-size: .84rem; font-weight: 700; background: var(--surface-2); color: var(--muted); }

@@ -2494,7 +2494,10 @@ function resultsList(all, absent, { live, checkpoints, editable, contest }) {
   const fastest = multi ? Math.min(...[...finished, ...riding].flatMap(lapDurations)) : 0;
   const laps = (r) => {
     const dur = multi || r.dnf_of ? lapDurations(r) : [];
-    const chips = dur.map((ms, i) => `<span${ms === fastest ? ` class="best" title="${t('rp_fastest')}"` : ''}>${ms === fastest ? '⚡ ' : ''}<bdi>${lapText(r, i, ms)}</bdi></span>`);
+    // Their own best, when there is another to compare it with; the race's
+    // fastest keeps its mark alone.
+    const own = dur.length > 1 && !dur.includes(fastest) ? dur.indexOf(Math.min(...dur)) : -1;
+    const chips = dur.map((ms, i) => `<span${ms === fastest ? ` class="best" title="${t('rp_fastest')}"` : i === own ? ` class="own" title="${t('rp_own_best')}"` : ''}>${ms === fastest ? '⚡ ' : ''}<bdi>${lapText(r, i, ms)}</bdi></span>`);
     if (r.dnf_of && dur.length < r.dnf_of) chips.push('<span class="warn">DNF</span>');
     // The checkpoints passed on the way, by name.
     for (const cp of checkpoints) {
@@ -2520,6 +2523,7 @@ function resultsList(all, absent, { live, checkpoints, editable, contest }) {
 
   const finHtml = finished.map((r, i) => (match(r) ? row(r, places[i], places[i] <= medals ? `p${places[i]}` : '', `<b><bdi>${esc(r.elapsed)}</bdi></b>`, gapText(r, lead)) : '')).join('');
   const others = (list) => list.map((r) => row(r, '–', 'out', chip(r), lapsOf(r))).join('');
+  const key = multi && [...finished, ...riding, ...rows.filter((r) => r.dnf_of)].some((r) => match(r) && lapDurations(r).length > 1);
   const lastLap = (r) => (r.lap_ms || [])[(r.lap_ms || []).length - 1] || 0;
   const bibOrder = (a, b) => bibNumW(a.bib) - bibNumW(b.bib);
   const out = (s) => rows.filter((r) => r.status === s);
@@ -2542,6 +2546,7 @@ function resultsList(all, absent, { live, checkpoints, editable, contest }) {
     ${section(t('status_not_started'), waiting.filter(match), others(waiting.filter(match)))}
     ${[['rp_not_finished', quit], ['rp_disqualified', dsq], ['rp_not_started', away]].map(([key, l]) => section(t(key), l.filter(match), others(l.filter(match)))).join('')}
     ${seen ? '' : `<p class="muted rp-note">${q ? t('rp_no_match') : t('no_results_yet')}</p>`}
+    ${key ? `<p class="muted rp-note rr-key">⚡ ${t('rp_key_fastest')} · <b>${t('rp_key_green')}</b>: ${t(isTimeOnlySport(contest.sport) ? 'rp_key_own_run' : 'rp_key_own')}</p>` : ''}
     ${lapEstNote(finished)}</div>
     ${leagueAbsentHtml(absentRows, editable, !!q)}`;
 }
