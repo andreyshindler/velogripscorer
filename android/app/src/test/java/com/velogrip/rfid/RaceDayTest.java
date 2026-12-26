@@ -192,6 +192,39 @@ public class RaceDayTest {
         assertEquals("55 finished", BibVoice.finishLine(app, "55", false, false));
     }
 
+    /** An alarm plays on the tablet and on the Bluetooth speaker, a moment apart. */
+    @Test
+    public void aBluetoothSpeakerPlaysAlone() {
+        android.media.AudioManager am = (android.media.AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
+        org.robolectric.shadows.ShadowAudioManager shadow = Shadows.shadowOf(am);
+        int music = android.media.AudioManager.STREAM_MUSIC, max = am.getStreamMaxVolume(music);
+        android.media.AudioDeviceInfo jbl = org.robolectric.shadows.AudioDeviceInfoBuilder.newBuilder()
+                .setType(android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP).build();
+        shadow.setOutputDevices(java.util.Collections.emptyList());
+        am.setStreamVolume(music, 4, 0);
+        LoudBeep.boost(app);
+        assertEquals("the tablet, muted or not", android.media.AudioAttributes.USAGE_ALARM, Speaker.usage());
+        assertEquals("the tablet's media is not touched", 4, am.getStreamVolume(music));
+
+        shadow.setOutputDevices(java.util.Collections.singletonList(jbl)); // mid-race
+        LoudBeep.boostFor(app, 1000);
+        assertEquals(android.media.AudioAttributes.USAGE_MEDIA, Speaker.usage());
+        assertEquals(music, Speaker.stream());
+        assertEquals("loud", max, am.getStreamVolume(music));
+        am.setStreamVolume(music, 9, 0);
+        LoudBeep.boostFor(app, 1000);
+        assertEquals("turned down by hand, it stays down", 9, am.getStreamVolume(music));
+
+        new Prefs(app).setBluetoothOnly(false);
+        assertEquals("switched off: both, as before", android.media.AudioAttributes.USAGE_ALARM, Speaker.usage());
+        new Prefs(app).setBluetoothOnly(true);
+        LoudBeep.restore(app);
+        assertEquals("back as it was", 4, am.getStreamVolume(music));
+
+        shadow.setOutputDevices(java.util.Collections.emptyList()); // its battery ran out
+        assertEquals("the tablet again", android.media.AudioManager.STREAM_ALARM, Speaker.stream());
+    }
+
     private String said(BridgeService b, String chip, long gun, int secs) {
         b.lastSaid = null;
         read(b, chip, gun, secs);

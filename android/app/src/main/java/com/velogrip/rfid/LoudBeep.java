@@ -11,7 +11,8 @@ import android.media.ToneGenerator;
  * tablet's notification volume happens to be (often low, and silenced by Do
  * Not Disturb). They now play on the ALARM stream, and while the race console
  * runs the alarm volume is turned all the way up; the level the tablet had
- * before is put back when timing stops.
+ * before is put back when timing stops. With a Bluetooth speaker connected they
+ * go to it alone, as media: see Speaker.
  */
 final class LoudBeep {
 
@@ -182,7 +183,7 @@ final class LoudBeep {
     private static int play(short[] s) {
         final android.media.AudioTrack track = new android.media.AudioTrack.Builder()
                 .setAudioAttributes(new android.media.AudioAttributes.Builder()
-                        .setUsage(android.media.AudioAttributes.USAGE_ALARM)
+                        .setUsage(Speaker.usage())
                         .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
                         .build())
                 .setAudioFormat(new android.media.AudioFormat.Builder()
@@ -221,6 +222,7 @@ final class LoudBeep {
      * does nothing; if timing starts meanwhile, it keeps the volume.
      */
     static synchronized void boostFor(Context ctx, long ms) {
+        Speaker.raise(ctx);
         if (savedVolume >= 0 && !momentary) return; // timing already holds it at max
         final Context app = ctx.getApplicationContext();
         try {
@@ -240,6 +242,7 @@ final class LoudBeep {
     /** Alarm volume to max for the duration of timing (remembers the old level). */
     static synchronized void boost(Context ctx) {
         momentary = false; // timing takes over a momentary boost and keeps the volume up
+        Speaker.raise(ctx);
         try {
             AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
             if (am == null) return;
@@ -251,6 +254,7 @@ final class LoudBeep {
     /** Put back the alarm volume the tablet had before boost(). */
     static synchronized void restore(Context ctx) {
         momentary = false;
+        Speaker.restore(ctx);
         if (savedVolume < 0) return;
         try {
             AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
@@ -267,7 +271,7 @@ final class LoudBeep {
         boostFor(ctx, durationMs(prefs) + 1500);
         try {
             if (synthesized(prefs)) { playSynth(prefs, prefs.beepVolume()); return; }
-            final ToneGenerator tg = new ToneGenerator(STREAM, Math.max(1, prefs.beepVolume()));
+            final ToneGenerator tg = new ToneGenerator(Speaker.stream(), Math.max(1, prefs.beepVolume()));
             tg.startTone(tone(prefs), durationMs(prefs));
             new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(tg::release, durationMs(prefs) + 200);
         } catch (RuntimeException ignored) {
@@ -289,7 +293,7 @@ final class LoudBeep {
                 }, ms + 300);
                 return;
             }
-            final ToneGenerator tg = new ToneGenerator(STREAM, Math.max(1, volume));
+            final ToneGenerator tg = new ToneGenerator(Speaker.stream(), Math.max(1, volume));
             tg.startTone(tone(prefs), durationMs(prefs));
             new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
                 tg.release();

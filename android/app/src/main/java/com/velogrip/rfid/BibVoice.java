@@ -47,9 +47,11 @@ final class BibVoice {
     private volatile int winnerRun;
     private String appliedVoice = null; // what the engine is set to, so a change is picked up
     private float appliedPitch = -1f;
+    private int appliedUsage = -1;
 
     BibVoice(Context ctx) {
         app = ctx.getApplicationContext();
+        Speaker.use(app);
         prefs = new Prefs(ctx.getApplicationContext());
         tts = new TextToSpeech(ctx.getApplicationContext(), status -> {
             if (status != TextToSpeech.SUCCESS) return;
@@ -57,10 +59,7 @@ final class BibVoice {
             if (r < 0) r = tts.setLanguage(new Locale("he", "IL"));
             hebrew = r >= 0;
             if (!hebrew) tts.setLanguage(Locale.getDefault());
-            tts.setAudioAttributes(new AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build());
+            route();
             tts.setSpeechRate(1.1f);
             applyChoice(false);
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
@@ -79,9 +78,21 @@ final class BibVoice {
         });
     }
 
+    /** On the alarm stream, or to a Bluetooth speaker alone when one is connected. */
+    private void route() {
+        int usage = Speaker.usage();
+        if (usage == appliedUsage) return;
+        appliedUsage = usage;
+        tts.setAudioAttributes(new AudioAttributes.Builder()
+                .setUsage(usage)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build());
+    }
+
     /** The voice and pitch chosen on the Reader screen; re-applied whenever they
      *  change, so a choice made mid-race takes effect on the next number. */
     private void applyChoice(boolean female) {
+        route();
         String name = prefs.voiceName(female);
         float pitch = prefs.voicePitch(female);
         if (!name.equals(appliedVoice)) {
@@ -246,7 +257,7 @@ final class BibVoice {
         final android.media.MediaPlayer mp = new android.media.MediaPlayer();
         try (android.content.res.AssetFileDescriptor fd = app.getResources().openRawResourceFd(id)) {
             mp.setAudioAttributes(new AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM) // the alarm stream, like the beep and the voice
+                    .setUsage(Speaker.usage()) // where the beep and the voice go
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build());
             mp.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());

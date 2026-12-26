@@ -495,6 +495,12 @@
     <string name="label_reader_buffered">הקורא אוגר קריאות (שורד ניתוק כבל)</string>
     <string name="hint_reader_buffered">הקורא מוסר קריאות כשנשאל במקום לשלוח כל אחת מיד. קריאה שנקלטה בזמן שהקו היה מנותק עדיין תגיע כשהוא יחזור. בדוק מול הקורא שלך לפני מרוץ.</string>
     <string name="label_beep">צפצוף בזיהוי שבב</string>
+    <string name="rd_speaker">רמקול</string>
+    <string name="label_bluetooth_only">רמקול בלוטוס: להשמיע רק ממנו</string>
+    <string name="label_bluetooth_only_help">כשרמקול מחובר, הטאבלט עצמו שותק. אם הוא מתנתק, הצליל חוזר לטאבלט לבד.</string>
+    <string name="speaker_none">🔊 אין רמקול מחובר · הצליל מהטאבלט</string>
+    <string name="speaker_alone">🔵 מחובר: %1$s · הטאבלט שותק</string>
+    <string name="speaker_both">🔵 מחובר: %1$s · הצליל גם מהטאבלט</string>
     <string name="label_start_horn">צליל זינוק</string>
     <string name="label_start_horn_help">הצופר וההכרזה בכל יריה, גם כשהצפצוף בזיהוי שבב כבוי: רגע הזינוק נשמע בסרטון הסיום.</string>
     <string name="label_appearance">מראה</string>

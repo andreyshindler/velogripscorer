@@ -301,6 +301,28 @@ public class RaceConsoleTest {
         assertTrue(!prefs.startHorn());
     }
 
+    /** The speaker row says where the sound comes out, as speakers come and go. */
+    @Test
+    @Config(qualifiers = "iw-ldrtl-w600dp-h887dp-night-tvdpi")
+    public void speakerRow() throws Exception {
+        org.robolectric.shadows.ShadowAudioManager am = org.robolectric.Shadows.shadowOf((android.media.AudioManager)
+                RuntimeEnvironment.getApplication().getSystemService(android.content.Context.AUDIO_SERVICE));
+        am.setOutputDevices(java.util.Collections.emptyList());
+        ChipTimingActivity a = Robolectric.buildActivity(ChipTimingActivity.class).setup().get();
+        a.findViewById(R.id.tabSounds).performClick();
+        ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS);
+        TextView s = a.findViewById(R.id.speakerStatus);
+        assertEquals(a.getString(R.string.speaker_none), s.getText().toString());
+        am.addOutputDevice(org.robolectric.shadows.AudioDeviceInfoBuilder.newBuilder()
+                .setType(android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP).build(), true);
+        ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS);
+        assertTrue(s.getText().toString(), s.getText().toString().endsWith("הטאבלט שותק"));
+        shoot(a, "speaker");
+        a.findViewById(R.id.swBluetoothOnly).performClick();
+        assertTrue(s.getText().toString(), s.getText().toString().endsWith("הצליל גם מהטאבלט"));
+        assertTrue(!prefs.bluetoothOnly());
+    }
+
     /** Not a race screen: only that it opens, and how it looks. */
     @Test
     @Config(qualifiers = "w600dp-h887dp-night-tvdpi")

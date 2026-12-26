@@ -130,6 +130,9 @@ public class ChipTimingActivity extends BaseActivity {
         antennaPower.setText(String.valueOf(prefs.antennaPower()));
         chipIdBib.setChecked(prefs.chipIdEqualsBib());
         startBeepLong.setChecked(prefs.startBeepLong());
+        final Switch btOnly = findViewById(R.id.swBluetoothOnly);
+        btOnly.setChecked(prefs.bluetoothOnly());
+        btOnly.setOnCheckedChangeListener((b, on) -> { prefs.setBluetoothOnly(on); showSpeaker(); });
         final Switch startHorn = findViewById(R.id.swStartHorn), beepOnRead = findViewById(R.id.swBeepOnRead);
         final View longRow = findViewById(R.id.rowStartBeepLong); // the horn's shape: nothing without it
         startHorn.setChecked(prefs.startHorn());
@@ -231,6 +234,9 @@ public class ChipTimingActivity extends BaseActivity {
         systemValue.setText(protocolLabel(prefs.protocol()));
         readerHost.setText(prefs.readerHost());
 
+        ((android.media.AudioManager) getSystemService(AUDIO_SERVICE)).registerAudioDeviceCallback(speakers, ui);
+        showSpeaker();
+
         heardFromService = false;
         onScreen = true;
         registerReceiver(bridgeReceiver, new IntentFilter(BridgeService.ACTION_STATUS));
@@ -241,9 +247,28 @@ public class ChipTimingActivity extends BaseActivity {
         ui.postDelayed(() -> { if (!heardFromService) checkReader(); }, 900);
     }
 
+    /** A Bluetooth speaker came or went while this screen is open. */
+    private final android.media.AudioDeviceCallback speakers = new android.media.AudioDeviceCallback() {
+        @Override public void onAudioDevicesAdded(android.media.AudioDeviceInfo[] d) { showSpeaker(); }
+        @Override public void onAudioDevicesRemoved(android.media.AudioDeviceInfo[] d) { showSpeaker(); }
+    };
+
+    /** Where the sounds come out right now. */
+    private void showSpeaker() {
+        TextView s = findViewById(R.id.speakerStatus);
+        if (s == null) return;
+        android.media.AudioDeviceInfo d = Speaker.bluetooth(this);
+        String name = d == null || d.getProductName() == null ? "" : d.getProductName().toString().trim();
+        if (d == null) s.setText(R.string.speaker_none);
+        else s.setText(getString(prefs.bluetoothOnly() ? R.string.speaker_alone : R.string.speaker_both,
+                name.isEmpty() ? "Bluetooth" : name));
+        s.setTextColor(d != null && prefs.bluetoothOnly() ? 0xFF3FAE50 : getColor(R.color.text_muted));
+    }
+
     @Override
     protected void onPause() {
         super.onPause();
+        ((android.media.AudioManager) getSystemService(AUDIO_SERVICE)).unregisterAudioDeviceCallback(speakers);
         onScreen = false;               // stops the re-check loop rescheduling
         ui.removeCallbacksAndMessages(null);
         try { unregisterReceiver(bridgeReceiver); } catch (IllegalArgumentException ignored) { }

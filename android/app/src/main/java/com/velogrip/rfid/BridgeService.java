@@ -141,6 +141,7 @@ public class BridgeService extends Service {
     private long registeredAt = 0;
     private android.media.ToneGenerator tone;
     private int toneVolume = -1; // volume the cached ToneGenerator was built with
+    private int toneStream = -1; // ...and the stream: a Bluetooth speaker came or went
 
     private Prefs prefs;
     private RaceStore store;
@@ -749,11 +750,14 @@ public class BridgeService extends Service {
         try {
             int vol = prefs.beepVolume();
             android.media.ToneGenerator t = tone;
-            if (t == null || toneVolume != vol) { // rebuild when the volume changed
+            Speaker.raise(this);
+            int stream = Speaker.stream();
+            if (t == null || toneVolume != vol || toneStream != stream) { // rebuild when either changed
                 if (t != null) t.release();
-                t = new android.media.ToneGenerator(LoudBeep.STREAM, vol);
+                t = new android.media.ToneGenerator(stream, vol);
                 tone = t;
                 toneVolume = vol;
+                toneStream = stream;
             }
             t.startTone(LoudBeep.tone(prefs), LoudBeep.durationMs(prefs));
         } catch (RuntimeException e) {

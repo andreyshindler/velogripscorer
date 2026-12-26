@@ -155,6 +155,9 @@ public final class Prefs {
 
     public boolean beepOnRead() { return sp.getBoolean("beepOnRead", true); }
     public void setBeepOnRead(boolean on) { sp.edit().putBoolean("beepOnRead", on).apply(); }
+    /** With a Bluetooth speaker connected, the sounds from it alone (Speaker). */
+    public boolean bluetoothOnly() { return sp.getBoolean("bluetoothOnly", true); }
+    public void setBluetoothOnly(boolean on) { sp.edit().putBoolean("bluetoothOnly", on).apply(); }
     /** Read the bib number out loud after the beep when the reader times a rider. */
     public boolean speakBib() { return sp.getBoolean("speakBib", true); }
     public void setSpeakBib(boolean on) { sp.edit().putBoolean("speakBib", on).apply(); }
