@@ -1131,6 +1131,9 @@ html[dir="ltr"] .rr.p1 { background: linear-gradient(to right, rgba(245, 197, 66
 .me-kind.star-sw { background: var(--surface); border: 1px solid var(--primary); border-radius: 16px; padding: 12px 14px; margin: 2px 0 12px; }
 .star-sw small.on { color: #22a05a; }
 
+.rp-dists .rp-quit { color: #b45309; }
+:root[data-theme="dark"] .rp-dists .rp-quit { color: #ffb27a; }
+
 .lgr { position: relative; list-style: none; margin: 0; padding: 0; }
 .lgr::before { content: ''; position: absolute; inset-block: 26px; inset-inline-start: 18px; width: 2px; background: var(--border); }
 .lgr li { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 10px; align-items: center; margin-bottom: 10px; }

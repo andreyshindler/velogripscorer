@@ -21,7 +21,7 @@ vm.runInContext(`
   const overallPodium = () => 5, RACE_STATUS_LABEL = () => ({});
   let raceRanksOnTime = false;
   const resView = { dist: '', cat: '', gender: '', q: '' };
-  ${between('function lapTargetOf', '// Who took part, once the race is over')}
+  ${between('function lapTargetOf', 'function participantsCell')}
   ${between('function isFemaleW', '// Sports scored on a single crossing')}
   ${between('function isTimeOnlySport', '\n}')}\n}
   ${between('function sameResult', 'function bibNumW')}
@@ -29,9 +29,9 @@ vm.runInContext(`
   ${between('const byRank', '// A league rider who is DNS here only')}
   ${between('function racerMatches', 'function wireRacerSearch')}
   ${between('function liveLeaders', '// Light the ●')}
-  globalThis.page = { liveLeaders, resView, resultsList, raceWinners, lapTimesTable, resultGroups, gapText, stillRiding };
+  globalThis.page = { quitText, quitNote, liveLeaders, resView, resultsList, raceWinners, lapTimesTable, resultGroups, gapText, stillRiding };
 `, ctx);
-const { liveLeaders, resView, resultsList, raceWinners, lapTimesTable, resultGroups, stillRiding } = ctx.page;
+const { quitText, quitNote, liveLeaders, resView, resultsList, raceWinners, lapTimesTable, resultGroups, stillRiding } = ctx.page;
 
 const rider = (bib, gender, category, lap_ms, extra = {}) => ({
   bib, participant: `Rider ${bib}`, gender, category, team: '', status: 'finished', laps: lap_ms.length, lap_ms,
@@ -122,4 +122,18 @@ test('the lap table marks the fastest of each lap and the lap a DNF stopped on',
 test('a name is text, whatever is in it', () => {
   const { html } = list([rider('9', 'M', '<i>x', [1000], { participant: '<img src=x>', rank: 1 })]);
   assert.ok(!/<img|<i>x/.test(html));
+});
+
+test('those who quit apart from those who never came', () => {
+  const off = (bib, status, extra = {}) => ({ ...ROWS[4], bib, participant: `Rider ${bib}`, status, ...extra });
+  const rows = [...ROWS, off('51', 'DNF', { racer_status: 'DNF' }), off('49', 'DNF'), off('60', 'DSQ')];
+  const { html } = list(rows);
+  const secs = html.split('<h3 class="rp-sec">').slice(1).map((s) => `${s.match(/^\w+/)[0]} ${s.match(/<small>(\d+)/)[1]}: ${[...s.matchAll(/#(\d+)/g)].map((m) => m[1])}`);
+  assert.deepEqual(secs, ['rp_not_finished 2: 42,51', 'rp_disqualified 1: 60', 'rp_not_started 2: 49,50']);
+  assert.match(html, /#49[\s\S]*?rp_unseen/); // finished without a word on them: no DNF to their name
+  assert.equal(quitText(done, rows), 'rp_quit_n:2'); // the number the list has
+  assert.equal(quitText(done, ROWS), 'rp_quit_1:1');
+  assert.equal(quitNote(done, ROWS.slice(0, 3)), '');
+  assert.equal(quitText({ ...done, status: 'active' }, rows), ''); // still riding: too early to say
+  assert.equal(quitText(done, [{ ...ROWS[3], league_no_show: true }]), '');
 });

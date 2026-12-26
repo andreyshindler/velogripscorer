@@ -1917,7 +1917,7 @@ function drawResultsDists(put, c, results) {
   const dists = [...byDist.keys()].sort();
   if (!dists.includes(resView.dist)) Object.assign(resView, { dist: dists[0] ?? '', cat: '', gender: '' });
   put('rp-dists', dists.length < 2 ? '' : `<div class="rp-dists">${dists.map((d) => `<button data-dist="${esc(d)}"${d === resView.dist ? ' class="on" aria-pressed="true"' : ''}>${esc(d || t('overall'))}
-        <small>${t('rp_finishers', { n: byDist.get(d).filter((r) => r.status === 'finished' && !stillRiding(c, r)).length })}</small></button>`).join('')}</div>`);
+        <small>${t('rp_finishers', { n: byDist.get(d).filter((r) => r.status === 'finished' && !stillRiding(c, r)).length })}${quitText(c, byDist.get(d)) && ` · <span class="rp-quit">${quitText(c, byDist.get(d))}</span>`}</small></button>`).join('')}</div>`);
   return byDist;
 }
 
@@ -1987,7 +1987,7 @@ async function viewPublicResults(id, sub) {
       ${raceHero(c, {
     live,
     back: live ? ['live', 'hero_live'] : ['finished', 'results_word'],
-    note: c.status === 'finished' ? t('final_results_label') : c.started ? t('results_word') : t('not_started_yet'),
+    note: `${c.status === 'finished' ? t('final_results_label') : c.started ? t('results_word') : t('not_started_yet')}<span id="rp-quit"></span>`,
     facts: `${live && liveGun ? raceClockBox(liveGun.ms, liveGun.iso, wavesOfResults(data.results.map((r) => (stillRiding(c, r) ? { ...r, status: 'on_course' } : r)))) : live ? '' : raceSpanBox(c)}
           <div class="rp-stats" id="rp-stats"></div>`,
   })}
@@ -2039,6 +2039,7 @@ async function viewPublicResults(id, sub) {
     currentResults = results;
     raceRanksOnTime = run; // running -> gaps are always times
     put('rp-stats', heroStats(c, results, live));
+    put('rp-quit', quitNote(c, results));
     if (tab === 'arrivals') { put('rp-list', arrivalTimesTable(results)); return; }
     if (tab === 'full') { drawResultsList(put, c, results, { live, checkpoints }); return; }
     const rows = drawResultsDists(put, c, results).get(resView.dist) || [];
@@ -2141,8 +2142,17 @@ function stillRiding(c, r) {
 // off and did not finish took part; a DNS did not, nor did a DNF nobody called
 // and no reader saw — a finished race's word for an entrant with no crossing
 // (startedDnf in league-scoring.js draws the same line).
-const tookPart = (entered) => entered.filter((r) => r.status === 'finished' || r.status === 'DSQ'
-  || (r.status === 'DNF' && (r.racer_status === 'DNF' || r.corrected || (r.laps || 0) > 0))).length;
+const quitRace = (r) => r.status === 'DNF' && (r.racer_status === 'DNF' || !!r.corrected || (r.laps || 0) > 0);
+const tookPart = (entered) => entered.filter((r) => r.status === 'finished' || r.status === 'DSQ' || quitRace(r)).length;
+// "3 did not finish", once nobody can any more; nothing when everyone did.
+const quitText = (c, rows) => {
+  const n = c.status === 'finished' ? rows.filter((r) => !r.league_no_show && quitRace(r)).length : 0;
+  return n ? t(n === 1 ? 'rp_quit_1' : 'rp_quit_n', { n }) : '';
+};
+function quitNote(c, results) {
+  const said = quitText(c, results);
+  return said && ` · <b>${said}</b>`;
+}
 function participantsCell(c, entered) {
   if (c.status !== 'finished') return entered.length;
   const took = tookPart(entered);
@@ -2504,6 +2514,7 @@ function resultsList(all, absent, { live, checkpoints, editable, contest }) {
   const section = (title, list, html) => (list.length ? `<h3 class="rp-sec">${title} <small>${list.length}</small></h3><ol class="rr-list">${html}</ol>` : '');
   const match = (r) => racerMatches(r, q);
   const chip = (r) => (riding.includes(r) ? `<b><bdi>${esc(r.elapsed)}</bdi></b>`
+    : r.status === 'DNF' && !quitRace(r) ? `<span class="rr-st">${t('rp_unseen')}</span>`
     : `<span class="rr-st st-${esc(r.status)}">${RACE_STATUS_LABEL()[r.status] || esc(r.status)}</span>`);
   const lapsOf = (r) => (riding.includes(r) ? `<bdi>${r.laps}/${lapTargetOf(contest, r.distance)}</bdi> ${t('laps')}` : r.dnf_of ? `<bdi>${r.laps}/${r.dnf_of}</bdi> ${t('laps')}` : r.laps ? `${r.laps} ${t('laps')}` : '');
 
@@ -2514,10 +2525,14 @@ function resultsList(all, absent, { live, checkpoints, editable, contest }) {
   const out = (s) => rows.filter((r) => r.status === s);
   const onCourse = [...riding, ...out('on_course')].sort((a, b) => (b.laps || 0) - (a.laps || 0) || lastLap(a) - lastLap(b) || bibOrder(a, b));
   const waiting = out('not_started').sort(bibOrder);
-  const gone = ['DNF', 'DSQ', 'DNS'].flatMap((s) => out(s).sort((a, b) => (b.laps || 0) - (a.laps || 0) || bibOrder(a, b)));
+  // Those who set off and quit apart from those who never came. A DNF nobody
+  // called and no reader saw is one of these, as in the page's header.
+  const quit = out('DNF').filter(quitRace).sort((a, b) => (b.laps || 0) - (a.laps || 0) || bibOrder(a, b));
+  const dsq = out('DSQ').sort(bibOrder);
+  const away = [...out('DNS'), ...out('DNF').filter((r) => !quitRace(r))].sort(bibOrder);
   const tile = (n, label) => `<div><b>${n}</b>${label}</div>`;
   const tiles = live || cat || gender ? `<div class="rp-tiles">${tile(rows.length, t('racers'))}${tile(finished.length, t('rp_done'))}${onCourse.length || live ? tile(onCourse.length, t('rp_on_course')) : ''}
-      ${waiting.length ? tile(waiting.length, t('status_not_started')) : ''}${['DNF', 'DNS', 'DSQ'].filter((s) => out(s).length).map((s) => tile(out(s).length, s)).join('')}</div>` : '';
+      ${waiting.length ? tile(waiting.length, t('status_not_started')) : ''}${[[quit, 'DNF'], [away, 'DNS'], [dsq, 'DSQ']].filter(([l]) => l.length).map(([l, s]) => tile(l.length, s)).join('')}</div>` : '';
   const absentRows = absent.filter((r) => inGroup(r) && match(r));
   const seen = rows.filter(match).length + absentRows.length;
   return `<div class="${multi || checkpoints.length ? '' : 'no-laps'}${editable ? ' can-edit' : ''}">${tiles}
@@ -2525,7 +2540,7 @@ function resultsList(all, absent, { live, checkpoints, editable, contest }) {
       <ol class="rr-list">${finHtml}</ol>` : ''}
     ${section(t('rp_on_course'), onCourse.filter(match), others(onCourse.filter(match)))}
     ${section(t('status_not_started'), waiting.filter(match), others(waiting.filter(match)))}
-    ${section(t('rp_not_finished'), gone.filter(match), others(gone.filter(match)))}
+    ${[['rp_not_finished', quit], ['rp_disqualified', dsq], ['rp_not_started', away]].map(([key, l]) => section(t(key), l.filter(match), others(l.filter(match)))).join('')}
     ${seen ? '' : `<p class="muted rp-note">${q ? t('rp_no_match') : t('no_results_yet')}</p>`}
     ${lapEstNote(finished)}</div>
     ${leagueAbsentHtml(absentRows, editable, !!q)}`;
