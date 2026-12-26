@@ -34,7 +34,8 @@ vm.runInContext(`
   ${between('function notifText', 'let notifTimer')}
   ${between('const SERVER_SAYS', '// ---------- auth')}
   ${between('function emptyPage', '// A link to another page opens it')}
-  globalThis.page = { crossingRows, arrivalView, arrivalTimesTable, notifText, SERVER_SAYS, serverSays, raceNotFound, racePrivate,
+  ${between('function placeName', '// Modal map: click')}
+  globalThis.page = { placeName, crossingRows, arrivalView, arrivalTimesTable, notifText, SERVER_SAYS, serverSays, raceNotFound, racePrivate,
     team: (l, x) => { currentLeague = l; openTeamModal(x); return opened; }, racer: (l, b) => { currentLeague = l; opened = null; openRacerModal(b); return opened; } };
 `, ctx);
 const { page, words } = ctx;
@@ -145,4 +146,11 @@ test('every word the pages ask for exists in both languages', () => {
 
 test('no field on a phone is small enough for an iPhone to zoom in on', () => {
   assert.match(read('styles.css'), /@media \(max-width: 760px\), \(pointer: coarse\) \{\s*input:not\(#me-bib\), select, textarea \{ font-size: 16px !important; \}/);
+});
+
+test('a place picked on the map is named shortly, in the language of the site', () => {
+  assert.equal(page.placeName({ display_name: 'קריית גת, נפת אשקלון, מחוז הדרום, ישראל', address: { city: 'קריית גת' } }), 'קריית גת');
+  assert.equal(page.placeName({ display_name: 'פארק נחל, באר שבע, מחוז הדרום', address: { city: 'באר שבע' } }), 'פארק נחל, באר שבע');
+  assert.equal(page.placeName({ error: 'Unable to geocode' }), ''); // the coordinates stay
+  assert.match(src, /nominatim[^`]*accept-language=\$\{LANG\}/);
 });

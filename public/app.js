@@ -1236,6 +1236,14 @@ function loadLeaflet() {
   });
 }
 
+// A place as people say it: its own name, and the town it is in when that is
+// another — not the districts the map service lists after them.
+function placeName(j) {
+  const a = (j && j.address) || {};
+  const own = String((j && j.display_name) || '').split(',')[0].trim();
+  return [...new Set([own, a.city || a.town || a.village || ''].filter(Boolean))].join(', ');
+}
+
 // Modal map: click to drop a pin, reverse-geocode to a place name via Nominatim.
 async function pickLocationOnMap(onPick) {
   let L;
@@ -1291,9 +1299,9 @@ async function pickLocationOnMap(onPick) {
     const show = (name) => { picked = name; at.textContent = `📍 ${name}`; set.disabled = false; };
     show(`${lat.toFixed(5)}, ${lng.toFixed(5)}`);
     try {
-      const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=12&lat=${lat}&lon=${lng}`, { headers: { Accept: 'application/json' } });
+      const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=12&accept-language=${LANG}&lat=${lat}&lon=${lng}`, { headers: { Accept: 'application/json' } });
       const j = await r.json();
-      if (mine === asked && j && j.display_name) show(j.display_name.split(',').slice(0, 3).map((s) => s.trim()).join(', '));
+      if (mine === asked && placeName(j)) show(placeName(j));
     } catch { /* keep the coordinates */ }
   });
   setTimeout(() => map.invalidateSize(), 200);
