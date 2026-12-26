@@ -1351,6 +1351,7 @@ body:not(.signed-in) #lang-toggle { margin-inline-end: -8px; }
   .signed-in .menu-wrap { display: block; margin-inline-end: -10px; }
   /* Opened from the bar's edge, not the bell's: it ran off a narrow phone. */
   .bell-wrap { position: static; }
+  #bell { position: relative; } /* its count stays on it */
   #bell-menu { inset-inline-end: 12px; max-width: calc(100vw - 24px); }
 }
 #phone-menu { width: 236px; max-width: calc(100vw - 24px); padding: 7px; }
