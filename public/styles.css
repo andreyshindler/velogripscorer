@@ -1125,7 +1125,7 @@ html[dir="ltr"] .rr.p1 { background: linear-gradient(to right, rgba(245, 197, 66
 .star.is-org [type=radio]:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .star.is-org li button { flex: none; border: 1px solid var(--border); border-radius: 10px; background: none; color: var(--danger); padding: 8px 10px; font-size: .76rem; font-weight: 600; }
 .star.is-org li.no button { color: var(--primary); }
-.star-all { display: block; width: 100%; margin-top: 4px; padding: 10px; border: 1px solid #ffd65c55; border-radius: 12px; background: none; color: #ffd65c; font-size: .86rem; font-weight: 700; }
+.star-all { display: block; width: 100%; margin-top: 12px; padding: 10px; border: 1px solid #ffd65c55; border-radius: 12px; background: none; color: #ffd65c; font-size: .86rem; font-weight: 700; }
 .star-btns { display: flex; gap: 8px; margin-top: 12px; }
 .star-btns .btn { flex: 1; justify-content: center; text-align: center; }
 .me-kind.star-sw { background: var(--surface); border: 1px solid var(--primary); border-radius: 16px; padding: 12px 14px; margin: 2px 0 12px; }

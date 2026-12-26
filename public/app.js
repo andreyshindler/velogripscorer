@@ -3861,7 +3861,7 @@ function leagueStarHtml(star, run, all) {
   const group = (c) => `${dists.size > 1 && c.distance ? `${esc(c.distance)} · ` : ''}<bdi>${esc(leagueGroupName(c))}</bdi>`;
   const team = (c) => (c.team ? `<bdi>${esc(c.team)}</bdi> · ` : '');
   const stats = (c) => `${t(c.wins === 1 ? 'star_win' : 'star_wins', { n: c.wins })} · ${t('star_pts', { n: c.total })}`;
-  const rode = (c, of) => `<bdi dir="ltr">${c.rode}/${of}</bdi>`;
+  const won = (c) => `<bdi dir="ltr">${c.wins}/${star.done}</bdi> ${t('star_wins_l')}`;
   const sw = !star.manage ? '' : `<label class="me-kind star-sw"><span><strong>🔒 ${word('show')}</strong><small class="${star.on ? 'on' : ''}">${t(star.on ? 'star_is_on' : 'star_is_off')}</small></span>
     <input type="checkbox" role="switch" data-star-on ${star.on ? 'checked' : ''}></label>`;
   // To pick from: only those who qualify, and why the others do not.
@@ -3871,20 +3871,20 @@ function leagueStarHtml(star, run, all) {
     <ol>${star.candidates.map((c) => {
     const can = c.ok && !c.barred, name = `star-${esc(c.bib)}`;
     return `<li class="${can ? '' : 'no'}"><input type="radio" name="star" id="${name}" value="${esc(c.bib)}" ${can ? '' : 'disabled'} ${star.winner && star.winner.bib === c.bib ? 'checked' : ''}>
-      <label for="${name}"><b>${esc(c.name || c.bib)}</b><small>${group(c)} · ${can ? stats(c) : c.barred ? t('star_barred') : `${t('star_missed')} (${rode(c, star.done)})`}</small></label>
+      <label for="${name}"><b>${esc(c.name || c.bib)}</b><small>${group(c)} · ${can ? stats(c) : c.barred ? t('star_barred') : won(c)}</small></label>
       ${c.ok ? `<button data-star-bar="${esc(c.bib)}" data-out="${c.barred ? '' : 1}">${t(c.barred ? 'star_unbar' : 'star_bar')}</button>` : ''}</li>`;
   }).join('')}</ol>
     ${free.length ? `<div class="star-btns"><button class="btn" data-star-save>${t('star_save')}</button>${star.winner ? `<button class="btn secondary" data-star-clear>${t('star_clear')}</button>` : ''}</div>` : ''}</section>`;
   // One more behind the button is no reason for a button.
-  const many = star.candidates.length > STAR_TOP + 1, shown = many && !all ? star.candidates.slice(0, STAR_TOP) : star.candidates;
+  const many = free.length > STAR_TOP + 1, shown = many && !all ? free.slice(0, STAR_TOP) : free;
   const w = star.winner;
   const card = !star.on ? '' : w ? `<section class="star is-won"><h3><span>⭐ ${word('season', w)}</span></h3>
       <div class="star-w"><i aria-hidden="true">🏆</i><b>${racerLink(w.bib, w.name || w.bib)}</b><small><bdi>#${esc(w.bib)}</bdi> · ${team(w)}${group(w)}</small></div>
-      <div class="star-n"><div><b>1</b>${t('star_place')}</div><div><b>${w.wins}</b>${t('star_wins_l')}</div><div><b>${rode(w, star.done)}</b>${t('star_races_l')}</div></div></section>`
+      <div class="star-n"><div><b dir="ltr">${w.wins}/${star.done}</b>${t('star_wins_l')}</div><div><b>${w.total}</b>${t('star_pts_l')}</div></div></section>`
     : `<section class="star"><h3><span>⭐ ${word('cand')}</span>${star.done ? `<small>${t('star_after', { n: star.done, m: star.total })}</small>` : ''}</h3>
       <p>${t('star_rule', { n: star.total })}</p>
-      ${star.candidates.length ? `<ol>${shown.map((c) => `<li class="${c.ok && !c.barred ? '' : 'no'}"><div><b>${racerLink(c.bib, c.name || c.bib)}</b><small>${group(c)} · ${team(c)}${t('star_pts', { n: c.total })}</small></div>
-        <em>${c.barred ? `🔒 ${t('star_barred')}` : c.ok ? `✓ ${rode(c, star.done)} ${t('star_rode')}` : t('star_missed')}</em></li>`).join('')}</ol>${many ? `<button class="star-all" data-star-all aria-expanded="${!!all}">${all ? t('star_less') : t('star_all', { n: star.candidates.length })}</button>` : ''}` : `<p>${t('league_no_scores')}</p>`}</section>`;
+      ${free.length ? `<ol>${shown.map((c) => `<li><div><b>${racerLink(c.bib, c.name || c.bib)}</b><small>${group(c)} · ${team(c)}${t('star_pts', { n: c.total })}</small></div>
+        <em>✓ ${won(c)}</em></li>`).join('')}</ol>${many ? `<button class="star-all" data-star-all aria-expanded="${!!all}">${all ? t('star_less') : t('star_all', { n: free.length })}</button>` : ''}` : `<p><b>${t(star.done ? 'star_nobody' : 'league_no_scores')}</b></p>`}</section>`;
   return sw + pick + card;
 }
 

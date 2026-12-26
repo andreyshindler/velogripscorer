@@ -41,7 +41,7 @@ function starView(league, races, individual, user) {
   const star = leagueStar(races, individual, { bib: league.star_bib, barred });
   if (manage) return { on: !!league.star_on, manage: true, ...star };
   const open = ({ barred: out, ...c }) => c;
-  return { on: true, ...star, winner: star.winner && open(star.winner), candidates: star.candidates.filter((c) => !c.barred).map(open) };
+  return { on: true, ...star, winner: star.winner && open(star.winner), candidates: star.candidates.filter((c) => c.ok && !c.barred).map(open) };
 }
 
 // Any logged-in user may create a league; only its creator (or an admin) may

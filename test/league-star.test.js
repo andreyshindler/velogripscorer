@@ -31,22 +31,21 @@ const GROUPS = [
   { distance: '', gender: 'Female', category: '', rows: [row('7', 50, { 1: 1, 2: 2 })] },
 ];
 const RACES = [race(1, ['1', '2', '5', '7'].map(fin)), race(2, ['1', '2', '7'].map(fin))];
-const short = (s) => s.candidates.map((c) => `${c.bib} ${c.rode} ${c.ok ? 'ok' : 'no'}${c.barred ? ' barred' : ''}`);
+const short = (s) => s.candidates.map((c) => `${c.bib} ${c.wins} ${c.ok ? 'ok' : 'no'}${c.barred ? ' barred' : ''}`);
 
-test('the leader of each category, women too, who rode every race', () => {
+test('the one who won their category in every race, women too', () => {
   const s = leagueStar(RACES, GROUPS, {});
-  assert.deepEqual(short(s), ['1 2 ok', '7 2 ok', '5 1 no']); // never the second of a category
+  assert.deepEqual(short(s), ['1 2 ok', '7 1 no', '5 1 no']); // 7 came second once, 5 missed one
   assert.equal(s.over, true);
   assert.equal(s.winner, null); // nobody is chosen for the organizer
-  assert.equal(leagueStar(RACES, GROUPS, { bib: '7' }).winner.bib, '7');
-  assert.equal(leagueStar(RACES, GROUPS, { bib: '5' }).winner, null); // missed one
+  assert.equal(leagueStar(RACES, GROUPS, { bib: '1' }).winner.bib, '1');
+  assert.equal(leagueStar(RACES, GROUPS, { bib: '7' }).winner, null);
   assert.equal(leagueStar(RACES, GROUPS, { bib: '1', barred: ['1'] }).winner, null);
-});
-
-test('a DNF with a lap took part, one without did not', () => {
-  const with5 = (r) => [RACES[0], race(2, [...['1', '2', '7'].map(fin), { bib: '5', status: 'DNF', ...r }])];
-  assert.ok(short(leagueStar(with5({ laps: 1 }), GROUPS, {})).includes('5 2 ok'));
-  assert.ok(short(leagueStar(with5({ laps: 0 }), GROUPS, {})).includes('5 1 no'));
+  // A lead in a race still being ridden is not a win yet.
+  const live = leagueStar([RACES[0], race(2, ['1', '7'].map(fin), { status: 'active' })], GROUPS, {});
+  assert.deepEqual(short(live), ['1 1 ok', '7 1 ok', '5 1 ok']);
+  const ahead = [{ ...GROUPS[0], rows: [row('2', 50, { 1: 2, 2: 1 }), row('1', 26, { 1: 1 })] }]; // 2 is in, 1 still out there
+  assert.deepEqual(short(leagueStar([RACES[0], race(2, [fin('2')], { status: 'active' })], ahead, {})), ['1 1 ok']);
 });
 
 test('the season is over only when every race is, and none is under review', () => {
@@ -86,12 +85,12 @@ test('hidden until the manager turns it on, and only the manager can', async () 
   assert.equal((await seen(other)).star, null);
   const mine = (await seen(owner)).star;
   assert.deepEqual([mine.on, mine.manage, mine.over], [false, true, true]);
-  assert.deepEqual(short(mine).sort(), ['1 2 ok', '5 1 no', '7 2 ok']);
+  assert.deepEqual(short(mine).sort(), ['1 2 ok', '5 1 no', '7 2 ok']); // 5 missed a race
   assert.equal(mine.candidates[2].bib, '5'); // who does not qualify goes last
   assert.equal((await set({ on: true }, other)).status, 403);
   assert.equal((await set({ on: true }, null)).status, 401);
   assert.equal((await set({ on: true })).body.star.on, true);
-  assert.deepEqual((await seen()).star.candidates.map((c) => c.bib).sort(), ['1', '5', '7']);
+  assert.deepEqual((await seen()).star.candidates.map((c) => c.bib).sort(), ['1', '7']); // only those who qualify
   assert.equal((await seen()).star.manage, undefined);
 });
 
@@ -102,7 +101,7 @@ test('an offence rules a rider out, and nobody but the manager is told', async (
   assert.equal(s.winner, null);
   assert.ok(short(s).includes('1 2 ok barred'));
   const open = await seen();
-  assert.deepEqual(open.star.candidates.map((c) => c.bib), ['7', '5']);
+  assert.deepEqual(open.star.candidates.map((c) => c.bib), ['7']);
   assert.doesNotMatch(JSON.stringify(open), /barred|star_bib|star_on/);
   const plain = await request(app).get(`/api/leagues/${league.id}`);
   assert.doesNotMatch(JSON.stringify(plain.body), /star_/);
@@ -148,14 +147,17 @@ test('the page: the switch and the list for the manager, a card for everyone', (
   const open = ctx.html(star());
   assert.doesNotMatch(open, /data-star-|type="radio"/);
   assert.match(open, /star_cand/);
-  assert.match(open, /class="no">[\s\S]*star_missed/);
+  assert.match(open, /R1<[\s\S]*>2\/2</);
+  assert.doesNotMatch(open, /R7|R5/);
+  assert.match(ctx.html({ ...star(), candidates: star().candidates.filter((c) => !c.ok) }), /star_nobody/);
   assert.equal(ctx.html(star({ on: false, manage: true, over: false })).includes('class="star'), false); // the switch alone
-  const mine = ctx.html(star({ manage: true }, '', ['7']));
+  const mine = ctx.html(star({ manage: true }, '', ['1']));
   assert.match(mine, /data-star-on checked/);
-  assert.match(mine, /value="7" disabled/);
-  assert.match(mine, /data-star-bar="7" data-out="">star_unbar/);
+  assert.match(mine, /value="1" disabled/);
+  assert.match(mine, /data-star-bar="1" data-out="">star_unbar/);
   assert.doesNotMatch(mine, /data-star-bar="5"/); // out already
-  assert.match(ctx.html(star({}, '7')), /star_season_f</);
+  const f = star(); f.winner = { ...f.candidates[0], gender: 'Female' };
+  assert.match(ctx.html(f), /star_season_f</);
   assert.match(ctx.html(star({}, '1'), true), /star_season_run</);
   const evil = star(); evil.candidates[0].name = '<img src=x>';
   assert.doesNotMatch(ctx.html(evil), /<img/);
