@@ -24,12 +24,17 @@ final class Speaker {
     private Speaker() { }
 
     /** For the sounds made without a Context at hand (LoudBeep.play). */
-    static void use(Context ctx) { if (app == null && ctx != null) app = ctx.getApplicationContext(); }
+    static void use(Context ctx) { if (ctx != null) app = ctx.getApplicationContext(); }
+
+    /** One manager for the whole app: the same devices whoever asks. */
+    static AudioManager audio(Context ctx) {
+        return (AudioManager) ctx.getApplicationContext().getSystemService(Context.AUDIO_SERVICE);
+    }
 
     /** The Bluetooth speaker connected now, or null. */
     static AudioDeviceInfo bluetooth(Context ctx) {
         try {
-            AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+            AudioManager am = audio(ctx);
             if (am == null) return null;
             for (AudioDeviceInfo d : am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
                 int t = d.getType();
@@ -55,7 +60,7 @@ final class Speaker {
         if (!alone(ctx)) { savedMedia = -1; return; }
         if (savedMedia >= 0) return;
         try {
-            AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+            AudioManager am = audio(ctx);
             savedMedia = am.getStreamVolume(AudioManager.STREAM_MUSIC);
             am.setStreamVolume(AudioManager.STREAM_MUSIC, am.getStreamMaxVolume(AudioManager.STREAM_MUSIC), 0);
         } catch (RuntimeException ignored) { }
@@ -68,7 +73,7 @@ final class Speaker {
         savedMedia = -1;
         if (was < 0 || bluetooth(ctx) == null) return;
         try {
-            ((AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE)).setStreamVolume(AudioManager.STREAM_MUSIC, was, 0);
+            audio(ctx).setStreamVolume(AudioManager.STREAM_MUSIC, was, 0);
         } catch (RuntimeException ignored) { }
     }
 }

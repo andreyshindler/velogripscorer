@@ -234,7 +234,7 @@ public class ChipTimingActivity extends BaseActivity {
         systemValue.setText(protocolLabel(prefs.protocol()));
         readerHost.setText(prefs.readerHost());
 
-        ((android.media.AudioManager) getSystemService(AUDIO_SERVICE)).registerAudioDeviceCallback(speakers, ui);
+        Speaker.audio(this).registerAudioDeviceCallback(speakers, ui);
         showSpeaker();
 
         heardFromService = false;
@@ -268,7 +268,7 @@ public class ChipTimingActivity extends BaseActivity {
     @Override
     protected void onPause() {
         super.onPause();
-        ((android.media.AudioManager) getSystemService(AUDIO_SERVICE)).unregisterAudioDeviceCallback(speakers);
+        Speaker.audio(this).unregisterAudioDeviceCallback(speakers);
         onScreen = false;               // stops the re-check loop rescheduling
         ui.removeCallbacksAndMessages(null);
         try { unregisterReceiver(bridgeReceiver); } catch (IllegalArgumentException ignored) { }
