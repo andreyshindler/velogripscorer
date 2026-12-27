@@ -1061,6 +1061,7 @@ html[dir="ltr"] .rr.p1 { background: linear-gradient(to right, rgba(245, 197, 66
 .fc-pod .cw-r:last-child { padding-bottom: 0; }
 /* 4th and 5th: a rider to a line when the two do not fit in one. */
 .fc-pod .fc-more { flex-wrap: wrap; justify-content: flex-start; gap: 2px 16px; font-size: .84rem; }
+.fc-more .medal { width: 1.4em; height: 1.4em; vertical-align: -.32em; }
 .fc-more bdi { font-weight: 400; }
 .fc-more b bdi { font-weight: 700; }
 .fc-d { color: var(--primary); }

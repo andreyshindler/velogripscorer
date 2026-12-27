@@ -149,9 +149,9 @@ test('every word the pages ask for exists in both languages', () => {
 test("a finished race's card: three with medals, a cycling podium's 4th and 5th in a small line", () => {
   const top = ['A', 'B', 'C', 'D <x>', 'E'].map((participant, i) => ({ participant, elapsed: `1:0${i}.0` }));
   const card = (n, winners = []) => page.finishedWinners({ top: top.slice(0, n), winners });
-  assert.equal(text(card(5)), '🥇 A 1:00.0 🥈 B 1:01.0 🥉 C 1:02.0 4. D &lt;x> 1:03.0 5. E 1:04.0');
+  assert.equal(text(card(5)), '🥇 A 1:00.0 🥈 B 1:01.0 🥉 C 1:02.0 4 D &lt;x> 1:03.0 5 E 1:04.0');
   assert.equal(card(5).match(/fc-more/g).length, 1);
-  assert.match(text(card(4)), /4\. D &lt;x> 1:03\.0$/);
+  assert.match(text(card(4)), /4 D &lt;x> 1:03\.0$/);
   assert.doesNotMatch(card(3), /fc-more/);
   assert.equal(card(0), '');
   assert.equal(text(card(3, [{ distance: '10K', ...top[0] }, { distance: '5K', ...top[1] }])), '10K 🥇 A 1:00.0 5K 🥇 B 1:01.0');

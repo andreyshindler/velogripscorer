@@ -230,6 +230,8 @@ function avatar(url, name) {
 // The overall podium is five deep in cycling, so 4th and 5th get a medal too;
 // in running (and walking) it is three, like a category's.
 const MEDALS = { 1: '🥇', 2: '🥈', 3: '🥉', 4: '🏅', 5: '🏅' };
+// There is no emoji of a medal with a 4 or a 5 on it: one drawn like the three that exist.
+const placeMedal = (n) => `<svg class="medal" viewBox="0 0 24 24" role="img" aria-label="${n}"><path d="M6 1h4l3 8H9z" fill="#3b82f6"/><path d="M18 1h-4l-3 8h4z" fill="#ef4444"/><circle cx="12" cy="15.5" r="8" fill="#4668b8" stroke="#a9c0f2" stroke-width="1.4"/><text x="12" y="19.4" text-anchor="middle" font-size="11" font-weight="800" fill="#fff">${n}</text></svg>`;
 const overallPodium = (sport) => (isTimeOnlySport(sport) ? 3 : 5);
 // A small badge marking an admin account, shown next to their name.
 
@@ -799,7 +801,7 @@ function finishedWinners(p) {
   return (p.winners || []).length > 1
     ? p.winners.map((r) => row(`<b class="fc-d">${esc(r.distance)}</b> 🥇`, r)).join('')
     : top.slice(0, 3).map((r, i) => row(MEDALS[i + 1], r)).join('')
-      + (top.length > 3 ? `<span class="cw-r fc-more">${top.slice(3).map((r, i) => `<span><b class="fc-d">${i + 4}.</b> <bdi>${esc(r.participant)}</bdi> <b><bdi>${esc(r.elapsed)}</bdi></b></span>`).join('')}</span>` : '');
+      + (top.length > 3 ? `<span class="cw-r fc-more">${top.slice(3).map((r, i) => `<span>${placeMedal(i + 4)} <bdi>${esc(r.participant)}</bdi> <b><bdi>${esc(r.elapsed)}</bdi></b></span>`).join('')}</span>` : '');
 }
 
 // "📄 תוצאות חיצוניות": a race whose results came from someone else's timing
