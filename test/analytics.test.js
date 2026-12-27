@@ -91,6 +91,46 @@ test('pings count who is watching now, per race, and the minute sample keeps it'
   assert.equal(a.hours.length, 1);
 });
 
+test("a race's audience is its race day's: hours in order, none skipped, later evenings left out", () => {
+  const add = (start, gun, end) => {
+    const id = db.prepare(`INSERT INTO contests (organizer_id, title, kind, start_at, end_at, timing_ended_at) SELECT id, 'R', 'race', ?, ?, ? FROM users LIMIT 1`)
+      .run(start, end, end).lastInsertRowid;
+    db.prepare("INSERT INTO waves (contest_id, name, started_at) VALUES (?, 'w', ?)").run(id, gun);
+    return id;
+  };
+  const watch = (id, minute, n) => db.prepare('INSERT INTO presence_minutes (contest_id, minute, viewers) VALUES (?,?,?)').run(id, minute, n);
+  const view = (id, ts, who) => db.prepare("INSERT INTO page_views (ts, day, visitor, page, contest_id, source, device, kind) VALUES (?,?,?,'results',?,'direct','mobile','view')").run(ts, ts.slice(0, 10), who, id);
+  // Winter: Israel is UTC+2. Gun 08:00, over by 11:00.
+  const id = add('2025-01-10T06:00:00.000Z', '2025-01-10T06:00:00.000Z', '2025-01-10T09:00:00.000Z');
+  watch(id, '2025-01-10T06:10:00.000Z', 2); watch(id, '2025-01-10T06:40:00.000Z', 4); watch(id, '2025-01-10T08:05:00.000Z', 3);
+  watch(id, '2025-01-09T18:00:00.000Z', 7); watch(id, '2025-01-10T22:30:00.000Z', 8); watch(id, '2025-01-13T10:00:00.000Z', 9); // the evening before, after midnight, days later
+  view(id, '2025-01-10T06:30:00.000Z', 'a'); view(id, '2025-01-10T10:30:00.000Z', 'b'); view(id, '2025-01-13T10:00:00.000Z', 'c');
+  const a = analytics.raceAudience(id);
+  assert.deepEqual(a.hours, [{ hour: 8, viewers: 4 }, { hour: 9, viewers: 0 }, { hour: 10, viewers: 3 }]);
+  assert.deepEqual(a.peak, { viewers: 4, at: '2025-01-10T06:40:00.000Z' });
+  assert.deepEqual([a.live, a.visitors], [1, 3]);
+
+  // No gun: "live" is unknown, not zero; the day is the scheduled one.
+  const none = add('2025-01-10T06:00:00.000Z', null, '2025-01-10T09:00:00.000Z');
+  watch(none, '2025-01-10T07:00:00.000Z', 5); view(none, '2025-01-10T07:00:00.000Z', 'a');
+  const b = analytics.raceAudience(none);
+  assert.equal(b.live, null);
+  assert.deepEqual(b.hours, [{ hour: 9, viewers: 5 }]);
+  assert.match(raceAudienceMessage(b), /צפו בלייב: אין שעת זינוק/);
+
+  // A night race runs on past midnight, in the order it was run.
+  const night = add('2025-01-10T20:00:00.000Z', '2025-01-10T20:00:00.000Z', '2025-01-10T23:30:00.000Z');
+  watch(night, '2025-01-10T21:00:00.000Z', 2); watch(night, '2025-01-10T22:15:00.000Z', 6); watch(night, '2025-01-11T08:00:00.000Z', 9);
+  assert.deepEqual(analytics.raceAudience(night).hours, [{ hour: 23, viewers: 2 }, { hour: 0, viewers: 6 }]);
+
+  // Only looked at later: no race-day chart, but still an audience.
+  const later = add('2025-01-10T06:00:00.000Z', null, '2025-01-10T09:00:00.000Z');
+  watch(later, '2025-01-14T07:00:00.000Z', 5);
+  assert.deepEqual([analytics.raceAudience(later).hours, analytics.raceAudience(later).peak], [[], null]);
+  db.prepare('DELETE FROM page_views WHERE contest_id IN (?,?,?,?)').run(id, none, night, later);
+  db.prepare('DELETE FROM presence_minutes WHERE contest_id IN (?,?,?,?)').run(id, none, night, later);
+});
+
 test('admin stats API: admin only', async () => {
   assert.equal((await request(app).get('/api/admin/stats')).status, 401);
   const r = await request(app).get('/api/admin/stats?range=week').set('Authorization', `Bearer ${admin.token}`);

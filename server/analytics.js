@@ -234,7 +234,29 @@ function liveRaces(nowMs = Date.now()) {
     .map(([id, viewers]) => ({ id, title: titleOf({ contest_id: id }), viewers }));
 }
 
-/** One race's audience: who watched it live, the peak, by hour, PDFs, sources. */
+/** The race day's viewers, hour by hour with no hour skipped, and their peak.
+ *  Results are read for weeks after; those evenings are not the race. A race
+ *  that crosses midnight goes on to its end. */
+function raceDayHours(contestId, startMs, endMs) {
+  const HOUR = 3600_000, day = dayOf(startMs);
+  const overnight = endMs - startMs < 24 * HOUR ? endMs : startMs;
+  const rows = db.prepare(
+    `SELECT minute, MAX(viewers) AS viewers FROM presence_minutes
+      WHERE contest_id = ? AND minute BETWEEN ? AND ? GROUP BY substr(minute, 1, 13) ORDER BY minute`)
+    .all(contestId, new Date(startMs - 24 * HOUR).toISOString(), new Date(startMs + 48 * HOUR).toISOString())
+    .map((r) => ({ at: r.minute, h: Math.floor(Date.parse(r.minute) / HOUR), viewers: r.viewers }))
+    .filter((r) => dayOf(r.h * HOUR) === day || (r.h * HOUR > startMs && r.h * HOUR <= overnight));
+  if (!rows.length) return { hours: [], peak: null };
+  const seen = new Map(rows.map((r) => [r.h, r.viewers]));
+  const hours = [];
+  for (let h = rows[0].h; h <= rows[rows.length - 1].h; h++) hours.push({ hour: hourOf(h * HOUR), viewers: seen.get(h) || 0 });
+  const top = rows.reduce((a, r) => (r.viewers > a.viewers ? r : a));
+  return { hours, peak: { viewers: top.viewers, at: top.at } };
+}
+
+/** One race's audience: who watched it live, the race day's peak and hours,
+ *  everyone who has seen its results since, PDFs, sources. `live` is null when
+ *  there is no gun time to say when "live" was: that is not "nobody". */
 function raceAudience(contestId) {
   const c = db.prepare('SELECT * FROM contests WHERE id = ?').get(contestId);
   if (!c) return null;
@@ -243,16 +265,10 @@ function raceAudience(contestId) {
   const endIso = end ? new Date(/[TZ]/.test(end) ? end : end.replace(' ', 'T') + 'Z').toISOString() : new Date().toISOString();
   const visitors = db.prepare(
     "SELECT COUNT(DISTINCT visitor || day) AS n FROM page_views WHERE kind = 'view' AND contest_id = ?").get(contestId).n;
-  const live = gun ? db.prepare(
+  const live = gun && Date.parse(gun) < Date.parse(endIso) ? db.prepare(
     `SELECT COUNT(DISTINCT visitor || day) AS n FROM page_views
-      WHERE kind = 'view' AND contest_id = ? AND ts BETWEEN ? AND ?`).get(contestId, gun, endIso).n : 0;
-  const peak = db.prepare(
-    'SELECT viewers, minute FROM presence_minutes WHERE contest_id = ? ORDER BY viewers DESC, minute LIMIT 1').get(contestId);
-  const hours = new Map();
-  for (const m of db.prepare('SELECT minute, viewers FROM presence_minutes WHERE contest_id = ?').all(contestId)) {
-    const h = hourOf(Date.parse(m.minute));
-    hours.set(h, Math.max(hours.get(h) || 0, m.viewers));
-  }
+      WHERE kind = 'view' AND contest_id = ? AND ts BETWEEN ? AND ?`).get(contestId, new Date(gun).toISOString(), endIso).n : null;
+  const { hours, peak } = raceDayHours(contestId, Date.parse(gun || c.start_at), Date.parse(endIso));
   const pdfs = db.prepare("SELECT COUNT(*) AS n FROM page_views WHERE kind = 'pdf' AND contest_id = ?").get(contestId).n;
   const first = db.prepare(
     `SELECT source FROM page_views p WHERE kind = 'view' AND contest_id = ?
@@ -263,8 +279,7 @@ function raceAudience(contestId) {
   const n = Object.values(counts).reduce((s, v) => s + v, 0) || 1;
   return {
     id: c.id, title: c.title, visitors, live,
-    peak: peak ? { viewers: peak.viewers, at: peak.minute } : null,
-    hours: [...hours.entries()].sort((a, b) => a[0] - b[0]).map(([hour, viewers]) => ({ hour, viewers })),
+    peak, hours,
     pdfs,
     sources: Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([key, v]) => ({ key, pct: Math.round(v / n * 100) })),
   };

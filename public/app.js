@@ -4339,6 +4339,12 @@ function trafficBars(rows) {
     : `<p class="muted" style="margin:0">${t('stats_none')}</p>`;
 }
 
+// Under a race's name: live and peak are the race day's, the rest is until now.
+const raceAudienceLine = (a, fmtN) => [
+  a.live === null ? t('stats_race_no_gun') : t('stats_race_live', { n: fmtN(a.live) }),
+  ...(a.peak ? [t('stats_race_peak', { n: fmtN(a.peak.viewers) })] : []),
+  t('stats_race_seen', { n: fmtN(a.visitors) }), t('stats_race_pdfs', { n: fmtN(a.pdfs) })].join(' · ');
+
 // An area chart of `values`, drawn to the box's real size.
 function trafficChart(el, values, labels, note) {
   const draw = () => {
@@ -4396,8 +4402,8 @@ async function renderTrafficStats(box, range) {
         <div class="tr-panel"><h4>${t('stats_sources')}</h4>${trafficBars(s.sources.map((r) => ({ label: esc(src[r.key] || r.key), value: r.pct, text: `${r.pct}%` })))}</div>
         <div class="tr-panel"><h4>${t('stats_devices')}</h4>${trafficBars(s.devices.map((r) => ({ label: esc(dev[r.key] || r.key), value: r.pct, text: `${r.pct}%` })))}</div>
         ${(s.races || []).slice(0, 1).map((a) => `<div class="tr-panel"><h4>${t('stats_race_hours', { race: esc(a.title) })}</h4>
-          <p class="muted" style="margin:0 0 6px;font-size:13px">${t('stats_race_line', { live: fmtN(a.live), peak: a.peak ? a.peak.viewers : 0, pdfs: fmtN(a.pdfs) })}</p>
-          <div class="tr-fig" id="tr-race" style="min-height:140px"></div></div>`).join('')
+          <p class="muted" style="margin:0 0 6px;font-size:13px">${raceAudienceLine(a, fmtN)}</p>
+          ${a.hours.length ? '<div class="tr-fig" id="tr-race" style="min-height:140px"></div>' : `<p class="muted" style="margin:0">${t('stats_race_quiet')}</p>`}</div>`).join('')
           || `<div class="tr-panel"><h4>${t('stats_race_hours', { race: '' })}</h4><p class="muted" style="margin:0">${t('stats_no_race')}</p></div>`}
       </div>
       <p class="muted rp-note">${t('stats_privacy')}</p>

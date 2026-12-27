@@ -3088,7 +3088,7 @@ function weeklyTrafficMessage(nowMs = Date.now()) {
 function raceAudienceMessage(a) {
   const hhmm = (iso) => new Date(iso).toLocaleTimeString('he-IL', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit', hour12: false });
   const lines = [`<b>🏁 ${esc(a.title)}: הקהל</b>`,
-    `👀 צפו בלייב: <b>${n(a.live)}</b> מבקרים`];
+    a.live === null ? '👀 צפו בלייב: אין שעת זינוק' : `👀 צפו בלייב: <b>${n(a.live)}</b> מבקרים`];
   if (a.peak) lines.push(`🔺 שיא בו-זמנית: <b>${n(a.peak.viewers)}</b> (${hhmm(a.peak.at)})`);
   lines.push(`👥 סך הכל צפו בתוצאות: <b>${n(a.visitors)}</b>`, `📥 הורדות PDF: <b>${n(a.pdfs)}</b>`);
   if (a.hours.length) lines.push('', barChart(a.hours.map((h) => [String(h.hour).padStart(2, '0'), h.viewers])));
