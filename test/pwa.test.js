@@ -50,8 +50,8 @@ test("the footer's version: the deploy's number and its day in Israel, or none",
   const { readBuild } = require('../server/site-version');
   const file = path.join(process.env.DATA_DIR, 'build.json');
   const from = (text) => { fs.writeFileSync(file, text); return readBuild(file); };
-  assert.equal(from('{"number":731,"date":"2026-12-27T07:05:00+00:00"}'), '731 · 27.12.2026');
-  assert.equal(from('{"number":731,"date":"2026-12-31T23:05:00+00:00"}'), '731 · 1.1.2027');
+  assert.equal(from('{"number":731,"date":"2026-12-27T07:05:00+00:00"}'), '3.731 · 27.12.2026');
+  assert.equal(from('{"number":731,"date":"2026-12-31T23:05:00+00:00"}'), '3.731 · 1.1.2027');
   assert.equal(from('{"number":,"date":""}'), '');
   assert.equal(from('{"number":"<b>","date":"2026-12-27"}'), '');
   assert.equal(readBuild(file + '.none'), '');

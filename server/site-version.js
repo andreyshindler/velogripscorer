@@ -20,6 +20,8 @@ const VERSION = hash.digest('hex').slice(0, 12);
 // What people read in the footer: the deploy (.github/workflows/deploy*.yml)
 // writes server/build.json, {number, date}. The same commit has the same number
 // on staging and in production. Run from a checkout there is none, and none is shown.
+// "3.731": the version, raised by hand when the owner says so, and the build.
+const MAJOR = 3;
 function readBuild(file = path.join(__dirname, 'build.json')) {
   try {
     const { number, date } = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -27,7 +29,7 @@ function readBuild(file = path.join(__dirname, 'build.json')) {
     if (!Number.isInteger(number) || Number.isNaN(at.getTime())) return '';
     const day = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', day: 'numeric', month: 'numeric', year: 'numeric' })
       .formatToParts(at).filter((p) => p.type !== 'literal').map((p) => Number(p.value)).join('.');
-    return `${number} · ${day}`;
+    return `${MAJOR}.${number} · ${day}`;
   } catch { return ''; }
 }
 const BUILD = readBuild();
