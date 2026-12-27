@@ -198,7 +198,27 @@ async function verifySession() {
     const changed = cached.role !== me.role || storedSession.legacy;
     setSession(state.token, { ...cached, ...me }); // adopts an old-style sign-in under this site's key
     if (changed) route();
+    await renewSession();
   } catch { /* offline: keep it */ }
+}
+
+// A sign-in lasts 30 days from when it was made. One in use is swapped for a
+// new one, once a day at most, so only someone who stays away signs in again.
+const DAY_MS = 864e5;
+function tokenAge(token) {
+  try { return Date.now() - JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).iat * 1000; } catch { return 0; }
+}
+async function renewSession() {
+  const old = state.token;
+  if (!old || tokenAge(old) < DAY_MS) return;
+  try {
+    const res = await fetch(`${BASE}/api/auth/renew`, { method: 'POST', headers: { Authorization: `Bearer ${old}` } });
+    if (!res.ok) return;
+    const { token } = await res.json();
+    if (!token || state.token !== old) return; // signed out, or in again, meanwhile
+    state.token = token;
+    localStorage.setItem(TOKEN_KEY, token);
+  } catch { /* offline: the old one still holds */ }
 }
 
 function avatar(url, name) {
@@ -3663,9 +3683,10 @@ async function viewProfile(id) {
       const confirm = document.getElementById('pw-confirm').value;
       if (next !== confirm) return toast(t('passwords_dont_match'), true);
       try {
-        await api('/users/me/password', { method: 'POST', body: {
+        const { token } = await api('/users/me/password', { method: 'POST', body: {
           current_password: current, new_password: next,
         }});
+        if (token) setSession(token, state.user); // the old one ended with the old password
         document.getElementById('edit-box').innerHTML = '';
         toast(t('password_changed'));
       } catch (err) { toast(err.message, true); }
@@ -4869,6 +4890,8 @@ setLang(LANG);
 renderChrome();
 route();
 verifySession();
+// The phone app stays open for days: coming back to it counts as a visit.
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') renewSession(); });
 // Keep the nav's live ● in sync from any page (the Live tab drives its own
 // refresh while open; this covers everywhere else).
 refreshLiveDot();

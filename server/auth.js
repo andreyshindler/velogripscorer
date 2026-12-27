@@ -1,13 +1,21 @@
 'use strict';
 
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const { db } = require('./db');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-me';
-const TOKEN_TTL = '7d';
+// The site renews a sign-in as it is used (POST /auth/renew), so this is how
+// long someone can stay away and still be signed in.
+const TOKEN_TTL = '30d';
+
+// A sign-in that renews itself would outlive a lost phone, so it carries a mark
+// of the password it was made with: changing the password ends all the others.
+const passwordMark = (user) => (user.password_hash
+  ? crypto.createHash('sha256').update(`${JWT_SECRET}|${user.password_hash}`).digest('hex').slice(0, 12) : undefined);
 
 function signToken(user) {
-  return jwt.sign({ sub: user.id, role: user.role }, JWT_SECRET, { expiresIn: TOKEN_TTL });
+  return jwt.sign({ sub: user.id, role: user.role, pw: passwordMark(user) }, JWT_SECRET, { expiresIn: TOKEN_TTL });
 }
 
 // Populates req.user when a valid Bearer token is present; never rejects.
@@ -18,7 +26,9 @@ function optionalAuth(req, _res, next) {
     try {
       const payload = jwt.verify(token, JWT_SECRET);
       const user = db.prepare('SELECT * FROM users WHERE id = ?').get(payload.sub);
-      if (user && !user.is_banned) req.user = user;
+      // One from before the mark existed has none; it runs out within its 7 days.
+      const current = !payload.pw || (user && payload.pw === passwordMark(user));
+      if (user && !user.is_banned && current) req.user = user;
     } catch {
       /* invalid token -> treated as anonymous */
     }

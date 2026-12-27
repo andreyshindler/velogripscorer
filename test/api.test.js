@@ -87,7 +87,7 @@ test('change password: wrong current rejected, valid change lets you log in', as
   // wrong current password
   const bad = await request(app).post('/api/users/me/password').set(auth(session))
     .send({ current_password: 'nope', new_password: 'newpassword123' });
-  assert.equal(bad.status, 401);
+  assert.equal(bad.status, 400); // a 401 would sign the page out
   // too-short new password
   const short = await request(app).post('/api/users/me/password').set(auth(session))
     .send({ current_password: 'password123', new_password: 'short' });
@@ -101,6 +101,34 @@ test('change password: wrong current rejected, valid change lets you log in', as
   const relogin = await request(app).post('/api/auth/login').send({ email: 'pw@test.co', password: 'newpassword123' });
   assert.equal(relogin.status, 200);
   assert.ok(relogin.body.token);
+});
+
+test('a sign-in lasts 30 days and renews; a new password ends the others', async () => {
+  const jwt = require('jsonwebtoken');
+  const { JWT_SECRET } = require('../server/auth');
+  const me = (token) => request(app).get('/api/users/me').set('Authorization', `Bearer ${token}`);
+  const first = await register('stay@test.co', 'Stay');
+  const { iat, exp, sub } = jwt.decode(first.token);
+  assert.equal(exp - iat, 30 * 86400);
+  assert.ok(!JSON.stringify(jwt.decode(first.token)).includes('$2'), 'no password hash in it');
+
+  // One from ten days ago is swapped for one that is good for 30 days again.
+  const now = Math.floor(Date.now() / 1000);
+  const aged = jwt.sign({ ...jwt.decode(first.token), iat: now - 10 * 86400, exp: now + 20 * 86400 }, JWT_SECRET);
+  const fresh = await request(app).post('/api/auth/renew').set('Authorization', `Bearer ${aged}`);
+  assert.equal(fresh.status, 200);
+  assert.ok(jwt.decode(fresh.body.token).exp > now + 29 * 86400);
+  // One that has run out is not, and neither is nobody.
+  const dead = jwt.sign({ ...jwt.decode(first.token), iat: now - 31 * 86400, exp: now - 86400 }, JWT_SECRET);
+  assert.equal((await request(app).post('/api/auth/renew').set('Authorization', `Bearer ${dead}`)).status, 401);
+  assert.equal((await request(app).post('/api/auth/renew')).status, 401);
+  // Made before tokens carried the password's mark: good until it runs out.
+  assert.equal((await me(jwt.sign({ sub, role: 'voter' }, JWT_SECRET, { expiresIn: '7d' }))).status, 200);
+
+  const ok = await request(app).post('/api/users/me/password').set('Authorization', `Bearer ${first.token}`)
+    .send({ current_password: 'password123', new_password: 'newpassword123' });
+  assert.equal((await me(ok.body.token)).status, 200, 'this device goes on');
+  for (const t of [first.token, fresh.body.token]) assert.equal((await me(t)).status, 401, 'every other one is out');
 });
 
 test('contest creation requires criteria weights summing to 100', async () => {

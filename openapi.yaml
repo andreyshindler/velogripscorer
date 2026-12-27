@@ -119,6 +119,8 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Session' } } } }
         '401': { description: Invalid credentials }
+  /auth/renew:
+    post: { summary: 'A fresh 30-day token for a still valid one', responses: { '200': { description: 'OK ({token})' }, '401': { description: Not signed in } } }
   /users/me:
     get: { summary: Current user profile, responses: { '200': { description: OK } } }
     patch: { summary: Update profile (name, bio, avatar_url, links, is_public), responses: { '200': { description: OK } } }
