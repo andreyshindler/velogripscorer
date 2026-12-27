@@ -46,6 +46,23 @@ test('the manifest makes the site installable on its own prefix', async () => {
   assert.ok(m.icons.some((i) => i.sizes === '512x512'));
 });
 
+test("the footer's version: the deploy's number and its day in Israel, or none", () => {
+  const { readBuild } = require('../server/site-version');
+  const file = path.join(process.env.DATA_DIR, 'build.json');
+  const from = (text) => { fs.writeFileSync(file, text); return readBuild(file); };
+  assert.equal(from('{"number":731,"date":"2026-12-27T07:05:00+00:00"}'), '731 · 27.12.2026');
+  assert.equal(from('{"number":731,"date":"2026-12-31T23:05:00+00:00"}'), '731 · 1.1.2027');
+  assert.equal(from('{"number":,"date":""}'), '');
+  assert.equal(from('{"number":"<b>","date":"2026-12-27"}'), '');
+  assert.equal(readBuild(file + '.none'), '');
+  // Both deploys write it, before the image is built.
+  for (const f of ['deploy.yml', 'deploy-staging.yml']) {
+    const yml = fs.readFileSync(path.join(__dirname, '../.github/workflows', f), 'utf8');
+    const at = yml.indexOf('> server/build.json');
+    assert.ok(yml.indexOf('git reset --hard') < at && at < yml.search(/docker compose .*up -d --build/), f);
+  }
+});
+
 test('an open page is told when a newer version of the site is up', async () => {
   const { VERSION, FILES } = require('../server/site-version');
   for (const url of ['/', '/index.html', '/some/page']) {

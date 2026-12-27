@@ -6,6 +6,7 @@ actions-runner/
 *.db-shm
 *.db-wal
 .env
+server/build.json
 
 # Android/Gradle build artifacts
 android/.gradle/

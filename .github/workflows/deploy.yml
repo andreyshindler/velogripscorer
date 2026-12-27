@@ -77,6 +77,11 @@ jobs:
 
           git fetch origin main
           git reset --hard origin/main
+          # The version people read in the footer (server/site-version.js): how
+          # many commits, and when the last was made. The image has no .git.
+          if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then git fetch --unshallow origin; fi
+          printf '{"number":%s,"date":"%s"}\n' "$(git rev-list --count HEAD)" "$(git log -1 --format=%cI)" > server/build.json
+          cat server/build.json
           docker compose up -d --build
           docker image prune -f
           docker compose ps

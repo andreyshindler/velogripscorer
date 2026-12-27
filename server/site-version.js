@@ -8,6 +8,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { isStaging } = require('./staging-icon');
 
 const PUB = path.join(__dirname, '..', 'public');
 const FILES = ['index.html', 'styles.css', 'i18n.js', 'video.js', 'mybib.js', 'app.js'];
@@ -16,12 +17,27 @@ const hash = crypto.createHash('sha256');
 for (const f of FILES) hash.update(fs.readFileSync(path.join(PUB, f)));
 const VERSION = hash.digest('hex').slice(0, 12);
 
+// What people read in the footer: the deploy (.github/workflows/deploy*.yml)
+// writes server/build.json, {number, date}. The same commit has the same number
+// on staging and in production. Run from a checkout there is none, and none is shown.
+function readBuild(file = path.join(__dirname, 'build.json')) {
+  try {
+    const { number, date } = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const at = new Date(date);
+    if (!Number.isInteger(number) || Number.isNaN(at.getTime())) return '';
+    const day = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', day: 'numeric', month: 'numeric', year: 'numeric' })
+      .formatToParts(at).filter((p) => p.type !== 'literal').map((p) => Number(p.value)).join('.');
+    return `${number} · ${day}`;
+  } catch { return ''; }
+}
+const BUILD = readBuild();
+
 const page = fs.readFileSync(path.join(PUB, 'index.html'), 'utf8')
-  .replace('<meta charset="utf-8">', `<meta charset="utf-8">\n  <meta name="vgs-version" content="${VERSION}">`);
+  .replace('<meta charset="utf-8">', `<meta charset="utf-8">\n  <meta name="vgs-version" content="${VERSION}">${BUILD ? `\n  <meta name="vgs-build" content="${BUILD}"${isStaging() ? ' data-test' : ''}>` : ''}`);
 
 function sendPage(_req, res) {
   res.setHeader('Cache-Control', 'no-cache'); // always revalidate the shell
   res.type('html').send(page);
 }
 
-module.exports = { VERSION, FILES, sendPage };
+module.exports = { VERSION, FILES, readBuild, sendPage };

@@ -254,6 +254,11 @@ function renderChrome() {
   closePhoneMenu();
   const footerLogin = document.getElementById('footer-login');
   if (footerLogin) footerLogin.hidden = !!state.user; // a page saved before it existed has none
+  const build = document.querySelector('meta[name=vgs-build]'), buildEl = document.getElementById('site-build');
+  if (build && buildEl) {
+    buildEl.textContent = build.hasAttribute('data-test') ? t('site_build_test', { n: build.content }) : t('site_build', { n: build.content });
+    buildEl.hidden = false;
+  }
   if (state.user) {
     authArea.innerHTML = `<button class="ghost" id="logout-btn">${t('logout')}</button>`; // pressed from the menu
     document.getElementById('logout-btn').onclick = () => { setSession(null, null); location.hash = '#/'; };
