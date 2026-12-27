@@ -254,6 +254,17 @@ function raceDayHours(contestId, startMs, endMs) {
   return { hours, peak: { viewers: top.viewers, at: top.at } };
 }
 
+/** The last `n` races that were held and had an audience, newest race first: a
+ *  race still to come has no race day to show, however many looked it up. */
+function latestRaces(n, nowMs = Date.now()) {
+  return db.prepare(
+    `SELECT c.id, COALESCE((SELECT MIN(w.started_at) FROM waves w WHERE w.contest_id = c.id), c.start_at) AS at
+       FROM contests c WHERE c.kind = 'race'
+        AND EXISTS (SELECT 1 FROM page_views v WHERE v.contest_id = c.id AND v.kind = 'view')`).all()
+    .map((r) => ({ id: r.id, ms: Date.parse(r.at) })).filter((r) => r.ms <= nowMs)
+    .sort((a, b) => b.ms - a.ms).slice(0, n).map((r) => r.id);
+}
+
 /** One race's audience: who watched it live, the race day's peak and hours,
  *  everyone who has seen its results since, PDFs, sources. `live` is null when
  *  there is no gun time to say when "live" was: that is not "nobody". */
@@ -288,5 +299,5 @@ function raceAudience(contestId) {
 module.exports = {
   dayOf, hourOf, weekdayOf, addDays, isBot, deviceOf, sourceOf, pageOf,
   recordHit, recordPing, watchingNow, sampleMinute, startSampler, purgeOld,
-  periodStats, rangeStats, raceAudience, liveRaces, RANGES,
+  periodStats, rangeStats, raceAudience, latestRaces, liveRaces, RANGES,
 };

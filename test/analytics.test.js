@@ -127,6 +127,14 @@ test("a race's audience is its race day's: hours in order, none skipped, later e
   const later = add('2025-01-10T06:00:00.000Z', null, '2025-01-10T09:00:00.000Z');
   watch(later, '2025-01-14T07:00:00.000Z', 5);
   assert.deepEqual([analytics.raceAudience(later).hours, analytics.raceAudience(later).peak], [[], null]);
+
+  // The card shows the last race held, not one to come that someone looked up.
+  const coming = add(new Date(Date.now() + 9 * 864e5).toISOString(), null, new Date(Date.now() + 9.1 * 864e5).toISOString());
+  watch(coming, new Date().toISOString(), 3); view(coming, new Date().toISOString(), 'a');
+  assert.equal(analytics.latestRaces(3)[0], race.id);
+  assert.deepEqual(analytics.latestRaces(99).sort(), [race.id, id, none].sort());
+  db.prepare('DELETE FROM page_views WHERE contest_id = ?').run(coming);
+  db.prepare('DELETE FROM presence_minutes WHERE contest_id = ?').run(coming);
   db.prepare('DELETE FROM page_views WHERE contest_id IN (?,?,?,?)').run(id, none, night, later);
   db.prepare('DELETE FROM presence_minutes WHERE contest_id IN (?,?,?,?)').run(id, none, night, later);
 });

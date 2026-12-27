@@ -209,10 +209,7 @@ router.get('/admin/stats', (req, res) => {
   const analytics = require('../analytics');
   const range = analytics.RANGES[req.query.range] ? req.query.range : 'month';
   const stats = analytics.rangeStats(range);
-  const recent = db.prepare(
-    `SELECT DISTINCT contest_id FROM presence_minutes WHERE contest_id > 0 ORDER BY minute DESC LIMIT 200`).all()
-    .map((r) => r.contest_id).filter((v, i, a) => a.indexOf(v) === i).slice(0, 3);
-  res.json({ ...stats, races: recent.map((id) => analytics.raceAudience(id)).filter(Boolean) });
+  res.json({ ...stats, races: analytics.latestRaces(3).map((id) => analytics.raceAudience(id)) });
 });
 
 router.get('/admin/audit-log', (req, res) => {
