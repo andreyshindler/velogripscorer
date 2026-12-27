@@ -799,7 +799,7 @@ function finishedWinners(p) {
   return (p.winners || []).length > 1
     ? p.winners.map((r) => row(`<b class="fc-d">${esc(r.distance)}</b> 🥇`, r)).join('')
     : top.slice(0, 3).map((r, i) => row(MEDALS[i + 1], r)).join('')
-      + (top.length > 3 ? `<span class="cw-r fc-more">${top.slice(3).map((r, i) => `<span>${i + 4}. <bdi>${esc(r.participant)}</bdi> <b><bdi>${esc(r.elapsed)}</bdi></b></span>`).join('')}</span>` : '');
+      + (top.length > 3 ? `<span class="cw-r fc-more">${top.slice(3).map((r, i) => `<span><b class="fc-d">${i + 4}.</b> <bdi>${esc(r.participant)}</bdi> <b><bdi>${esc(r.elapsed)}</bdi></b></span>`).join('')}</span>` : '');
 }
 
 // "📄 תוצאות חיצוניות": a race whose results came from someone else's timing
