@@ -791,12 +791,15 @@ function wireFinishedCards(root, podiums = new Map()) {
   pods.forEach((el) => seen.observe(el));
 }
 
-// The first three, or, in a race over several distances, the winner of each.
+// The first three, with the rest of a cycling podium (4th and 5th) in one small
+// line under them; or, in a race over several distances, the winner of each.
 function finishedWinners(p) {
   const row = (label, r) => `<span class="cw-r"><span>${label} ${esc(r.participant)}</span><bdi>${esc(r.elapsed)}</bdi></span>`;
+  const top = p.top || [];
   return (p.winners || []).length > 1
     ? p.winners.map((r) => row(`<b class="fc-d">${esc(r.distance)}</b> 🥇`, r)).join('')
-    : (p.top || []).slice(0, 3).map((r, i) => row(MEDALS[i + 1], r)).join('');
+    : top.slice(0, 3).map((r, i) => row(MEDALS[i + 1], r)).join('')
+      + (top.length > 3 ? `<span class="cw-r fc-more">${top.slice(3).map((r, i) => `<span>${i + 4}. <bdi>${esc(r.participant)}</bdi> <b><bdi>${esc(r.elapsed)}</bdi></b></span>`).join('')}</span>` : '');
 }
 
 // "📄 תוצאות חיצוניות": a race whose results came from someone else's timing

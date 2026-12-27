@@ -1059,6 +1059,10 @@ html[dir="ltr"] .rr.p1 { background: linear-gradient(to right, rgba(245, 197, 66
 .fc-pod .cw-r { border-top: 1px solid var(--border); padding: 6px 0; }
 .fc-pod .cw-r:first-child { margin-top: 9px; }
 .fc-pod .cw-r:last-child { padding-bottom: 0; }
+/* 4th and 5th: a rider to a line when the two do not fit in one. */
+.fc-pod .fc-more { flex-wrap: wrap; justify-content: flex-start; gap: 2px 14px; font-size: .8rem; color: var(--muted); }
+.fc-more bdi { font-weight: 400; }
+.fc-more b bdi { font-weight: 700; }
 .fc-d { color: var(--primary); }
 
 .rp .racer-search input { max-width: none; border-radius: 12px; }

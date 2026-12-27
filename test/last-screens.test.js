@@ -35,7 +35,9 @@ vm.runInContext(`
   ${between('const SERVER_SAYS', '// ---------- auth')}
   ${between('function emptyPage', '// A link to another page opens it')}
   ${between('function placeName', '// Modal map: click')}
-  globalThis.page = { placeName, shortPlace, crossingRows, arrivalView, arrivalTimesTable, notifText, SERVER_SAYS, serverSays, raceNotFound, racePrivate,
+  ${between('const MEDALS', 'const overallPodium')}
+  ${between('function finishedWinners', '// "📄 תוצאות חיצוניות"')}
+  globalThis.page = { finishedWinners, placeName, shortPlace, crossingRows, arrivalView, arrivalTimesTable, notifText, SERVER_SAYS, serverSays, raceNotFound, racePrivate,
     team: (l, x) => { currentLeague = l; openTeamModal(x); return opened; }, racer: (l, b) => { currentLeague = l; opened = null; openRacerModal(b); return opened; } };
 `, ctx);
 const { page, words } = ctx;
@@ -142,6 +144,17 @@ test('a race that is not there says so and leads to the results', () => {
 test('every word the pages ask for exists in both languages', () => {
   const used = new Set(['app.js', 'video.js', 'mybib.js'].flatMap((f) => [...read(f).matchAll(/\bt\('([a-z][a-z0-9_]*)'/g)].map((m) => m[1])).filter((k) => !k.endsWith('_')));
   for (const l of ['en', 'he']) assert.deepEqual([...used].filter((k) => words.I18N[l][k] === undefined), [], l);
+});
+
+test("a finished race's card: three with medals, a cycling podium's 4th and 5th in a small line", () => {
+  const top = ['A', 'B', 'C', 'D <x>', 'E'].map((participant, i) => ({ participant, elapsed: `1:0${i}.0` }));
+  const card = (n, winners = []) => page.finishedWinners({ top: top.slice(0, n), winners });
+  assert.equal(text(card(5)), '🥇 A 1:00.0 🥈 B 1:01.0 🥉 C 1:02.0 4. D &lt;x> 1:03.0 5. E 1:04.0');
+  assert.equal(card(5).match(/fc-more/g).length, 1);
+  assert.match(text(card(4)), /4\. D &lt;x> 1:03\.0$/);
+  assert.doesNotMatch(card(3), /fc-more/);
+  assert.equal(card(0), '');
+  assert.equal(text(card(3, [{ distance: '10K', ...top[0] }, { distance: '5K', ...top[1] }])), '10K 🥇 A 1:00.0 5K 🥇 B 1:01.0');
 });
 
 test('no field on a phone is small enough for an iPhone to zoom in on', () => {
