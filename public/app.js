@@ -4535,11 +4535,31 @@ async function viewAdmin(section) {
     await renderTrafficStats(box, trafficRange);
   } else {
     const { audit_log } = await api('/admin/audit-log');
-    box.innerHTML = `<div class="rp-search"><input type="search" id="au-q" placeholder="🔍 ${t('au_search')}" aria-label="${t('au_search')}" autocomplete="off"></div><div id="au-list"></div>`;
+    box.innerHTML = `<div id="au-logs"></div><div class="rp-search"><input type="search" id="au-q" placeholder="🔍 ${t('au_search')}" aria-label="${t('au_search')}" autocomplete="off"></div><div id="au-list"></div>`;
     const draw = (q) => { document.getElementById('au-list').innerHTML = auditHtml(audit_log, q); };
     document.getElementById('au-q').oninput = (e) => draw(e.target.value);
     draw('');
+    await renderLogAccess(document.getElementById('au-logs'));
   }
+}
+
+// Who may read the site's logs from outside: a switch, and the key to do it with.
+async function renderLogAccess(el, shown) {
+  const a = shown || await api('/admin/log-access');
+  el.innerHTML = logAccessHtml(a);
+  const act = (fn) => async () => { try { await renderLogAccess(el, await fn()); } catch (err) { toast(err.message, true); } };
+  el.querySelector('#la-on').onchange = (e) => act(() => api('/admin/log-access', { method: 'PATCH', body: { enabled: e.target.checked } }))();
+  const make = el.querySelector('#la-key');
+  if (make) make.onclick = () => { if (confirm(t('la_key_confirm'))) act(() => api('/admin/log-access/key', { method: 'POST' }))(); };
+  const copy = el.querySelector('#la-copy');
+  if (copy) copy.onclick = async () => { try { await navigator.clipboard.writeText(a.key); toast(t('la_copied')); } catch { el.querySelector('#la-val').select(); } };
+}
+function logAccessHtml(a) {
+  return `<div class="card la"><label class="sw la-row"><span><b>🩺 ${t('la_title')}</b><small>${t('la_help')}</small></span>
+      <input type="checkbox" role="switch" id="la-on" ${a.enabled ? 'checked' : ''}></label>
+    ${a.enabled ? `<small class="muted">${a.last_used_at ? t('la_used', { at: esc(fmtDate(a.last_used_at)) }) : t('la_unused')}</small>` : ''}
+    ${a.key ? `<p>${t('la_key_once')}</p><div class="la-k"><input id="la-val" readonly dir="ltr" value="${esc(a.key)}" aria-label="${t('la_title')}"><button class="btn small" id="la-copy">${t('la_copy')}</button></div>`
+    : a.enabled ? `<button class="btn small secondary" id="la-key">🔑 ${t('la_key')}</button>` : ''}</div>`;
 }
 
 // A user: who they are, and behind "⋯" what an admin can do about it. Not to
@@ -4561,7 +4581,7 @@ function userCard(u, me) {
 // with no words yet shows as it is stored, and the stored entry is always there
 // on hover.
 const AUDIT_ICONS = { 'user.login': '🔑', 'contest.create': '➕', 'contest.duplicate': '⧉', 'contest.delete': '🗑', 'contest.finish': '🏁', 'race.ended': '🏁', 'contest.lap-targets': '🔁', 'wave.start': '🚦', 'wave.start_sync': '🚦', 'racer.status': '🚩', 'contest.visibility': '👁', 'league.delete': '🗑', 'league.star': '⭐', 'race.reset': '↺' };
-const AUDIT_KINDS = { user: '👤', admin: '🛡', contest: '✏️', race: '📄', results: '✏️', wave: '🌊', tag: '📋', chip: '📋', racer: '🚩', read: '⏱️', reader: '📍', collaborator: '👥', league: '🏆', runner: '🏃', video: '🎥', email: '✉️', webhook: '🔗' };
+const AUDIT_KINDS = { user: '👤', admin: '🛡', contest: '✏️', race: '📄', results: '✏️', wave: '🌊', tag: '📋', chip: '📋', racer: '🚩', read: '⏱️', reader: '📍', collaborator: '👥', league: '🏆', runner: '🏃', video: '🎥', email: '✉️', webhook: '🔗', logs: '🩺' };
 function auditEntry(a) {
   const key = 'au_' + a.action.replace(/[.-]/g, '_'), said = t(key);
   const target = a.target_name || (a.target_id == null || a.target_type === 'user' ? '' : `${a.target_type} ${a.target_id}`);
@@ -4887,6 +4907,20 @@ async function renderLeagueManager(box, scope, redraw) {
     list.appendChild(card);
   }
 }
+
+// An error nobody would tell us about: the first few of a page go to the
+// server's log (server/ops-log.js). No signal is not an error.
+let errorsSent = 0;
+function reportError(message, stack) {
+  if (errorsSent >= 5 || !message || /failed to fetch|load failed|networkerror|^script error/i.test(message)) return;
+  errorsSent++;
+  const meta = document.querySelector('meta[name=vgs-version]');
+  fetch(`${BASE}/api/client-error`, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message, stack, page: location.hash, version: meta ? meta.content : '' }) }).catch(() => {});
+}
+window.addEventListener('error', (e) => reportError(e.message, e.error && e.error.stack));
+// A refusal the server explained (api() puts its status on it) is an answer, not a fault.
+window.addEventListener('unhandledrejection', (e) => { const r = e.reason; if (!r || !r.status) reportError(String((r && r.message) || r), r && r.stack); });
 
 // ---------- boot ----------
 

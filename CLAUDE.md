@@ -42,3 +42,18 @@ Chip ids are stored left-padded to 24 characters (`EPC_LEN`), so the short
 number an operator reads off the band *is* the chip: `9866` →
 `000000000000000000009866`. `shortEpc()` strips the padding for display and
 `padEpc()` puts it back.
+
+## Logs
+
+When something is reported broken, read the site's own logs first:
+
+```bash
+curl -s "https://srv1515969.hstgr.cloud/veloscorer/api/ops/logs?day=2027-01-02&lines=200&q=text"   # staging: /veloscorer-staging
+```
+
+`errors` holds the server's, the tablet's refused uploads and the browsers'
+(30 days); `activity` is who did what. The key (`X-Log-Key`) is added by the
+cloud environment's network secret and is never in the repository. A 401 means
+it is missing, or reading is switched off under Admin → Audit log
+(`server/ops-log.js`). The repository and its CI logs are public: never print
+what the logs say there, names least of all.

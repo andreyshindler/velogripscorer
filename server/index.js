@@ -13,6 +13,7 @@ const admin = require('./routes/admin');
 const readers = require('./routes/readers');
 const leagues = require('./routes/leagues');
 const push = require('./push');
+const ops = require('./ops-log');
 
 const app = express();
 app.disable('x-powered-by');
@@ -44,6 +45,11 @@ app.use((req, res, next) => {
       logActivity('web', actor, `${method} ${apiPath}`, res.statusCode);
     });
   }
+  // The tablet's uploads are too many to list; one that was refused is news.
+  if (req.path.startsWith('/api/ingest/')) {
+    const line = `${req.method} ${req.path}`;
+    res.on('finish', () => { if (res.statusCode >= 400) ops.logError('tablet', `${line} ${res.statusCode}`); });
+  }
   next();
 });
 
@@ -63,6 +69,7 @@ app.post('/api/hit/ping', (req, res) => {
   res.status(204).end();
 });
 
+app.use('/api', ops.router);
 app.use('/api', users.router);
 app.use('/api', contests.router);
 app.use('/api', entries.router);
@@ -118,9 +125,9 @@ app.get('/race-results/:id', (req, res) => {
 app.get(/^\/(?!api\/|uploads\/).*/, sendPage);
 
 // eslint-disable-next-line no-unused-vars
-app.use((err, _req, res, _next) => {
+app.use((err, req, res, _next) => {
   const status = err.name === 'MulterError' || /unsupported file type/.test(err.message) ? 400 : 500;
-  if (status === 500) console.error(err);
+  if (status === 500) console.error(`${req.method} ${req.originalUrl.split('?')[0]}:`, err);
   res.status(status).json({ error: status === 400 ? err.message : 'internal server error' });
 });
 
@@ -161,6 +168,7 @@ function seedAdmin() {
 }
 
 function start(port = process.env.PORT || 3000) {
+  ops.capture();
   seedAdmin();
   setInterval(contests.sweepEndedContests, 60_000).unref();
   push.start(); // results notifications for "My number" followers

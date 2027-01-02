@@ -469,6 +469,10 @@ for (const stmt of [
   // (1-based) so the results can mark them.
   `ALTER TABLE result_overrides ADD COLUMN lap_ms TEXT NOT NULL DEFAULT ''`,
   `ALTER TABLE result_overrides ADD COLUMN lap_est TEXT NOT NULL DEFAULT ''`,
+  // Whether the logs can be read with the log key, and since when a key counts
+  // (server/ops-log.js).
+  `CREATE TABLE IF NOT EXISTS log_access (id INTEGER PRIMARY KEY CHECK (id = 1),
+    enabled INTEGER NOT NULL DEFAULT 0, not_before INTEGER NOT NULL DEFAULT 0, last_used_at TEXT)`,
 ]) {
   try {
     db.exec(stmt);

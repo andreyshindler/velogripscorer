@@ -152,6 +152,13 @@ label { display: block; font-weight: 600; margin: 12px 0 4px; font-size: var(--f
 .footer #footer-login { color: inherit; }
 .footer #site-build { flex-basis: 100%; text-align: center; font-size: .8rem; }
 
+.la { margin-bottom: 14px; display: grid; gap: 10px; justify-items: start; }
+.la-row { display: flex; gap: 14px; align-items: center; justify-content: space-between; width: 100%; margin: 0; }
+.la-row small { display: block; color: var(--muted); font-weight: 400; margin-top: 3px; line-height: 1.45; }
+.la p { margin: 0; }
+.la-k { display: flex; gap: 8px; width: 100%; }
+.la-k input { flex: 1; min-width: 0; }
+
 /* ---------- buttons ---------- */
 .btn {
   background: var(--primary); color: #fff; border: 1px solid var(--primary); border-radius: var(--r-sm);

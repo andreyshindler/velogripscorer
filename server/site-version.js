@@ -42,4 +42,4 @@ function sendPage(_req, res) {
   res.type('html').send(page);
 }
 
-module.exports = { VERSION, FILES, readBuild, sendPage };
+module.exports = { VERSION, BUILD, FILES, readBuild, sendPage };
